@@ -1,0 +1,228 @@
+# Agno Playground: Company Evaluation Demo
+
+Status: accepted design, 2026-12-16. No code yet.
+
+## Goal
+
+This repo is a place to learn [Agno](https://docs.agno.com) (version 3.x) by building one demo, step by step.
+The demo evaluates a company from its stock ticker. Several agents work on it, and a **Leader** decides which ones to use.
+A person then rates the result. The next run reads those ratings and adjusts.
+
+Every milestone must stay small and runnable. Simple beats complete.
+
+Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md). Decisions with trade-offs are in [adr/](adr/).
+
+## What it shows
+
+| Agno capability | Where it appears |
+|---|---|
+| Agent + toolkits | M1 Market Analyst (`YFinanceTools`) |
+| Structured output (`output_schema`) | M2 **Classifier**, M3 **Scorecard** |
+| Team (`coordinate`, `broadcast`, `tasks` modes) | M3 **Evaluation Team** |
+| Session storage (`PostgresDb`) | M3 |
+| Workflow (`Step`, function steps) | M4 **Evaluation Workflow** |
+| Context injection from our own data | M4 **Feedback Digest** |
+| Knowledge + PgVector | M5 **Feedback** recall |
+| Human-in-the-loop (`HumanReview`, tool confirmation) | M6 |
+| Guardrails, pre/post hooks, reasoning tools | M6 |
+| AgentOS (API, Traces view) | M1 onward |
+| Evals (`AccuracyEval`, `ReliabilityEval`, `PerformanceEval`) | M7 |
+| `LearningMachine` | M8 (optional) |
+
+## Architecture
+
+```text
+            ticker
+              │
+   ┌──────────▼───────────┐
+   │  Evaluation Workflow │  (deterministic shell)
+   └──────────┬───────────┘
+   step 1     │  Classifier (System 1, gemma3:1b)
+              │  → Company Profile
+   step 2     │  Evaluation Team (System 2, qwen3:4b)
+              │    Leader ── delegates ──► News / Market / Sentiment
+              │                            (+ Fundamentals / Risk / Peer in M5)
+              │  → Scorecard
+   step 3     │  save Evaluation Run
+              ▼
+   Feedback form  ──►  feedback table  ──►  Feedback Digest on next run
+```
+
+### Runtime (all in Kubernetes)
+
+Docker Desktop Kubernetes, kind mode (node `desktop-control-plane`). Namespace `agno-demo`.
+
+| Component | Image / tech | Notes |
+|---|---|---|
+| `ollama` | `ollama/ollama` | CPU only. Docker Desktop for Mac cannot pass the Metal GPU to containers. Models live on a PVC. |
+| `ollama-pull` Job | `ollama/ollama` | Pulls models into the PVC on first `make up`. |
+| `postgres` | `pgvector/pgvector` | Agno sessions, traces, knowledge, our feedback table. |
+| `aspire-dashboard` | `mcr.microsoft.com/dotnet/aspire-dashboard` | OTLP receiver + trace UI. Unsecured, local only. |
+| `app` | our image | AgentOS (FastAPI) + feedback form. Auth off ([ADR 0007](adr/0007-agentos-auth-off-locally.md)). |
+
+Access: `make ports` runs `kubectl port-forward`. App `:7777`, Aspire UI `:18888`, Postgres `:5432`.
+The os.agno.com control plane connects from the browser to `http://localhost:7777`.
+
+Images: M0 first tests whether `imagePullPolicy: Never` sees host builds in kind mode.
+If not, a `registry:2` container on `localhost:5001` serves images. It runs in Docker, not Kubernetes. It is plumbing only.
+
+Docker Desktop needs about 16 GB RAM (it has about 11.7 GB now).
+
+### Models
+
+See [ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md) and [ADR 0002](adr/0002-system-one-decision-model-port.md).
+
+| Role | Model | Settings |
+|---|---|---|
+| **System 2**, **Leader** | `qwen3:4b` | Thinking on. |
+| **System 2**, **Analysts** | `qwen3:4b` | `request_params={"think": False}` to save CPU. Fall back to `qwen2.5:3b` if bug [#12421](https://github.com/agno-agi/agno/issues/12421) empties answers. |
+| **System 1**, Classifier | `gemma3:1b` | No tools. Answers typed **Decision Questions** through an `output_schema`. |
+| Embeddings (M5) | `nomic-embed-text` | Knowledge search over feedback. |
+
+One env setting (`OLLAMA_HOST`) can point at the Ollama on the host when speed matters. The default stays in-cluster.
+
+### Decision Model port
+
+The **Classifier** follows the shape of TypeSafe's Jev "System One" model: typed questions in, answer + confidence out, no prose.
+Jev is a hosted product, so it cannot run in the cluster. We copy its interface, not its model.
+
+```python
+class ChoiceQuestion(BaseModel):  # one of a fixed set of labels
+    id: str
+    text: str
+    choices: list[str]
+
+class ScoreQuestion(BaseModel):   # a number in a range
+    id: str
+    text: str
+    low: float
+    high: float
+
+class Decision(BaseModel):
+    question_id: str
+    answer: str | float
+    confidence: float  # 0..1, self-reported by gemma3:1b, not a true probability
+
+class DecisionModel(Protocol):
+    def decide(self, evidence: str, questions: list[ChoiceQuestion | ScoreQuestion]) -> list[Decision]: ...
+```
+
+First adapter: a `gemma3:1b` Agno agent. Later adapters (a Jev API client, a local zero-shot classifier) plug into the same port.
+
+Questions for the **Company Profile**: sector, stage (early / growth / mature), risk tier, and **Trend Window** (week / quarter / year).
+
+### Team
+
+`Team(mode=TeamMode.coordinate)` by default. Env `TEAM_MODE` switches to `broadcast` or `tasks` to compare the modes in traces.
+The **Leader** gets the **Company Profile** and each **Analyst**'s **Feedback Digest** in context. It picks which **Analysts** to call.
+This is the part that is not deterministic, on purpose ([ADR 0003](adr/0003-team-inside-workflow.md)).
+
+**Analysts:**
+
+| Analyst | Milestone | Tools (free, no API key) |
+|---|---|---|
+| News | M3 | `DuckDuckGoTools` (`search_news`), `HackerNewsTools` |
+| Market | M1 | `YFinanceTools` (price history) |
+| Sentiment | M3 | `HackerNewsTools` comments, `DuckDuckGoTools` |
+| Fundamentals | M5 | `YFinanceTools` (ratios, financials) |
+| Risk | M5 | `DuckDuckGoTools` (lawsuits, regulation) |
+| Peer | M5 | `YFinanceTools` on 2–3 competitors |
+
+### Scorecard
+
+```python
+class DimensionScore(BaseModel):
+    dimension: Literal["news", "market", "sentiment", "fundamentals", "risk", "peer"]
+    score: int        # 1..5
+    rationale: str    # at most 2 lines
+
+class Scorecard(BaseModel):
+    ticker: str
+    profile: CompanyProfile
+    dimensions: list[DimensionScore]
+    verdict: Literal["Attractive", "Neutral", "Concerning"]
+    confidence: float  # 0..1
+```
+
+This is a learning demo, not financial advice. Accuracy is not a goal.
+
+### Feedback loop
+
+See [ADR 0004](adr/0004-feedback-digest-before-knowledge.md).
+
+1. After a run, `/feedback/{run_id}` shows the **Scorecard**. Each dimension gets a 1–5 rating and an optional note.
+2. Rows go to the `feedback` table: `run_id, ticker, sector, dimension, rating, note, created_at`.
+3. M4: on the next run, each analyst gets its **Feedback Digest**: its average rating and its last 5 notes.
+   Example: "Market: avg 2.8. Notes: 'only the last week matters for small caps'."
+4. M5: notes are also embedded into Agno `Knowledge` (PgVector). Analysts search notes for companies with the same sector.
+
+The digest text appears in each span's prompt in the traces. That makes the loop visible.
+
+### Tracing
+
+See [ADR 0005](adr/0005-dual-trace-export.md).
+
+One OTel `TracerProvider` with two processors:
+
+- `OTLPSpanExporter` → Aspire dashboard (gRPC `:18889` in-cluster).
+- Agno `DatabaseSpanExporter(db)` → Postgres → AgentOS Traces view.
+
+`openinference-instrumentation-agno` (`AgnoInstrumentor`) creates the spans.
+Watch out: `agno.tracing.setup_tracing` returns early if a provider already exists. So we build the provider ourselves.
+M1 starts with a short test of this combination. If it fails, Aspire alone is the fallback.
+
+## Milestones
+
+Each milestone ends with a runnable demo and passing checks.
+
+| # | Name | Delivers | Done when |
+|---|---|---|---|
+| M0 | Infra | Kustomize manifests, `Makefile` (`up`, `down`, `ports`, `logs`), Ollama + pull Job, Postgres, Aspire, image loading test | `make up` is green; `ollama list` in the pod shows both models; Aspire UI opens |
+| M1 | One agent | Market Analyst on `qwen3:4b` behind AgentOS; dual tracing | Ask "NVDA trend" from os.agno.com; trace shows in Aspire and in AgentOS |
+| M2 | System 1 | `DecisionModel` port + gemma adapter; **Company Profile** | Unit tests on schemas pass; classifier returns a valid profile for 3 tickers |
+| M3 | Team | Leader + News, Market, Sentiment; **Scorecard**; sessions in Postgres; `TEAM_MODE` | Team run returns a valid Scorecard; trace shows delegation |
+| M4 | Workflow + feedback | **Evaluation Workflow**; feedback form; feedback table; **Feedback Digest** | Rate a run, rerun the same ticker, see the digest in the next trace |
+| M5 | Grow | Fundamentals, Risk, Peer; Knowledge recall with `nomic-embed-text` | Notes from one company in a sector show up for another company in that sector |
+| M6 | Control | `HumanReview` on the save step; tool confirmation; guardrails; `ReasoningTools`; `OS_SECURITY_KEY` lesson | A paused run continues after approval |
+| M7 | Evals | Agno evals: Classifier accuracy, team reliability (right Analysts called), performance; confidence vs correctness | `make evals` prints a report |
+| M8 | Optional | `LearningMachine` (`agno.learn`) as an alternative to our digest | Compare both in traces |
+
+## Code layout (planned)
+
+```text
+src/agno_demo/
+  config.py           # env settings (models, hosts, TEAM_MODE)
+  tracing.py          # OTel provider, two exporters
+  models.py           # Ollama model factories (System 1, System 2)
+  decision/           # DecisionModel port + gemma adapter
+  analysts/           # one module per analyst
+  team.py             # Evaluation Team
+  workflow.py         # Evaluation Workflow
+  feedback/           # table access, digest, form routes
+  app.py              # AgentOS app
+deploy/
+  base/               # Kustomize base
+Makefile
+tests/
+```
+
+## Engineering
+
+- Python 3.12, `uv`, `pytest`, `ruff`, `pyright` strict.
+- Unit tests cover pure logic (schemas, digest building, scoring) with stubbed models.
+- `make smoke` runs the full workflow on one ticker against the cluster.
+- `make check` runs lint, type check and unit tests.
+
+## Agno 3.x facts we rely on
+
+Checked against the agno 3.3.4 source and docs on 2026-12-16. Recheck when upgrading.
+
+- `Team(mode=TeamMode.coordinate | route | broadcast | tasks)`. "collaborate" no longer exists.
+- `Workflow(...)` takes keyword args only. A `Step` can wrap an agent, a team or a Python callable.
+- Workflow HITL uses `Step(human_review=HumanReview(...))` and `workflow.continue_run(...)`.
+- Agent HITL: `run_output.is_paused`, then `RunRequirement.confirm()` / `.reject()`, then `continue_run(requirements=...)`.
+- `output_schema=` works with Ollama natively (the schema goes to Ollama's `format`).
+- Agno does not read Ollama's `thinking` field. It splits `<think>` tags out of the content only.
+- `Knowledge.insert()` replaces the removed `add_content*` methods.
+- `DuckDuckGoTools` methods are `web_search` and `search_news`.
+- "Culture" was removed in v3.

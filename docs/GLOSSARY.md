@@ -1,0 +1,85 @@
+# Company Evaluation
+
+A learning demo in which agents evaluate a public company from its ticker, and a person's feedback tunes later evaluations.
+
+## Thinking styles
+
+**System 1**:
+Fast, narrow judgement. Answers fixed questions with labels or numbers, never with prose or reasoning.
+_Avoid_: fast model, small model
+
+**System 2**:
+Slow, deliberate work. Reasons, calls tools and writes explanations.
+_Avoid_: big model, smart model
+
+**Decision Model**:
+A System 1 model, seen through its contract: evidence and Decision Questions go in, Decisions come out.
+_Avoid_: classifier model, JEV (Jev is one product of this kind, not the concept)
+
+**Decision Question**:
+A typed question for a Decision Model: either a Choice (one label from a fixed set) or a Score (a number in a range).
+_Avoid_: prompt, query
+
+**Decision**:
+The answer to one Decision Question, with a confidence between 0 and 1.
+_Avoid_: prediction, label
+
+## Evaluation
+
+**Ticker**:
+The stock symbol a person gives to start an evaluation, such as `NVDA`.
+_Avoid_: company name, symbol
+
+**Company Profile**:
+The set of Decisions about a company: sector, stage, risk tier and Trend Window.
+_Avoid_: category, classification
+
+**Trend Window**:
+The period of price history that matters for this company: week, quarter or year.
+_Avoid_: timeframe, horizon
+
+**Classifier**:
+The System 1 agent that produces the Company Profile.
+_Avoid_: categorizer, router
+
+**Analyst**:
+A System 2 agent that studies one Dimension of a company with its tools.
+_Avoid_: worker, sub-agent, member agent
+
+**Leader**:
+The System 2 agent that decides which Analysts to use and merges their findings into the Scorecard.
+_Avoid_: manager, orchestrator, supervisor
+
+**Evaluation Team**:
+The Leader together with its Analysts.
+_Avoid_: crew, swarm
+
+**Dimension**:
+One aspect of a company that an Analyst scores: news, market, sentiment, fundamentals, risk or peer.
+_Avoid_: phase, area, factor
+
+**Scorecard**:
+The result of one evaluation: a score and short rationale per Dimension, plus an overall Verdict and confidence.
+_Avoid_: report, assessment
+
+**Verdict**:
+The overall judgement on the Scorecard: Attractive, Neutral or Concerning.
+_Avoid_: recommendation, rating, buy/sell
+
+**Evaluation Run**:
+One full pass from Ticker to stored Scorecard.
+_Avoid_: job, execution, session
+
+**Evaluation Workflow**:
+The fixed sequence of an Evaluation Run: classify, evaluate with the Evaluation Team, store.
+_Avoid_: pipeline, flow, chain
+
+## Feedback
+
+**Feedback**:
+A person's rating (1 to 5) and optional note on one Dimension of one Scorecard.
+_Avoid_: review, comment, score
+
+**Feedback Digest**:
+The short summary of past Feedback that an Analyst receives before it works: its average rating and its latest notes.
+_Avoid_: memory, history, context
