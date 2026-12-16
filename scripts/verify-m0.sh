@@ -97,6 +97,31 @@ check_aspire() {
   fi
 }
 
+# Slow (full down + up); run by name, not part of `all`.
+check_down_keeps_models() {
+  local out start secs
+  if ! out="$(make -C "$ROOT" down 2>&1)"; then
+    fail down_keeps_models "make down failed: $(tail -2 <<<"$out")"
+    return
+  fi
+  if ! "${KUBECTL[@]}" get pvc ollama-data >/dev/null 2>&1; then
+    fail down_keeps_models "pvc/ollama-data deleted by make down"
+    return
+  fi
+  start=$(date +%s)
+  if ! out="$(make -C "$ROOT" up 2>&1)"; then
+    fail down_keeps_models "make up failed: $(tail -2 <<<"$out")"
+    return
+  fi
+  secs=$(($(date +%s) - start))
+  # Models already on disk: re-pull is only a manifest check.
+  if ((secs < 120)); then
+    pass down_keeps_models
+  else
+    fail down_keeps_models "up after down took ${secs}s (models re-downloaded?)"
+  fi
+}
+
 ALL=(preflight postgres ollama aspire rerun)
 
 targets=("$@")
