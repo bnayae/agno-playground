@@ -63,8 +63,8 @@ Docker Desktop Kubernetes, kind mode (node `desktop-control-plane`). Namespace `
 Access: `make ports` runs `kubectl port-forward`. App `:7777`, Aspire UI `:18888`, Postgres `:5432`.
 The os.agno.com control plane connects from the browser to `http://localhost:7777`.
 
-Images: M0 first tests whether `imagePullPolicy: Never` sees host builds in kind mode.
-If not, a `registry:2` container on `localhost:5001` serves images. It runs in Docker, not Kubernetes. It is plumbing only.
+Images: host builds are not visible to the kind node (`imagePullPolicy: Never` fails; tested in M0 with `make image-check`).
+A `registry:2` container `agno-registry` on `localhost:5001` serves our images, and the node pulls `localhost:5001/<image>`. It runs in Docker, not Kubernetes. It is plumbing only.
 
 Docker Desktop has about 11.7 GB RAM, which is enough. Ollama uses about 2.5 GB with the settings below.
 
