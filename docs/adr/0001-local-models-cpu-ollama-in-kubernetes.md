@@ -1,6 +1,6 @@
 # Local models only, on CPU Ollama inside Kubernetes
 
-All models run in an Ollama pod in Docker Desktop Kubernetes. We chose this over a cloud model for the Leader and over native Ollama on the host, because the goal is a self-contained cluster. Docker Desktop for Mac cannot give containers the Metal GPU, so inference is CPU-only and slow (a few tokens per second for a 4B model). We accept that for a demo.
+All models run in an Ollama pod in Docker Desktop Kubernetes. We chose this over a cloud model for the Leader and over native Ollama on the host, because the goal is a self-contained cluster. Docker Desktop for Mac cannot give containers the Metal GPU, so inference is CPU-only and slow (still slow on CPU, so we use the smallest models that keep the features: tool calls, thinking and structured output). We accept that for a demo.
 
 ## Considered Options
 
@@ -9,5 +9,5 @@ All models run in an Ollama pod in Docker Desktop Kubernetes. We chose this over
 
 ## Consequences
 
-- Small models (`qwen3:4b`, `gemma3:1b`) make delegation and tool calls less reliable. Traces will show this, which is part of the lesson.
-- Docker Desktop needs about 16 GB RAM.
+- Small models (`qwen3:1.7b`, `gemma3:270m`) make delegation and tool calls less reliable. Traces will show this, which is part of the lesson.
+- Ollama needs about 2.5 GB RAM with both models loaded. Docker Desktop at about 11.7 GB is enough.

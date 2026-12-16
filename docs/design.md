@@ -37,9 +37,9 @@ Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md). Decisions with trad
    ┌──────────▼───────────┐
    │  Evaluation Workflow │  (deterministic shell)
    └──────────┬───────────┘
-   step 1     │  Classifier (System 1, gemma3:1b)
+   step 1     │  Classifier (System 1, gemma3:270m)
               │  → Company Profile
-   step 2     │  Evaluation Team (System 2, qwen3:4b)
+   step 2     │  Evaluation Team (System 2, qwen3:1.7b)
               │    Leader ── delegates ──► News / Market / Sentiment
               │                            (+ Fundamentals / Risk / Peer in M5)
               │  → Scorecard
@@ -66,7 +66,7 @@ The os.agno.com control plane connects from the browser to `http://localhost:777
 Images: M0 first tests whether `imagePullPolicy: Never` sees host builds in kind mode.
 If not, a `registry:2` container on `localhost:5001` serves images. It runs in Docker, not Kubernetes. It is plumbing only.
 
-Docker Desktop needs about 16 GB RAM (it has about 11.7 GB now).
+Docker Desktop has about 11.7 GB RAM, which is enough. Ollama uses about 2.5 GB with the settings below.
 
 ### Models
 
@@ -74,10 +74,14 @@ See [ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md) and [ADR 0002]
 
 | Role | Model | Settings |
 | --- | --- | --- |
-| **System 2**, **Leader** | `qwen3:4b` | Thinking on. |
-| **System 2**, **Analysts** | `qwen3:4b` | `request_params={"think": False}` to save CPU. Fall back to `qwen2.5:3b` if bug [#12421](https://github.com/agno-agi/agno/issues/12421) empties answers. |
-| **System 1**, Classifier | `gemma3:1b` | No tools. Answers typed **Decision Questions** through an `output_schema`. |
+| **System 2**, **Leader** | `qwen3:1.7b` | Thinking on. |
+| **System 2**, **Analysts** | `qwen3:1.7b` | `request_params={"think": False}` to save CPU. Fall back to `qwen2.5:1.5b` (not pulled by default) if bug [#12421](https://github.com/agno-agi/agno/issues/12421) empties answers. |
+| **System 1**, Classifier | `gemma3:270m` | No tools. Answers typed **Decision Questions** through an `output_schema`. |
 | Embeddings (M5) | `nomic-embed-text` | Knowledge search over feedback. |
+
+Why these models: they are the smallest that keep each feature. `qwen3:1.7b` has tool calls and a thinking mode. `gemma3:270m` has no tool support, but Ollama forces its output into our JSON schema, so it can still give typed answers. Quality is low, and that is fine: the goal is to see the features work.
+
+Ollama memory tuning: `OLLAMA_CONTEXT_LENGTH=8192` (big enough for tool prompts), `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=2`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0` (halves the context cache). Pod limit `4Gi`.
 
 One env setting (`OLLAMA_HOST`) can point at the Ollama on the host when speed matters. The default stays in-cluster.
 
@@ -101,13 +105,13 @@ class ScoreQuestion(BaseModel):   # a number in a range
 class Decision(BaseModel):
     question_id: str
     answer: str | float
-    confidence: float  # 0..1, self-reported by gemma3:1b, not a true probability
+    confidence: float  # 0..1, self-reported by gemma3:270m, not a true probability
 
 class DecisionModel(Protocol):
     def decide(self, evidence: str, questions: list[ChoiceQuestion | ScoreQuestion]) -> list[Decision]: ...
 ```
 
-First adapter: a `gemma3:1b` Agno agent. Later adapters (a Jev API client, a local zero-shot classifier) plug into the same port.
+First adapter: a `gemma3:270m` Agno agent. Later adapters (a Jev API client, a local zero-shot classifier) plug into the same port.
 
 Questions for the **Company Profile**: sector, stage (early / growth / mature), risk tier, and **Trend Window** (week / quarter / year).
 
@@ -178,7 +182,7 @@ Each milestone ends with a runnable demo and passing checks.
 | # | Name | Delivers | Done when |
 | --- | --- | --- | --- |
 | M0 | Infra | Kustomize manifests, `Makefile` (`up`, `down`, `ports`, `logs`), Ollama + pull Job, Postgres, Aspire, image loading test | `make up` is green; `ollama list` in the pod shows both models; Aspire UI opens |
-| M1 | One agent | Market Analyst on `qwen3:4b` behind AgentOS; dual tracing | Ask "NVDA trend" from os.agno.com; trace shows in Aspire and in AgentOS |
+| M1 | One agent | Market Analyst on `qwen3:1.7b` behind AgentOS; dual tracing | Ask "NVDA trend" from os.agno.com; trace shows in Aspire and in AgentOS |
 | M2 | System 1 | `DecisionModel` port + gemma adapter; **Company Profile** | Unit tests on schemas pass; classifier returns a valid profile for 3 tickers |
 | M3 | Team | Leader + News, Market, Sentiment; **Scorecard**; sessions in Postgres; `TEAM_MODE` | Team run returns a valid Scorecard; trace shows delegation |
 | M4 | Workflow + feedback | **Evaluation Workflow**; feedback form; feedback table; **Feedback Digest** | Rate a run, rerun the same ticker, see the digest in the next trace |
