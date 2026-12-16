@@ -7,6 +7,7 @@ resources:
   - postgres.yaml
   - ollama.yaml
   - ollama-pull-job.yaml
+  - aspire.yaml
 
 generatorOptions:
   disableNameSuffixHash: true

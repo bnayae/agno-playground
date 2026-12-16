@@ -74,7 +74,28 @@ check_rerun() {
     fail rerun "$(tail -3 <<<"$out")"
   fi
 }
-check_aspire() { fail aspire "not implemented"; }
+check_aspire() {
+  local pf_pid ui otlp
+  "${KUBECTL[@]}" port-forward svc/aspire-dashboard 28888:18888 28890:18890 >/dev/null 2>&1 &
+  pf_pid=$!
+  # Local ports 2888x avoid clashing with a running `make ports`.
+  trap 'kill $pf_pid 2>/dev/null' RETURN
+  for _ in $(seq 1 20); do
+    curl -s -o /dev/null http://localhost:28888/ && break
+    sleep 0.5
+  done
+  # "/" redirects to a UI page; landing on /login would mean auth is still on.
+  ui="$(curl -sL -o /dev/null -w '%{http_code} %{url_effective}' http://localhost:28888/)"
+  [[ "$ui" == *login* ]] && ui="auth-on:$ui"
+  ui="${ui%% *}"
+  otlp="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:28890/v1/traces \
+    -H 'Content-Type: application/json' -d '{"resourceSpans":[]}')"
+  if [[ "$ui" == "200" && "$otlp" == 2* ]]; then
+    pass aspire
+  else
+    fail aspire "ui=$ui otlp_http=$otlp"
+  fi
+}
 
 ALL=(preflight postgres ollama aspire rerun)
 
