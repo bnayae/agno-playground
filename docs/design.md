@@ -15,7 +15,7 @@ Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md). Decisions with trad
 ## What it shows
 
 | Agno capability | Where it appears |
-|---|---|
+| --- | --- |
 | Agent + toolkits | M1 Market Analyst (`YFinanceTools`) |
 | Structured output (`output_schema`) | M2 **Classifier**, M3 **Scorecard** |
 | Team (`coordinate`, `broadcast`, `tasks` modes) | M3 **Evaluation Team** |
@@ -53,7 +53,7 @@ Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md). Decisions with trad
 Docker Desktop Kubernetes, kind mode (node `desktop-control-plane`). Namespace `agno-demo`.
 
 | Component | Image / tech | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `ollama` | `ollama/ollama` | CPU only. Docker Desktop for Mac cannot pass the Metal GPU to containers. Models live on a PVC. |
 | `ollama-pull` Job | `ollama/ollama` | Pulls models into the PVC on first `make up`. |
 | `postgres` | `pgvector/pgvector` | Agno sessions, traces, knowledge, our feedback table. |
@@ -73,7 +73,7 @@ Docker Desktop needs about 16 GB RAM (it has about 11.7 GB now).
 See [ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md) and [ADR 0002](adr/0002-system-one-decision-model-port.md).
 
 | Role | Model | Settings |
-|---|---|---|
+| --- | --- | --- |
 | **System 2**, **Leader** | `qwen3:4b` | Thinking on. |
 | **System 2**, **Analysts** | `qwen3:4b` | `request_params={"think": False}` to save CPU. Fall back to `qwen2.5:3b` if bug [#12421](https://github.com/agno-agi/agno/issues/12421) empties answers. |
 | **System 1**, Classifier | `gemma3:1b` | No tools. Answers typed **Decision Questions** through an `output_schema`. |
@@ -120,7 +120,7 @@ This is the part that is not deterministic, on purpose ([ADR 0003](adr/0003-team
 **Analysts:**
 
 | Analyst | Milestone | Tools (free, no API key) |
-|---|---|---|
+| --- | --- | --- |
 | News | M3 | `DuckDuckGoTools` (`search_news`), `HackerNewsTools` |
 | Market | M1 | `YFinanceTools` (price history) |
 | Sentiment | M3 | `HackerNewsTools` comments, `DuckDuckGoTools` |
@@ -176,7 +176,7 @@ M1 starts with a short test of this combination. If it fails, Aspire alone is th
 Each milestone ends with a runnable demo and passing checks.
 
 | # | Name | Delivers | Done when |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | M0 | Infra | Kustomize manifests, `Makefile` (`up`, `down`, `ports`, `logs`), Ollama + pull Job, Postgres, Aspire, image loading test | `make up` is green; `ollama list` in the pod shows both models; Aspire UI opens |
 | M1 | One agent | Market Analyst on `qwen3:4b` behind AgentOS; dual tracing | Ask "NVDA trend" from os.agno.com; trace shows in Aspire and in AgentOS |
 | M2 | System 1 | `DecisionModel` port + gemma adapter; **Company Profile** | Unit tests on schemas pass; classifier returns a valid profile for 3 tickers |
