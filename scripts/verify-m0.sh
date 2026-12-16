@@ -7,6 +7,7 @@ set -uo pipefail
 KUBE_CONTEXT="${KUBE_CONTEXT:-docker-desktop}"
 NS="${NS:-agno-demo}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
 
 failures=0
 pass() { echo "PASS $1"; }
@@ -26,7 +27,19 @@ check_preflight() {
   pass preflight
 }
 
-check_postgres() { fail postgres "not implemented"; }
+check_postgres() {
+  local out
+  if ! out="$("${KUBECTL[@]}" exec deploy/postgres -- \
+    psql -U agno -d agno -tAc "select extname from pg_extension where extname='vector'" 2>&1)"; then
+    fail postgres "$out"
+    return
+  fi
+  if [[ "$out" == "vector" ]]; then
+    pass postgres
+  else
+    fail postgres "vector extension missing (got '$out')"
+  fi
+}
 check_ollama() { fail ollama "not implemented"; }
 check_aspire() { fail aspire "not implemented"; }
 
