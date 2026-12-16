@@ -9,9 +9,6 @@ resources:
   - ollama-pull-job.yaml
   - aspire.yaml
 
-generatorOptions:
-  disableNameSuffixHash: true
-
 secretGenerator:
   # Local-only dev credentials (see docs/adr/0007). Never reuse outside this cluster.
   - name: postgres-credentials
@@ -19,11 +16,17 @@ secretGenerator:
       - POSTGRES_USER=agno
       - POSTGRES_PASSWORD=agno
       - POSTGRES_DB=agno
+    options:
+      disableNameSuffixHash: true
 
 configMapGenerator:
+  # Name hash ON: editing models.env renames the ConfigMap, which changes the
+  # Job spec, so `make up` reports it and `make pull-models` re-pulls.
   - name: ollama-models
     envs:
       - models.env
   - name: postgres-init
     files:
       - init-pgvector.sql
+    options:
+      disableNameSuffixHash: true

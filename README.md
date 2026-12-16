@@ -10,7 +10,7 @@ Design: [docs/design.md](docs/design.md). Terms: [docs/GLOSSARY.md](docs/GLOSSAR
 - 8 GB RAM or more for Docker. Ollama uses about 2.5 GB with both models loaded.
 - `kubectl`, `make`.
 
-Every `make` target refuses any kube context except `docker-desktop`.
+Every `make` target and every script in `scripts/` refuses any kube context except `docker-desktop`, and any namespace except `agno-demo`.
 
 ## Quickstart
 

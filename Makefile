@@ -14,7 +14,7 @@ help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
 preflight: ## Refuse any cluster but docker-desktop; warn on low Docker RAM
-	@scripts/preflight.sh $(KUBE_CONTEXT)
+	@scripts/preflight.sh $(KUBE_CONTEXT) $(NS)
 
 verify: preflight ## Run all M0 checks
 	@scripts/verify-m0.sh all
@@ -27,12 +27,12 @@ up: preflight ## Deploy everything and wait until ready
 	fi
 	@echo "First run downloads container images and ~1.7 GB of models. Follow with: make status / make logs C=ollama-pull"
 	$(KUBECTL) wait --for=condition=available deploy --all --timeout=20m
-	$(KUBECTL) wait --for=condition=complete job/ollama-pull --timeout=15m
+	@scripts/wait-job.sh ollama-pull 15m
 
 pull-models: preflight ## Re-run the model pull after editing deploy/base/models.env
 	$(KUBECTL) delete job ollama-pull --ignore-not-found
 	kubectl --context $(KUBE_CONTEXT) apply -k deploy/base
-	$(KUBECTL) wait --for=condition=complete job/ollama-pull --timeout=15m
+	@scripts/wait-job.sh ollama-pull 15m
 
 down: preflight ## Remove workloads; keep PVCs (models and data survive)
 	$(KUBECTL) delete deployments,services,jobs --all --ignore-not-found

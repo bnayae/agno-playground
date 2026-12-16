@@ -6,6 +6,8 @@ set -uo pipefail
 KUBE_CONTEXT="${KUBE_CONTEXT:-docker-desktop}"
 NS="${NS:-agno-demo}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Guard first: these scripts can be run directly, outside make.
+"$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" >/dev/null || exit 1
 KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
 IMG=agno-demo-spike:dev
 
@@ -33,7 +35,7 @@ if run_spike "$IMG" Never; then
 fi
 
 if ! grep -qx agno-registry <<<"$(docker ps --format "{{.Names}}")"; then
-  docker run -d --restart=always -p 5001:5000 --name agno-registry registry:2 >/dev/null || true
+  docker run -d --restart=always -p 127.0.0.1:5001:5000 --name agno-registry registry:2.8.3 >/dev/null || true
 fi
 for addr in localhost:5001 host.docker.internal:5001; do
   docker tag "$IMG" "localhost:5001/$IMG"

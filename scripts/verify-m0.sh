@@ -7,6 +7,8 @@ set -uo pipefail
 KUBE_CONTEXT="${KUBE_CONTEXT:-docker-desktop}"
 NS="${NS:-agno-demo}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Guard first: these scripts can be run directly, outside make.
+"$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" >/dev/null || exit 1
 KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
 
 failures=0
@@ -18,11 +20,26 @@ check_preflight() {
     fail preflight "preflight rejected '$KUBE_CONTEXT': $out"
     return
   fi
-  # The guard must refuse any other context, even one that exists.
-  if "$ROOT/scripts/preflight.sh" some-eks-context >/dev/null 2>&1; then
-    fail preflight "preflight accepted a non docker-desktop context"
+  # The guard must refuse any other context, even one that exists in kubeconfig.
+  local other
+  other="$(kubectl config get-contexts -o name | grep -vx docker-desktop | head -1)"
+  other="${other:-some-eks-context}"
+  if "$ROOT/scripts/preflight.sh" "$other" >/dev/null 2>&1; then
+    fail preflight "preflight accepted context '$other'"
     return
   fi
+  if "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" kube-system >/dev/null 2>&1; then
+    fail preflight "preflight accepted namespace kube-system"
+    return
+  fi
+  # Scripts run directly must refuse a wrong context before any kubectl call.
+  local s
+  for s in verify-m0.sh image-check.sh; do
+    if ! grep -q "ERROR: context" <<<"$(KUBE_CONTEXT="$other" "$ROOT/scripts/$s" postgres 2>&1)"; then
+      fail preflight "$s ran with context '$other'"
+      return
+    fi
+  done
   [[ -n "$out" ]] && echo "$out"
   pass preflight
 }
@@ -122,7 +139,54 @@ check_down_keeps_models() {
   fi
 }
 
-ALL=(preflight postgres ollama aspire rerun)
+# Editing models.env must change the Job spec, or `make up` would skip the new models.
+check_job_tracks_models() {
+  local tmp before after
+  tmp="$(mktemp -d)"
+  cp -R "$ROOT/deploy/base/." "$tmp/"
+  before="$(kubectl kustomize "$tmp" | grep -A3 'configMapRef' | grep name)"
+  echo "MODELS=extra:1b=hf.co/x/y:Q4" >"$tmp/models.env"
+  after="$(kubectl kustomize "$tmp" | grep -A3 'configMapRef' | grep name)"
+  rm -r "$tmp"
+  if [[ -n "$before" && "$before" != "$after" ]]; then
+    pass job_tracks_models
+  else
+    fail job_tracks_models "Job configMapRef unchanged after models.env edit ($before)"
+  fi
+}
+
+# A failed Job must end the wait quickly with a hint, not hang until timeout.
+check_wait_fails_fast() {
+  local out start secs
+  "${KUBECTL[@]}" delete job waitjob-test --ignore-not-found >/dev/null
+  "${KUBECTL[@]}" create job waitjob-test --image=busybox:1.37 -- sh -c 'echo boom; exit 1' >/dev/null
+  "${KUBECTL[@]}" patch job waitjob-test --type=merge -p '{"spec":{"backoffLimit":0}}' >/dev/null 2>&1
+  start=$(date +%s)
+  out="$("$ROOT/scripts/wait-job.sh" waitjob-test 5m 2>&1)"
+  local rc=$?
+  secs=$(($(date +%s) - start))
+  "${KUBECTL[@]}" delete job waitjob-test --ignore-not-found >/dev/null
+  if [[ $rc -ne 0 && $secs -lt 120 && "$out" == *"make pull-models"* ]]; then
+    pass wait_fails_fast
+  else
+    fail wait_fails_fast "rc=$rc secs=$secs out=$(tail -2 <<<"$out")"
+  fi
+}
+
+# The image registry must listen on loopback only (anyone on the LAN could push otherwise).
+check_registry_loopback() {
+  local ports
+  ports="$(docker port agno-registry 2>/dev/null)"
+  if [[ -z "$ports" ]]; then
+    pass registry_loopback
+  elif grep -qv '127.0.0.1' <<<"$ports"; then
+    fail registry_loopback "published on: $(tr '\n' ' ' <<<"$ports")"
+  else
+    pass registry_loopback
+  fi
+}
+
+ALL=(preflight postgres ollama aspire rerun job_tracks_models wait_fails_fast registry_loopback)
 
 targets=("$@")
 [[ ${#targets[@]} -eq 0 || "${targets[0]}" == "all" ]] && targets=("${ALL[@]}")
