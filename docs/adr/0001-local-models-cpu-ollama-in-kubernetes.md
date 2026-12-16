@@ -11,3 +11,4 @@ All models run in an Ollama pod in Docker Desktop Kubernetes. We chose this over
 
 - Small models (`qwen3:1.7b`, `gemma3:270m`) make delegation and tool calls less reliable. Traces will show this, which is part of the lesson.
 - Ollama needs about 2.5 GB RAM with both models loaded. Docker Desktop at about 11.7 GB is enough.
+- `registry.ollama.ai` is blocked on this network (connections are cut; observed 2026-12-16). Models come from Hugging Face GGUF builds (`hf.co/unsloth/...`) and get short aliases with `ollama cp`. Agents only use the aliases. The list lives in `deploy/base/models.env`.

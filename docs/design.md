@@ -83,6 +83,8 @@ Why these models: they are the smallest that keep each feature. `qwen3:1.7b` has
 
 Ollama memory tuning: `OLLAMA_CONTEXT_LENGTH=8192` (big enough for tool prompts), `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=2`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0` (halves the context cache). Pod limit `4Gi`.
 
+Model source: Hugging Face GGUF builds, aliased to the short names above ([ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md)). Measured: both loaded use 2.5 GB; qwen3 answers a short prompt in about 20 s on CPU.
+
 One env setting (`OLLAMA_HOST`) can point at the Ollama on the host when speed matters. The default stays in-cluster.
 
 ### Decision Model port

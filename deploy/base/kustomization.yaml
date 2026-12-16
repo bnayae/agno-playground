@@ -5,6 +5,8 @@ namespace: agno-demo
 resources:
   - namespace.yaml
   - postgres.yaml
+  - ollama.yaml
+  - ollama-pull-job.yaml
 
 generatorOptions:
   disableNameSuffixHash: true
@@ -18,6 +20,9 @@ secretGenerator:
       - POSTGRES_DB=agno
 
 configMapGenerator:
+  - name: ollama-models
+    envs:
+      - models.env
   - name: postgres-init
     files:
       - init-pgvector.sql

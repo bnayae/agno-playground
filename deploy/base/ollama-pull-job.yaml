@@ -1,0 +1,34 @@
+# Pulls models (Hugging Face GGUF) through the ollama Service, so they land on the
+# server's PVC, then copies each to its short alias.
+# Jobs are immutable: after editing models.env, run `make pull-models`.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ollama-pull
+spec:
+  backoffLimit: 4
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: pull
+          image: ollama/ollama:0.40.22
+          envFrom:
+            - configMapRef: {name: ollama-models}
+          env:
+            - {name: OLLAMA_HOST, value: "http://ollama:11434"}
+          command: [/bin/sh, -c]
+          args:
+            - |
+              set -e
+              until ollama list >/dev/null 2>&1; do echo "waiting for ollama..."; sleep 2; done
+              for entry in $MODELS; do
+                alias="${entry%%=*}"; src="${entry#*=}"
+                echo "pulling $src as $alias"
+                ollama pull "$src"
+                ollama cp "$src" "$alias"
+              done
+              ollama list
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}

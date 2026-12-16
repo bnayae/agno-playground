@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  labels: {app: ollama}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: ollama}
+  template:
+    metadata:
+      labels: {app: ollama}
+    spec:
+      containers:
+        - name: ollama
+          # CPU only: Docker Desktop for Mac cannot pass the Metal GPU to containers.
+          image: ollama/ollama:0.40.22
+          ports:
+            - {name: http, containerPort: 11434}
+          env:
+            - {name: OLLAMA_KEEP_ALIVE, value: "30m"}
+            # Memory tuning: both models resident, one request at a time,
+            # 8k context (enough for tool prompts), quantized KV cache.
+            - {name: OLLAMA_MAX_LOADED_MODELS, value: "2"}
+            - {name: OLLAMA_NUM_PARALLEL, value: "1"}
+            - {name: OLLAMA_CONTEXT_LENGTH, value: "8192"}
+            - {name: OLLAMA_FLASH_ATTENTION, value: "1"}
+            - {name: OLLAMA_KV_CACHE_TYPE, value: "q8_0"}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: "2", memory: 1536Mi}
+            limits: {memory: 4Gi}
+          volumeMounts:
+            - {name: data, mountPath: /root/.ollama}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: ollama-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+spec:
+  selector: {app: ollama}
+  ports:
+    - {name: http, port: 11434, targetPort: http}

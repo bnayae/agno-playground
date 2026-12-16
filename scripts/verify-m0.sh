@@ -40,10 +40,43 @@ check_postgres() {
     fail postgres "vector extension missing (got '$out')"
   fi
 }
-check_ollama() { fail ollama "not implemented"; }
+check_ollama() {
+  local env_file="$ROOT/deploy/base/models.env" listed missing=() model entry
+  if [[ ! -f "$env_file" ]]; then
+    fail ollama "$env_file not found"
+    return
+  fi
+  # models.env is the single source of the model list.
+  local MODELS
+  MODELS="$(sed -n 's/^MODELS=//p' "$env_file")"
+  if ! listed="$("${KUBECTL[@]}" exec deploy/ollama -- ollama list 2>&1)"; then
+    fail ollama "$listed"
+    return
+  fi
+  # Entries are "<alias>=<source>"; the alias is the name agents use.
+  for entry in $MODELS; do
+    model="${entry%%=*}"
+    grep -q "^${model}[[:space:]]" <<<"$listed" || missing+=("$model")
+  done
+  if [[ ${#missing[@]} -eq 0 ]]; then
+    pass ollama
+  else
+    fail ollama "missing models: ${missing[*]}"
+  fi
+}
+
+# A second `make up` must be a clean no-op (the pull Job is immutable).
+check_rerun() {
+  local out
+  if out="$(make -C "$ROOT" up 2>&1)"; then
+    pass rerun
+  else
+    fail rerun "$(tail -3 <<<"$out")"
+  fi
+}
 check_aspire() { fail aspire "not implemented"; }
 
-ALL=(preflight postgres ollama aspire)
+ALL=(preflight postgres ollama aspire rerun)
 
 targets=("$@")
 [[ ${#targets[@]} -eq 0 || "${targets[0]}" == "all" ]] && targets=("${ALL[@]}")
