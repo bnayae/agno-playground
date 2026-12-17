@@ -1,0 +1,30 @@
+from agno_demo.config import Settings
+
+
+def test_defaults_match_cluster_endpoints() -> None:
+    s = Settings.from_env({})
+    assert s.ollama_host == "http://ollama:11434"
+    assert s.system2_model == "qwen3:1.7b"
+    assert s.db_url == "postgresql+psycopg://agno:agno@postgres:5432/agno"
+    assert s.otlp_endpoint == "http://aspire-dashboard:18889"
+
+
+def test_env_overrides() -> None:
+    s = Settings.from_env(
+        {
+            "SYSTEM2_MODEL": "qwen2.5:1.5b",
+            "DB_HOST": "localhost",
+            "DB_PORT": "25432",
+            "POSTGRES_PASSWORD": "x",
+        }
+    )
+    assert s.system2_model == "qwen2.5:1.5b"
+    assert s.db_url == "postgresql+psycopg://agno:x@localhost:25432/agno"
+
+
+def test_ignores_kubernetes_service_link_vars() -> None:
+    # Kubernetes injects these for Service "postgres"; they must not leak into db_url.
+    s = Settings.from_env(
+        {"POSTGRES_PORT": "tcp://10.96.58.70:5432", "POSTGRES_HOST": "10.96.58.70"}
+    )
+    assert s.db_url == "postgresql+psycopg://agno:agno@postgres:5432/agno"

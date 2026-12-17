@@ -5,10 +5,16 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
+
+check: ## Lint, type check and unit tests (no cluster needed)
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run pyright
+	uv run pytest -q
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
