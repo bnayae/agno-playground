@@ -174,8 +174,8 @@ One OTel `TracerProvider` with two processors:
 - Agno `DatabaseSpanExporter(db)` → Postgres → AgentOS Traces view.
 
 `openinference-instrumentation-agno` (`AgnoInstrumentor`) creates the spans.
-Watch out: `agno.tracing.setup_tracing` returns early if a provider already exists. So we build the provider ourselves.
-M1 starts with a short test of this combination. If it fails, Aspire alone is the fallback.
+We call `agno.tracing.setup_tracing(db)` first, then add the OTLP processor to the provider it installed. AgentOS shows Traces as enabled only when Agno's own provider is the active one, so we do not build our own ([ADR 0005](adr/0005-dual-trace-export.md)).
+Watch out: `setup_tracing` returns early if a provider already exists. So it must run before anything else sets one.
 
 ## Milestones
 
@@ -198,7 +198,7 @@ Each milestone ends with a runnable demo and passing checks.
 ```text
 src/agno_demo/
   config.py           # env settings (models, hosts, TEAM_MODE)
-  tracing.py          # OTel provider, two exporters
+  tracing.py          # Agno provider + OTLP processor
   models.py           # Ollama model factories (System 1, System 2)
   decision/           # DecisionModel port + gemma adapter
   analysts/           # one module per analyst
