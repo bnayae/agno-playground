@@ -65,3 +65,10 @@ def test_tasks_mode_leader_gets_task_id_rule() -> None:
         "without the square brackets" in line for line in leader_instructions(TeamMode.tasks)
     )
     assert not any("square brackets" in line for line in leader_instructions(TeamMode.coordinate))
+
+
+def test_tasks_mode_iterations_are_capped() -> None:
+    # tasks mode applies tool_call_limit per iteration, not per run, so the loop itself
+    # is capped; live tasks runs took 296-477 s with agno's default of 10.
+    team = build_team(Settings.from_env({"TEAM_MODE": "tasks"}), None)
+    assert team.max_iterations == 4

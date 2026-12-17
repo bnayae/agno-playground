@@ -24,6 +24,11 @@ LEADER_TOOL_CALL_LIMIT: dict[TeamMode, int | None] = {
     TeamMode.tasks: None,
 }
 
+# tasks mode applies tool_call_limit per iteration, so its loop is capped instead.
+# Live tasks runs took 296-477 s with agno's default of 10 iterations; the client waits 600 s.
+TASKS_MAX_ITERATIONS = 4
+AGNO_DEFAULT_MAX_ITERATIONS = 10
+
 LEADER_INSTRUCTIONS = [
     "Read the Company Profile in the message.",
     "Ask only the Analysts that help for this company. Give them the company name.",
@@ -62,6 +67,11 @@ def build_team(settings: Settings, db: BaseDb | None) -> Team:
         members=list(build_members(settings, db)),
         instructions=leader_instructions(settings.team_mode),
         tool_call_limit=LEADER_TOOL_CALL_LIMIT.get(settings.team_mode),
+        max_iterations=(
+            TASKS_MAX_ITERATIONS
+            if settings.team_mode == TeamMode.tasks
+            else AGNO_DEFAULT_MAX_ITERATIONS
+        ),
         db=db,
         telemetry=False,  # no run telemetry to os-api.agno.com
     )
