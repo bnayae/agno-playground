@@ -64,3 +64,14 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 ## Models
 
 `registry.ollama.ai` is blocked on this network, so models come from Hugging Face GGUF builds and get short aliases. Edit `deploy/base/models.env` (`<alias>=<source>`), then run `make pull-models`.
+
+### Empty answers
+
+qwen3 can return empty answers (agno bug [#12421](https://github.com/agno-agi/agno/issues/12421)); `make smoke` then fails. To switch the agents to `qwen2.5:1.5b`:
+
+1. In `deploy/base/models.env`, append the commented `qwen2.5:1.5b=...` entry to `MODELS`.
+2. Run `make pull-models` (about 1 GB).
+3. In `deploy/base/app.yaml`, set `SYSTEM2_MODEL: qwen2.5:1.5b`.
+4. Run `make up`, then `make smoke`.
+
+Not yet tested here: the pull from Hugging Face, and whether Ollama accepts `think: false` for this model.

@@ -15,6 +15,9 @@ APP=http://localhost:27777
 SMOKE_PROMPT='What is the NVDA price trend over the last 5 days?'
 
 failures=0
+# Set by check_smoke; check_traces looks for exactly this run, not older data on the PVC.
+SMOKE_RUN_ID=""
+SMOKE_START_NS=""
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
 
@@ -106,6 +109,7 @@ check_smoke() {
   app_up
   local out
   echo "smoke: one CPU run takes 20 s to 3 min..." >&2
+  SMOKE_START_NS="$(python3 -c 'import time; print(time.time_ns())')"
   out="$(curl -sS -m 600 -F "message=$SMOKE_PROMPT" -F stream=false \
     "$APP/agents/market-analyst/runs" 2>&1)"
   if python3 -c '
@@ -113,35 +117,47 @@ import json, sys
 d = json.load(sys.stdin)
 ok = bool((d.get("content") or "").strip()) and bool(d.get("tools"))
 sys.exit(0 if ok else 1)' <<<"$out" 2>/dev/null; then
+    SMOKE_RUN_ID="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])' <<<"$out")"
     pass smoke
   else
     local hint=""
     # Model hint only when a run came back empty; an HTTP error is a different problem.
-    [[ "$out" == *'"run_id"'* ]] && hint=" Try SYSTEM2_MODEL=qwen2.5:1.5b (agno #12421)."
+    [[ "$out" == *'"run_id"'* ]] && hint=" Possible agno #12421: see README 'Empty answers' to switch to qwen2.5:1.5b."
     fail smoke "empty answer or no tool call: $(head -c 200 <<<"$out").$hint"
   fi
 }
 
-# Both trace sinks hold the run: Postgres (AgentOS Traces view) and Aspire.
+# Both trace sinks hold the smoke run: Postgres (AgentOS Traces view) and Aspire.
+# Old rows and old in-memory Aspire traces must not count, so this needs check_smoke first.
 check_traces() {
+  if [[ -z "$SMOKE_RUN_ID" ]]; then
+    fail traces "no smoke run in this invocation (run: verify-m1.sh smoke traces)"
+    return
+  fi
   local n
+  sleep 6 # BatchSpanProcessor (Aspire) exports every 5 s
   n="$("${KUBECTL[@]}" exec deploy/postgres -- psql -U agno -d agno -tAc \
-    "select count(*) from ai.agno_traces where name like 'Market_Analyst%'" 2>&1)"
+    "select count(*) from ai.agno_traces where run_id = '$SMOKE_RUN_ID'" 2>&1)"
   if ! [[ "$n" =~ ^[0-9]+$ && "$n" -gt 0 ]]; then
-    fail traces "no Market_Analyst trace in ai.agno_traces ($n)"
+    fail traces "run $SMOKE_RUN_ID not in ai.agno_traces ($n)"
     return
   fi
   forward aspire-dashboard 28888:18888
-  sleep 6 # BatchSpanProcessor exports every 5 s
   if curl -fsS http://localhost:28888/api/telemetry/traces | python3 -c '
 import json, sys
+since = int(sys.argv[1])
 d = json.load(sys.stdin)
-names = {a["value"].get("stringValue") for rs in d["data"]["resourceSpans"]
-         for a in rs["resource"]["attributes"] if a["key"] == "service.name"}
-sys.exit(0 if "agno-demo-app" in names else 1)'; then
+for rs in d["data"]["resourceSpans"]:
+    attrs = {a["key"]: a["value"].get("stringValue") for a in rs["resource"]["attributes"]}
+    if attrs.get("service.name") != "agno-demo-app":
+        continue
+    for ss in rs.get("scopeSpans", []):
+        if any(int(sp["startTimeUnixNano"]) >= since for sp in ss.get("spans", [])):
+            sys.exit(0)
+sys.exit(1)' "$SMOKE_START_NS"; then
     pass traces
   else
-    fail traces "Aspire has no trace from service agno-demo-app"
+    fail traces "Aspire has no agno-demo-app span since the smoke run started"
   fi
 }
 
