@@ -7,6 +7,8 @@ data:
   OLLAMA_HOST: http://ollama:11434
   SYSTEM1_MODEL: gemma3:270m
   SYSTEM2_MODEL: qwen3:1.7b
+  # Evaluation Team mode: coordinate, broadcast or tasks (design.md "Team").
+  TEAM_MODE: coordinate
   OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
   OTEL_SERVICE_NAME: agno-demo-app
   # Backstop for any agent, team or workflow built without telemetry=False.

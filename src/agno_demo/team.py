@@ -3,6 +3,7 @@
 from agno.agent import Agent
 from agno.db.base import BaseDb
 from agno.team import Team
+from agno.team.mode import TeamMode
 
 from agno_demo.analysts.market import build_market_analyst
 from agno_demo.analysts.news import build_news_analyst
@@ -13,6 +14,15 @@ from agno_demo.models import system2_model
 EVALUATION_TEAM_ID = "evaluation-team"
 # Dimensions M3 studies; the Scorecard Writer scores only these.
 ACTIVE_DIMENSIONS = ["news", "market", "sentiment"]
+
+# Leader tool calls per run. A 1.7B Leader repeated all three delegations 5 times
+# (512 s) in one live run; past the limit agno answers "Tool call limit reached" and
+# the Leader must write its answer. tasks mode runs its own loop (max_iterations).
+LEADER_TOOL_CALL_LIMIT: dict[TeamMode, int | None] = {
+    TeamMode.coordinate: 3,
+    TeamMode.broadcast: 1,
+    TeamMode.tasks: None,
+}
 
 LEADER_INSTRUCTIONS = [
     "Read the Company Profile in the message.",
@@ -42,6 +52,7 @@ def build_team(settings: Settings, db: BaseDb | None) -> Team:
         model=system2_model(settings, think=True),
         members=list(build_members(settings, db)),
         instructions=LEADER_INSTRUCTIONS,
+        tool_call_limit=LEADER_TOOL_CALL_LIMIT.get(settings.team_mode),
         db=db,
         telemetry=False,  # no run telemetry to os-api.agno.com
     )

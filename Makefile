@@ -7,7 +7,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -24,10 +24,11 @@ help: ## List targets
 preflight: ## Refuse any cluster but docker-desktop; warn on low Docker RAM
 	@scripts/preflight.sh $(KUBE_CONTEXT) $(NS)
 
-verify: preflight ## Run all M0, M1 and M2 checks (includes slow model runs)
+verify: preflight ## Run all M0-M3 checks (includes slow model runs)
 	@scripts/verify-m0.sh all
 	@scripts/verify-m1.sh all
 	@scripts/verify-m2.sh all
+	@scripts/verify-m3.sh all
 
 image: preflight ## Build the app image and push it to the local registry
 	@scripts/registry.sh
@@ -48,6 +49,15 @@ profile: preflight ## Company Profile for one ticker: make profile T=NVDA
 	trap 'kill $$pf 2>/dev/null' EXIT; \
 	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
 	curl -sS -m 180 "localhost:27777/profile/$(T)" | python3 -m json.tool
+
+evaluate: preflight ## Evaluate one company with the team (2-4 min): make evaluate T=NVDA
+	@test -n "$(T)" || { echo "usage: make evaluate T=<ticker>"; exit 1; }
+	@$(KUBECTL) port-forward svc/app 27777:7777 >/dev/null 2>&1 & pf=$$!; \
+	trap 'kill $$pf 2>/dev/null' EXIT; \
+	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
+	start=$$(date +%s); \
+	curl -sS -m 600 -X POST "localhost:27777/evaluate/$(T)" | python3 -m json.tool; \
+	echo "took $$(( $$(date +%s) - start )) s"
 
 up: image ## Build the app image, deploy everything, wait until ready
 	@out=$$(kubectl --context $(KUBE_CONTEXT) apply -k deploy/base 2>&1); rc=$$?; echo "$$out"; \

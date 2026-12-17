@@ -40,3 +40,13 @@ def test_team_is_team_runnable() -> None:
     # Pyright checks this call: agno's Team must fit the Protocol run_team uses.
     team = build_team(Settings.from_env({}), None)
     assert _as_runnable(team) is team
+
+
+def test_leader_tool_calls_are_capped() -> None:
+    # A 1.7B Leader repeated all three delegations 5 times (512 s) in one live run.
+    def limit(mode: str) -> int | None:
+        return build_team(Settings.from_env({"TEAM_MODE": mode}), None).tool_call_limit
+
+    assert limit("coordinate") == 3  # one call per Analyst
+    assert limit("broadcast") == 1  # one call reaches every Analyst
+    assert limit("tasks") is None  # tasks mode has its own loop (max_iterations)

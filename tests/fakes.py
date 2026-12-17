@@ -3,7 +3,9 @@
 from collections.abc import Sequence
 
 from agno_demo.decision import Decision, DecisionError, Question
-from agno_demo.profile import CompanyInfo
+from agno_demo.evaluate import Evaluation
+from agno_demo.profile import CompanyInfo, CompanyProfile
+from agno_demo.scorecard import DimensionScore, Scorecard
 
 GOOD_DECISIONS = [
     Decision(question_id="sector", answer="technology", confidence=0.5),
@@ -35,3 +37,36 @@ class FakeFetch:
         if self.error is not None:
             raise self.error
         return self.info
+
+
+def fake_evaluation(ticker: str) -> Evaluation:
+    profile = CompanyProfile(
+        ticker=ticker,
+        sector="technology",
+        stage="mature",
+        risk_tier=4,
+        trend_window="quarter",
+        decisions=[],
+    )
+    dims = [DimensionScore(dimension="market", score=2, rationale="Falling.")]
+    card = Scorecard(
+        ticker=ticker, profile=profile, dimensions=dims, verdict="Neutral", confidence=0.6
+    )
+    return Evaluation(
+        scorecard=card,
+        members_called=["Market Analyst"],
+        team_run_id="run-1",
+        team_session_id=f"eval-{ticker}-1",
+    )
+
+
+class FakeEvaluator:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls: list[str] = []
+
+    def __call__(self, ticker: str, info: CompanyInfo) -> Evaluation:
+        self.calls.append(ticker)
+        if self.error is not None:
+            raise self.error
+        return fake_evaluation(ticker)
