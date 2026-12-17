@@ -1,15 +1,27 @@
 from collections.abc import Sequence
 
 import pytest
-from pydantic import ValidationError
+from agno.agent import Agent
+from pydantic import BaseModel, ValidationError
 
+from agno_demo.config import Settings
 from agno_demo.decision import (
     ChoiceQuestion,
     Decision,
+    DecisionError,
     DecisionModel,
     Question,
     ScoreQuestion,
 )
+from agno_demo.decision.gemma import (
+    ChoiceAnswer,
+    GemmaDecisionModel,
+    ScoreAnswer,
+    choice_schema,
+    normalise_confidence,
+    normalise_score,
+)
+from agno_demo.models import system1_model
 
 
 def test_choice_question_needs_two_choices() -> None:
@@ -41,3 +53,78 @@ def test_protocol_accepts_fake() -> None:
     model: DecisionModel = FakeDecisionModel(canned)
     q = ChoiceQuestion(id="stage", text="Stage?", choices=["early", "growth"])
     assert model.decide("evidence", [q]) == canned
+
+
+STAGE = ChoiceQuestion(id="stage", text="Stage?", choices=["early", "growth", "mature"])
+RISK = ScoreQuestion(id="risk_tier", text="Risk?", low=1, high=5)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"), [(95, 0.95), (100, 1.0), (0.7, 0.7), (-1, 0.0), (954, 1.0)]
+)
+def test_normalise_confidence(raw: float, expected: float) -> None:
+    assert normalise_confidence(raw) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(7, 5), (0, 1), (3.2, 3.2)])
+def test_normalise_score(raw: float, expected: float) -> None:
+    assert normalise_score(raw, 1, 5) == expected
+
+
+def test_choice_schema_has_enum() -> None:
+    schema = choice_schema(STAGE).model_json_schema()
+    assert schema["properties"]["answer"]["enum"] == STAGE.choices
+    # Ollama ignores numeric bounds; they must not be in the schema either.
+    for prop in schema["properties"].values():
+        assert "maximum" not in prop and "minimum" not in prop
+
+
+class FakeRun:
+    """Stands in for agent.run(prompt).content; records the schema it was asked for."""
+
+    def __init__(self, replies: list[object]) -> None:
+        self.replies = replies
+        self.calls = 0
+
+    def __call__(self, agent: Agent, prompt: str) -> object:
+        self.calls += 1
+        return self.replies.pop(0)
+
+
+def _model(run: FakeRun) -> GemmaDecisionModel:
+    return GemmaDecisionModel(system1_model(Settings.from_env({})), run=run)
+
+
+def test_decide_maps_answers() -> None:
+    stage_cls = choice_schema(STAGE)
+    run = FakeRun(
+        [stage_cls(answer="growth", confidence=95), ScoreAnswer(answer=4.0, confidence=0.5)]
+    )
+    decisions = _model(run).decide("evidence", [STAGE, RISK])
+    assert decisions == [
+        Decision(question_id="stage", answer="growth", confidence=0.95),
+        Decision(question_id="risk_tier", answer=4.0, confidence=0.5),
+    ]
+
+
+def test_decide_clamps_out_of_range_score() -> None:
+    run = FakeRun([ScoreAnswer(answer=7.0, confidence=954)])
+    [decision] = _model(run).decide("evidence", [RISK])
+    assert decision.answer == 5 and decision.confidence == 1.0
+
+
+def test_decide_retries_then_raises() -> None:
+    run = FakeRun(['{"answer": "growth", "confidence": 954}', "not json"])
+    with pytest.raises(DecisionError, match="stage"):
+        _model(run).decide("evidence", [STAGE])
+    assert run.calls == 2
+
+
+def test_decide_retry_can_succeed() -> None:
+    run = FakeRun(["raw string", ChoiceAnswer(answer="mature", confidence=0.4)])
+    [decision] = _model(run).decide("evidence", [STAGE])
+    assert decision.answer == "mature" and run.calls == 2
+
+
+def test_answer_models_are_pydantic() -> None:
+    assert issubclass(ChoiceAnswer, BaseModel) and issubclass(ScoreAnswer, BaseModel)

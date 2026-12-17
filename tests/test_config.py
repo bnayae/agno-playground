@@ -28,3 +28,7 @@ def test_ignores_kubernetes_service_link_vars() -> None:
         {"POSTGRES_PORT": "tcp://10.96.58.70:5432", "POSTGRES_HOST": "10.96.58.70"}
     )
     assert s.db_url == "postgresql+psycopg://agno:agno@postgres:5432/agno"
+
+
+def test_system1_model_default() -> None:
+    assert Settings.from_env({}).system1_model == "gemma3:270m"

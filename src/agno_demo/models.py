@@ -6,6 +6,8 @@ from agno_demo.config import Settings
 
 # A CPU tool loop on qwen3:1.7b takes 1-2 min; give the client room.
 OLLAMA_TIMEOUT_S = 300
+# gemma3:270m answers one question in 1-3 s.
+SYSTEM1_TIMEOUT_S = 120
 
 
 def system2_model(settings: Settings, *, think: bool) -> Ollama:
@@ -16,3 +18,8 @@ def system2_model(settings: Settings, *, think: bool) -> Ollama:
         timeout=OLLAMA_TIMEOUT_S,
         request_params=None if think else {"think": False},
     )
+
+
+def system1_model(settings: Settings) -> Ollama:
+    """System 1 model: no tools, no thinking; typed answers through the output schema."""
+    return Ollama(id=settings.system1_model, host=settings.ollama_host, timeout=SYSTEM1_TIMEOUT_S)
