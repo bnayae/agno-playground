@@ -6,3 +6,11 @@ The Evaluation Workflow fixes the outer steps: classify, evaluate, store. Inside
 
 - Team only: the Leader would also decide whether to classify or store, which can silently skip steps.
 - Workflow only: every Analyst always runs in a fixed order, so nothing is agentic.
+
+Result (2026-12-17, M3): M3 built the Team part; the Workflow around it comes in M4. One `POST /evaluate/NVDA` per mode on CPU (`qwen3:1.7b`, Leader thinking on):
+
+- `coordinate`: 160 s, Leader called News, Market and Sentiment once each (with `tool_call_limit=3`; without it one run repeated all three 5 times, 512 s).
+- `broadcast`: 128 s, one call reached all three Analysts.
+- `tasks`: 296–477 s, all three Analysts. One run called none: the Leader passed `[350d446d]` (with brackets) to `execute_task`. A tasks-only Leader rule fixed it in the next run. One run OOMKilled Ollama at 4Gi; the limit is now 6Gi.
+
+The Leader's choice is visible: `members_called` in the reply and `<Name>_Analyst.run` spans in the trace. In all runs the Leader called every Analyst, so "pick which Analysts help" does not show yet with three Analysts; M5 adds three more.

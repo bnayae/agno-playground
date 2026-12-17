@@ -33,6 +33,15 @@ LEADER_INSTRUCTIONS = [
     "This is a learning demo, not financial advice.",
 ]
 
+# tasks mode only: agno prints "Task created: [350d446d]" and a 1.7B Leader copied the
+# brackets into execute_task, so agno found no task and no Analyst ran.
+TASK_ID_RULE = "When you call execute_task, pass the task id without the square brackets."
+
+
+def leader_instructions(mode: TeamMode) -> list[str]:
+    extra = [TASK_ID_RULE] if mode == TeamMode.tasks else []
+    return [*LEADER_INSTRUCTIONS, *extra]
+
 
 def build_members(settings: Settings, db: BaseDb | None) -> list[Agent]:
     # Typed list: agno types Team.members as a list or a callable, which strict mode cannot read.
@@ -51,7 +60,7 @@ def build_team(settings: Settings, db: BaseDb | None) -> Team:
         mode=settings.team_mode,
         model=system2_model(settings, think=True),
         members=list(build_members(settings, db)),
-        instructions=LEADER_INSTRUCTIONS,
+        instructions=leader_instructions(settings.team_mode),
         tool_call_limit=LEADER_TOOL_CALL_LIMIT.get(settings.team_mode),
         db=db,
         telemetry=False,  # no run telemetry to os-api.agno.com

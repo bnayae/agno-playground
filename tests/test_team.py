@@ -4,7 +4,13 @@ from agno.team.mode import TeamMode
 
 from agno_demo.config import Settings
 from agno_demo.runner import TeamRunnable
-from agno_demo.team import ACTIVE_DIMENSIONS, EVALUATION_TEAM_ID, build_members, build_team
+from agno_demo.team import (
+    ACTIVE_DIMENSIONS,
+    EVALUATION_TEAM_ID,
+    build_members,
+    build_team,
+    leader_instructions,
+)
 
 
 def test_team_wiring() -> None:
@@ -50,3 +56,12 @@ def test_leader_tool_calls_are_capped() -> None:
     assert limit("coordinate") == 3  # one call per Analyst
     assert limit("broadcast") == 1  # one call reaches every Analyst
     assert limit("tasks") is None  # tasks mode has its own loop (max_iterations)
+
+
+def test_tasks_mode_leader_gets_task_id_rule() -> None:
+    # A live tasks run passed "[350d446d]" (brackets copied from agno's message) to
+    # execute_task; agno found no task and no Analyst ran.
+    assert any(
+        "without the square brackets" in line for line in leader_instructions(TeamMode.tasks)
+    )
+    assert not any("square brackets" in line for line in leader_instructions(TeamMode.coordinate))

@@ -31,6 +31,10 @@ Without the browser: `make smoke` sends one question and checks the answer.
 
 Company Profile (M2): `make profile T=NVDA` asks the Classifier (gemma3:270m) four typed questions and prints the answers with their confidences. Each question is one `Classifier.run` trace. Expect wrong answers: a 270M-parameter model shows the typed-answer feature, not good judgement.
 
+Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evaluation Team (a Leader and the News, Market and Sentiment Analysts on qwen3:1.7b), and prints a Scorecard with the Analysts the Leader called. One run takes 2–4 min on CPU (coordinate mode: 160 s). The trace shows each `<Name>_Analyst.run` under `Evaluation_Team.run`. You can also chat with **Evaluation Team** in os.agno.com; chat replies are plain text, without the Scorecard. Set `TEAM_MODE` in `deploy/base/app.yaml` to `coordinate`, `broadcast` or `tasks` to compare the modes. This is a learning demo, not financial advice.
+
+The first call right after an image build (`make up`, `make app`) can fail with 502 "classifier failed: … timed out". Run it again: the models are then warm.
+
 After a code change, run `make app`: it builds, pushes, and restarts the app.
 
 The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.4 GB of models. On a slow network this takes 20+ minutes. Follow it with `make status` and `make logs C=ollama-pull`.
@@ -39,7 +43,7 @@ The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.
 
 | Service | URL | Notes |
 | --- | --- | --- |
-| App (AgentOS) | <http://localhost:7777> | Agent API. Connect os.agno.com to it. No auth (local only). `GET /profile/{ticker}` returns a Company Profile. |
+| App (AgentOS) | <http://localhost:7777> | Agent API. Connect os.agno.com to it. No auth (local only). `GET /profile/{ticker}` returns a Company Profile. `POST /evaluate/{ticker}` returns a Scorecard (2–4 min). |
 | Aspire dashboard | <http://localhost:18888> | Traces UI. No login. |
 | Postgres | `localhost:5432` | user `agno`, password `agno`, db `agno`. pgvector on. |
 | Ollama | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`. |
@@ -53,10 +57,11 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | Target | What it does |
 | --- | --- |
 | `make up` | Deploy everything and wait. Safe to run again. |
-| `make verify` | M0, M1 and M2 checks. |
+| `make verify` | M0–M3 checks (slow: real model runs). |
 | `make app` | Build and push the app image, restart the app. |
 | `make smoke` | One real Market Analyst run through the cluster. |
 | `make profile T=NVDA` | Company Profile for one ticker. |
+| `make evaluate T=NVDA` | Scorecard for one ticker from the Evaluation Team (2–4 min). |
 | `make check` | Lint, type check, unit tests. No cluster needed. |
 | `make status` | Pods, PVCs, services. |
 | `make logs C=<name>` | Follow logs of a deployment or job. |

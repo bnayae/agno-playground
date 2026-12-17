@@ -83,7 +83,7 @@ Why these models: they are the smallest that keep each feature. `qwen3:1.7b` has
 
 Ollama turns the output schema into a grammar. It enforces enums, so a Choice answer is always one of its labels. It ignores numeric bounds (`ge`/`le`): gemma gives confidences like `95` or `-1`. The adapter asks one question per call and normalises numbers in code (measured in M2).
 
-Ollama memory tuning: `OLLAMA_CONTEXT_LENGTH=8192` (big enough for tool prompts), `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=2`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0` (halves the context cache). Pod limit `4Gi`.
+Ollama memory tuning: `OLLAMA_CONTEXT_LENGTH=8192` (big enough for tool prompts), `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=2`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0` (halves the context cache). Pod limit `6Gi`: a `tasks`-mode team run peaked at about 3.96 GiB and was OOMKilled at 4Gi.
 
 Model source: Hugging Face GGUF builds, aliased to the short names above ([ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md)). Measured: both loaded use 2.5 GB; qwen3 answers a short prompt in about 20 s on CPU.
 
@@ -125,13 +125,21 @@ Questions for the **Company Profile**: sector, stage (early / growth / mature), 
 The **Leader** gets the **Company Profile** and each **Analyst**'s **Feedback Digest** in context. It picks which **Analysts** to call.
 This is the part that is not deterministic, on purpose ([ADR 0003](adr/0003-team-inside-workflow.md)).
 
+How M3 builds it (agno 3.3.4, `qwen3:1.7b` on CPU):
+
+- The Leader has no `output_schema`. Ollama rejects a JSON schema together with tools (HTTP 400), and `tasks` mode skips agno's `parser_model`. A tool-free **Scorecard Writer** agent (`output_schema`) turns the Leader's text plus each Analyst's reply into a Scorecard draft. Code then clamps scores, removes duplicate dimensions and keeps only the dimensions of Analysts that replied.
+- A failed team run does not raise in agno: it returns `status=error` with the error text as content. `run_team` raises `TeamRunError`, and the route returns 502.
+- `Team.tool_call_limit` caps the Leader: 3 calls in `coordinate` (one per Analyst), 1 in `broadcast`, none in `tasks` (it has its own loop). Without the cap, one live run delegated all three Analysts 5 times (512 s).
+- In `tasks` mode the Leader gets one more rule: pass the task id to `execute_task` without square brackets. agno prints `Task created: [350d446d]`, and one live run copied the brackets, so no Analyst ran.
+- Each evaluation runs in its own session (`eval-<ticker>-<id>`), because the same Team object also serves chat in AgentOS.
+
 **Analysts:**
 
 | Analyst | Milestone | Tools (free, no API key) |
 | --- | --- | --- |
-| News | M3 | `DuckDuckGoTools` (`search_news`), `HackerNewsTools` |
-| Market | M1 | `YFinanceTools` (price history) |
-| Sentiment | M3 | `HackerNewsTools` comments, `DuckDuckGoTools` |
+| News | M3 | `DuckDuckGoTools` (`search_news`), `hn_stories` (HN Algolia search) |
+| Market | M1 | `price_trend(symbol, window)`: a short summary of Yahoo price history (start, end, change, min, max, 10 samples) |
+| Sentiment | M3 | `hn_comments` (HN Algolia search), `DuckDuckGoTools` (`web_search`) |
 | Fundamentals | M5 | `YFinanceTools` (ratios, financials) |
 | Risk | M5 | `DuckDuckGoTools` (lawsuits, regulation) |
 | Peer | M5 | `YFinanceTools` on 2–3 competitors |
@@ -153,6 +161,8 @@ class Scorecard(BaseModel):
 ```
 
 This is a learning demo, not financial advice. Accuracy is not a goal.
+
+The Writer picks confidence as `low` / `medium` / `high` (0.3 / 0.6 / 0.9). A numeric confidence followed the 1–5 score scale in the spike and could not be normalised safely. Why the tools changed: `HackerNewsTools` cannot search, and the full price history overflowed the 8k context (722k tokens).
 
 ### Feedback loop
 
@@ -204,9 +214,12 @@ src/agno_demo/
   models.py           # Ollama model factories (System 1, System 2)
   decision/           # DecisionModel port + gemma adapter
   profile.py          # Company Profile: Yahoo evidence + 4 questions; GET /profile/{ticker}
-  runner.py           # typed view of Agent.run for pyright strict
+  runner.py           # typed views of Agent.run and Team.run for pyright strict
+  tools/              # price_trend, hn_search + hn_stories / hn_comments
   analysts/           # one module per analyst
   team.py             # Evaluation Team
+  scorecard.py        # Scorecard types and the Scorecard Writer
+  evaluate.py         # profile → team → Scorecard; POST /evaluate/{ticker}
   workflow.py         # Evaluation Workflow
   feedback/           # table access, digest, form routes
   app.py              # AgentOS app
@@ -231,7 +244,7 @@ Checked against the agno 3.3.4 source and docs on 2026-12-16. Recheck when upgra
 - `Workflow(...)` takes keyword args only. A `Step` can wrap an agent, a team or a Python callable.
 - Workflow HITL uses `Step(human_review=HumanReview(...))` and `workflow.continue_run(...)`.
 - Agent HITL: `run_output.is_paused`, then `RunRequirement.confirm()` / `.reject()`, then `continue_run(requirements=...)`.
-- `output_schema=` works with Ollama natively (the schema goes to Ollama's `format`).
+- `output_schema=` works with Ollama natively (the schema goes to Ollama's `format`), but not on an agent or team that also has tools: Ollama returns 400.
 - Agno does not read Ollama's `thinking` field. It splits `<think>` tags out of the content only.
 - `Knowledge.insert()` replaces the removed `add_content*` methods.
 - `DuckDuckGoTools` methods are `web_search` and `search_news`.

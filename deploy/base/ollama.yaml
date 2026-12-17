@@ -42,7 +42,8 @@ spec:
             periodSeconds: 5
           resources:
             requests: {cpu: "2", memory: 1536Mi}
-            limits: {memory: 4Gi}
+            # 6Gi: a tasks-mode team run peaked at ~3.96 GiB and was OOMKilled at 4Gi.
+            limits: {memory: 6Gi}
           volumeMounts:
             - {name: data, mountPath: /root/.ollama}
       volumes:
