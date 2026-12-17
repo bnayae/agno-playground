@@ -128,3 +128,16 @@ def test_decide_retry_can_succeed() -> None:
 
 def test_answer_models_are_pydantic() -> None:
     assert issubclass(ChoiceAnswer, BaseModel) and issubclass(ScoreAnswer, BaseModel)
+
+
+def test_decision_error_carries_model_reply() -> None:
+    # On a transport error agno returns the error text as content; it must reach the user.
+    run = FakeRun(["Connection refused", "Connection refused"])
+    with pytest.raises(DecisionError, match="Connection refused"):
+        _model(run).decide("evidence", [STAGE])
+
+
+def test_system1_timeout_fits_curl_budget() -> None:
+    # 4 questions x 2 tries x timeout must stay under the 180 s curl limit in make/verify.
+    timeout = system1_model(Settings.from_env({})).timeout
+    assert isinstance(timeout, int | float) and 4 * 2 * timeout < 180

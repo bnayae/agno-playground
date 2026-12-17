@@ -83,6 +83,7 @@ class GemmaDecisionModel:
             instructions=INSTRUCTIONS,
         )
         prompt = _prompt(evidence, question)
+        content: object = None
         for _ in range(2):  # one retry: a bad sample is common at 270M parameters
             content = self._run(agent, prompt)
             if isinstance(question, ChoiceQuestion) and isinstance(content, ChoiceAnswer):
@@ -97,4 +98,5 @@ class GemmaDecisionModel:
                     answer=normalise_score(content.answer, question.low, question.high),
                     confidence=normalise_confidence(content.confidence),
                 )
-        raise DecisionError(f"no valid answer for {question.id}")
+        # On a model error agno returns the error text as content: show it.
+        raise DecisionError(f"no valid answer for {question.id}: {str(content)[:200]}")

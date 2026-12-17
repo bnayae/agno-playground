@@ -36,7 +36,7 @@ check_profile() {
   local before after t out
   before="$(classifier_traces)"
   for t in "${TICKERS[@]}"; do
-    out="$(curl -sS -m 120 -w '\n%{http_code}' "$APP/profile/$t" 2>&1)"
+    out="$(curl -sS -m 180 -w '\n%{http_code}' "$APP/profile/$t" 2>&1)"
     if [[ "$(tail -1 <<<"$out")" != "200" ]]; then
       fail profile "$t: HTTP $(tail -1 <<<"$out"): $(head -c 200 <<<"$out")"
       return

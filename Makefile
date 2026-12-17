@@ -47,7 +47,7 @@ profile: preflight ## Company Profile for one ticker: make profile T=NVDA
 	@$(KUBECTL) port-forward svc/app 27777:7777 >/dev/null 2>&1 & pf=$$!; \
 	trap 'kill $$pf 2>/dev/null' EXIT; \
 	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
-	curl -sS -m 120 "localhost:27777/profile/$(T)" | python3 -m json.tool
+	curl -sS -m 180 "localhost:27777/profile/$(T)" | python3 -m json.tool
 
 up: image ## Build the app image, deploy everything, wait until ready
 	@out=$$(kubectl --context $(KUBE_CONTEXT) apply -k deploy/base 2>&1); rc=$$?; echo "$$out"; \

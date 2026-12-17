@@ -6,8 +6,9 @@ from agno_demo.config import Settings
 
 # A CPU tool loop on qwen3:1.7b takes 1-2 min; give the client room.
 OLLAMA_TIMEOUT_S = 300
-# gemma3:270m answers one question in 1-3 s.
-SYSTEM1_TIMEOUT_S = 120
+# gemma3:270m answers one question in 1-3 s. A profile is 4 questions x up to 2 tries,
+# which must fit the 180 s curl limit in `make profile` and verify-m2.sh.
+SYSTEM1_TIMEOUT_S = 15
 
 
 def system2_model(settings: Settings, *, think: bool) -> Ollama:
