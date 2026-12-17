@@ -81,6 +81,8 @@ See [ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md) and [ADR 0002]
 
 Why these models: they are the smallest that keep each feature. `qwen3:1.7b` has tool calls and a thinking mode. `gemma3:270m` has no tool support, but Ollama forces its output into our JSON schema, so it can still give typed answers. Quality is low, and that is fine: the goal is to see the features work.
 
+Ollama turns the output schema into a grammar. It enforces enums, so a Choice answer is always one of its labels. It ignores numeric bounds (`ge`/`le`): gemma gives confidences like `95` or `-1`. The adapter asks one question per call and normalises numbers in code (measured in M2).
+
 Ollama memory tuning: `OLLAMA_CONTEXT_LENGTH=8192` (big enough for tool prompts), `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=2`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0` (halves the context cache). Pod limit `4Gi`.
 
 Model source: Hugging Face GGUF builds, aliased to the short names above ([ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md)). Measured: both loaded use 2.5 GB; qwen3 answers a short prompt in about 20 s on CPU.
@@ -201,6 +203,8 @@ src/agno_demo/
   tracing.py          # Agno provider + OTLP processor
   models.py           # Ollama model factories (System 1, System 2)
   decision/           # DecisionModel port + gemma adapter
+  profile.py          # Company Profile: Yahoo evidence + 4 questions; GET /profile/{ticker}
+  runner.py           # typed view of Agent.run for pyright strict
   analysts/           # one module per analyst
   team.py             # Evaluation Team
   workflow.py         # Evaluation Workflow

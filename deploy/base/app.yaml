@@ -5,6 +5,7 @@ metadata:
   name: app-config
 data:
   OLLAMA_HOST: http://ollama:11434
+  SYSTEM1_MODEL: gemma3:270m
   SYSTEM2_MODEL: qwen3:1.7b
   OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
   OTEL_SERVICE_NAME: agno-demo-app
