@@ -10,6 +10,7 @@ from agno_demo.models import system2_model
 from agno_demo.tools.prices import price_trend
 
 MARKET_ANALYST_ID = "market-analyst"
+MARKET_ANALYST_NAME = "Market Analyst"
 
 INSTRUCTIONS = [
     "Always call price_trend before you answer.",
@@ -27,7 +28,7 @@ def market_tools() -> list[Callable[..., str]]:
 def build_market_analyst(settings: Settings, db: BaseDb | None) -> Agent:
     return Agent(
         id=MARKET_ANALYST_ID,
-        name="Market Analyst",
+        name=MARKET_ANALYST_NAME,
         model=system2_model(settings, think=False),
         tools=list(market_tools()),
         instructions=INSTRUCTIONS,
