@@ -3,6 +3,7 @@ from agno.models.ollama import Ollama
 from agno_demo.analysts.market import MARKET_ANALYST_ID, build_market_analyst, market_tools
 from agno_demo.config import Settings
 from agno_demo.models import system2_model
+from agno_demo.tools.prices import price_trend
 
 
 def test_market_analyst_wiring() -> None:
@@ -14,10 +15,9 @@ def test_market_analyst_wiring() -> None:
     assert agent.model.request_params == {"think": False}
 
 
-def test_market_tools_cover_price_and_history() -> None:
+def test_market_tools_is_price_trend() -> None:
     # Agent.tools is loosely typed in agno, so the typed factory is what we test.
-    names = {name for t in market_tools() for name in t.functions}
-    assert {"get_current_stock_price", "get_historical_stock_prices"} <= names
+    assert market_tools() == [price_trend]
 
 
 def test_market_analyst_timeout() -> None:

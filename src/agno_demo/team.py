@@ -1,0 +1,47 @@
+"""The Evaluation Team: a Leader and three Analysts (design.md "Team")."""
+
+from agno.agent import Agent
+from agno.db.base import BaseDb
+from agno.team import Team
+
+from agno_demo.analysts.market import build_market_analyst
+from agno_demo.analysts.news import build_news_analyst
+from agno_demo.analysts.sentiment import build_sentiment_analyst
+from agno_demo.config import Settings
+from agno_demo.models import system2_model
+
+EVALUATION_TEAM_ID = "evaluation-team"
+# Dimensions M3 studies; the Scorecard Writer scores only these.
+ACTIVE_DIMENSIONS = ["news", "market", "sentiment"]
+
+LEADER_INSTRUCTIONS = [
+    "Read the Company Profile in the message.",
+    "Ask only the Analysts that help for this company. Give them the company name.",
+    "Pass the Trend Window to the Market Analyst.",
+    "End with one score from 1 to 5 and one short reason for each dimension you studied "
+    "(news, market, sentiment), a verdict (Attractive, Neutral or Concerning) and a confidence.",
+    "This is a learning demo, not financial advice.",
+]
+
+
+def build_members(settings: Settings, db: BaseDb | None) -> list[Agent]:
+    # Typed list: agno types Team.members as a list or a callable, which strict mode cannot read.
+    return [
+        build_news_analyst(settings, db),
+        build_market_analyst(settings, db),
+        build_sentiment_analyst(settings, db),
+    ]
+
+
+def build_team(settings: Settings, db: BaseDb | None) -> Team:
+    # No output_schema: Ollama rejects a JSON schema together with the delegation tools.
+    return Team(
+        id=EVALUATION_TEAM_ID,
+        name="Evaluation Team",
+        mode=settings.team_mode,
+        model=system2_model(settings, think=True),
+        members=list(build_members(settings, db)),
+        instructions=LEADER_INSTRUCTIONS,
+        db=db,
+        telemetry=False,  # no run telemetry to os-api.agno.com
+    )

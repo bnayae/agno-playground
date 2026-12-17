@@ -3,6 +3,19 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from agno.team.mode import TeamMode
+
+# design.md "Team": the three modes the demo compares. `route` is not used.
+TEAM_MODES: tuple[TeamMode, ...] = (TeamMode.coordinate, TeamMode.broadcast, TeamMode.tasks)
+
+
+def parse_team_mode(value: str) -> TeamMode:
+    for mode in TEAM_MODES:
+        if mode.value == value:
+            return mode
+    valid = ", ".join(mode.value for mode in TEAM_MODES)
+    raise ValueError(f"TEAM_MODE must be one of {valid}; got '{value}'")
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -11,6 +24,7 @@ class Settings:
     system2_model: str
     db_url: str
     otlp_endpoint: str
+    team_mode: TeamMode
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -27,4 +41,5 @@ class Settings:
             system2_model=env.get("SYSTEM2_MODEL", "qwen3:1.7b"),
             db_url=f"postgresql+psycopg://{user}:{password}@{host}:{port}/{db}",
             otlp_endpoint=env.get("OTEL_EXPORTER_OTLP_ENDPOINT", "http://aspire-dashboard:18889"),
+            team_mode=parse_team_mode(env.get("TEAM_MODE", TeamMode.coordinate.value)),
         )

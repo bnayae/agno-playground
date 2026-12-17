@@ -1,23 +1,27 @@
 """Market Analyst: price trend from Yahoo Finance."""
 
+from collections.abc import Callable
+
 from agno.agent import Agent
 from agno.db.base import BaseDb
-from agno.tools.yfinance import YFinanceTools
 
 from agno_demo.config import Settings
 from agno_demo.models import system2_model
+from agno_demo.tools.prices import price_trend
 
 MARKET_ANALYST_ID = "market-analyst"
 
 INSTRUCTIONS = [
-    "Always call the price tools before you answer.",
+    "Always call price_trend before you answer.",
+    "Pass the Trend Window as window: week, quarter or year (default quarter).",
     "State the trend (up, down or flat) and the period it covers.",
     "Give numbers from the tools. Do not give investment advice.",
 ]
 
 
-def market_tools() -> list[YFinanceTools]:
-    return [YFinanceTools(enable_stock_price=True, enable_historical_prices=True)]
+def market_tools() -> list[Callable[..., str]]:
+    # A bounded summary: the raw history overflowed the 8k context in the M3 spike.
+    return [price_trend]
 
 
 def build_market_analyst(settings: Settings, db: BaseDb | None) -> Agent:
@@ -29,5 +33,6 @@ def build_market_analyst(settings: Settings, db: BaseDb | None) -> Agent:
         instructions=INSTRUCTIONS,
         db=db,
         markdown=True,
+        role="Reads the stock price trend for the Trend Window",
         telemetry=False,  # no run telemetry to os-api.agno.com
     )

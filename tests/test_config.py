@@ -1,3 +1,6 @@
+import pytest
+from agno.team.mode import TeamMode
+
 from agno_demo.config import Settings
 
 
@@ -32,3 +35,19 @@ def test_ignores_kubernetes_service_link_vars() -> None:
 
 def test_system1_model_default() -> None:
     assert Settings.from_env({}).system1_model == "gemma3:270m"
+
+
+def test_team_mode_default() -> None:
+    assert Settings.from_env({}).team_mode == TeamMode.coordinate
+
+
+def test_team_mode_from_env() -> None:
+    assert Settings.from_env({"TEAM_MODE": "broadcast"}).team_mode == TeamMode.broadcast
+
+
+def test_team_mode_rejects_unknown() -> None:
+    with pytest.raises(ValueError) as error:
+        Settings.from_env({"TEAM_MODE": "collaborate"})
+    message = str(error.value)
+    assert "collaborate" in message
+    assert all(mode in message for mode in ("coordinate", "broadcast", "tasks"))
