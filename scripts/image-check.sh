@@ -34,9 +34,7 @@ if run_spike "$IMG" Never; then
   exit 0
 fi
 
-if ! grep -qx agno-registry <<<"$(docker ps --format "{{.Names}}")"; then
-  docker run -d --restart=always -p 127.0.0.1:5001:5000 --name agno-registry registry:2.8.3 >/dev/null || true
-fi
+"$ROOT/scripts/registry.sh" || { echo "IMAGE_MODE=none (registry failed)"; exit 1; }
 for addr in localhost:5001 host.docker.internal:5001; do
   docker tag "$IMG" "localhost:5001/$IMG"
   docker push -q "localhost:5001/$IMG" >/dev/null || continue

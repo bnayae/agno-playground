@@ -1,0 +1,53 @@
+# AgentOS app: Market Analyst (M1). Image from the local registry (ADR 0006); auth off (ADR 0007).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  OLLAMA_HOST: http://ollama:11434
+  SYSTEM2_MODEL: qwen3:1.7b
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+  OTEL_SERVICE_NAME: agno-demo-app
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  labels: {app: app}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: app}
+  template:
+    metadata:
+      labels: {app: app}
+    spec:
+      # Service links would set POSTGRES_PORT=tcp://... and OLLAMA_PORT=tcp://... in the env.
+      enableServiceLinks: false
+      containers:
+        - name: app
+          image: localhost:5001/agno-demo-app:dev
+          # Same tag on every push; Always makes a restart pick up the new digest.
+          imagePullPolicy: Always
+          ports:
+            - {name: http, containerPort: 7777}
+          envFrom:
+            - configMapRef: {name: app-config}
+            - secretRef: {name: postgres-credentials}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 5
+          # No liveness probe: a CPU-bound run can block for minutes, and a kill would cut it off.
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {memory: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+spec:
+  selector: {app: app}
+  ports:
+    - {name: http, port: 7777, targetPort: http}

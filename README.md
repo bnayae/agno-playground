@@ -8,17 +8,28 @@ Design: [docs/design.md](docs/design.md). Terms: [docs/GLOSSARY.md](docs/GLOSSAR
 
 - Docker Desktop with Kubernetes turned on (context `docker-desktop`).
 - 8 GB RAM or more for Docker. Ollama uses about 2.5 GB with both models loaded.
-- `kubectl`, `make`.
+- `kubectl`, `make`, `uv` (for `make check`).
 
 Every `make` target and every script in `scripts/` refuses any kube context except `docker-desktop`, and any namespace except `agno-demo`.
 
 ## Quickstart
 
 ```bash
-make up       # deploy Postgres, Ollama (+ models), Aspire; wait until ready
-make verify   # run the M0 checks: all lines should say PASS
+make up       # build the app image; deploy Postgres, Ollama (+ models), Aspire, app; wait
+make verify   # run the M0 and M1 checks: all lines should say PASS (takes a few minutes)
 make ports    # port-forward to localhost; Ctrl-C stops
 ```
+
+## Play with it
+
+1. Run `make ports` and leave it running.
+2. Open <https://os.agno.com> and add an AgentOS endpoint: `http://localhost:7777`.
+3. Pick **Market Analyst** and ask: "What is the NVDA trend?". A CPU run takes 20 s to 2 min.
+4. See the trace in the AgentOS **Traces** tab, and in Aspire at <http://localhost:18888> (or the `ASPIRE_UI_PORT` you chose).
+
+Without the browser: `make smoke` sends one question and checks the answer.
+
+After a code change, run `make app`: it builds, pushes, and restarts the app.
 
 The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.4 GB of models. On a slow network this takes 20+ minutes. Follow it with `make status` and `make logs C=ollama-pull`.
 
@@ -26,11 +37,12 @@ The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.
 
 | Service | URL | Notes |
 | --- | --- | --- |
+| App (AgentOS) | <http://localhost:7777> | Agent API. Connect os.agno.com to it. No auth (local only). |
 | Aspire dashboard | <http://localhost:18888> | Traces UI. No login. |
 | Postgres | `localhost:5432` | user `agno`, password `agno`, db `agno`. pgvector on. |
 | Ollama | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`. |
 
-If port 18888 is taken (for example by another Aspire container), `make ports` warns you. Then run `make ports ASPIRE_UI_PORT=18898`.
+If port 18888 is taken (for example by another Aspire container), `make ports` warns you. Then run `make ports ASPIRE_UI_PORT=18898`. Port 7777 works the same way with `APP_PORT`.
 
 Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-dashboard:18889`, OTLP HTTP `aspire-dashboard:18890`.
 
@@ -39,7 +51,10 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | Target | What it does |
 | --- | --- |
 | `make up` | Deploy everything and wait. Safe to run again. |
-| `make verify` | M0 checks. |
+| `make verify` | M0 and M1 checks. |
+| `make app` | Build and push the app image, restart the app. |
+| `make smoke` | One real Market Analyst run through the cluster. |
+| `make check` | Lint, type check, unit tests. No cluster needed. |
 | `make status` | Pods, PVCs, services. |
 | `make logs C=<name>` | Follow logs of a deployment or job. |
 | `make pull-models` | Re-pull after editing `deploy/base/models.env`. |

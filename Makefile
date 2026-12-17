@@ -1,11 +1,13 @@
 KUBE_CONTEXT ?= docker-desktop
 NS ?= agno-demo
 ASPIRE_UI_PORT ?= 18888
+APP_PORT ?= 7777
+APP_IMAGE ?= localhost:5001/agno-demo-app:dev
 KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -22,18 +24,36 @@ help: ## List targets
 preflight: ## Refuse any cluster but docker-desktop; warn on low Docker RAM
 	@scripts/preflight.sh $(KUBE_CONTEXT) $(NS)
 
-verify: preflight ## Run all M0 checks
+verify: preflight ## Run all M0 and M1 checks (M1 includes one slow model run)
 	@scripts/verify-m0.sh all
+	@scripts/verify-m1.sh all
 
-up: preflight ## Deploy everything and wait until ready
+image: preflight ## Build the app image and push it to the local registry
+	@scripts/registry.sh
+	docker build -t $(APP_IMAGE) .
+	docker push -q $(APP_IMAGE)
+
+app: image ## Build, push, and restart the app on the new image
+	@if $(KUBECTL) get deploy/app >/dev/null 2>&1; then \
+	  $(KUBECTL) rollout restart deploy/app && $(KUBECTL) rollout status deploy/app --timeout=3m; \
+	else echo "deploy/app not found: run make up"; fi
+
+smoke: preflight ## One real Market Analyst run through the cluster
+	@scripts/verify-m1.sh smoke
+
+up: image ## Build the app image, deploy everything, wait until ready
 	@out=$$(kubectl --context $(KUBE_CONTEXT) apply -k deploy/base 2>&1); rc=$$?; echo "$$out"; \
 	if [ $$rc -ne 0 ]; then \
 	  echo "$$out" | grep -q 'field is immutable' && echo "Model list changed: run make pull-models"; \
 	  exit 1; \
 	fi
+	@# Same image tag on every push: restart so the pod runs the image just built.
+	$(KUBECTL) rollout restart deploy/app
 	@echo "First run downloads container images and ~1.7 GB of models. Follow with: make status / make logs C=ollama-pull"
 	$(KUBECTL) wait --for=condition=available deploy --all --timeout=20m
 	@scripts/wait-job.sh ollama-pull 15m
+	@# "available" is already true for the old pod; wait until the new one serves.
+	$(KUBECTL) rollout status deploy/app --timeout=5m
 
 pull-models: preflight ## Re-run the model pull after editing deploy/base/models.env
 	$(KUBECTL) delete job ollama-pull --ignore-not-found
@@ -47,13 +67,17 @@ nuke: preflight ## Delete the namespace and ALL data (asks first)
 	@read -r -p "Delete namespace $(NS) and all data? [y/N] " ans; \
 	if [ "$$ans" = "y" ]; then kubectl --context $(KUBE_CONTEXT) delete namespace $(NS); else echo "Aborted."; fi
 
-ports: preflight ## Port-forward Aspire, Postgres, Ollama to localhost (Ctrl-C stops)
+ports: preflight ## Port-forward the app, Aspire, Postgres, Ollama to localhost (Ctrl-C stops)
+	@if lsof -nP -iTCP:$(APP_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
+	  echo "WARN: port $(APP_PORT) is already in use. Try: make ports APP_PORT=7778"; fi
 	@if lsof -nP -iTCP:$(ASPIRE_UI_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
 	  echo "WARN: port $(ASPIRE_UI_PORT) is already in use (another Aspire?). Try: make ports ASPIRE_UI_PORT=18898"; fi
+	@echo "App         http://localhost:$(APP_PORT)  (connect os.agno.com to it)"
 	@echo "Aspire UI   http://localhost:$(ASPIRE_UI_PORT)"
 	@echo "Postgres    localhost:5432 (agno/agno, db agno)"
 	@echo "Ollama      http://localhost:11434"
 	@trap 'kill 0' INT TERM; \
+	$(KUBECTL) port-forward svc/app $(APP_PORT):7777 & \
 	$(KUBECTL) port-forward svc/aspire-dashboard $(ASPIRE_UI_PORT):18888 & \
 	$(KUBECTL) port-forward svc/postgres 5432:5432 & \
 	$(KUBECTL) port-forward svc/ollama 11434:11434 & \

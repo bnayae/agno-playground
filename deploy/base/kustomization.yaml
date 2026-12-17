@@ -8,6 +8,7 @@ resources:
   - ollama.yaml
   - ollama-pull-job.yaml
   - aspire.yaml
+  - app.yaml
 
 secretGenerator:
   # Local-only dev credentials (see docs/adr/0007). Never reuse outside this cluster.
