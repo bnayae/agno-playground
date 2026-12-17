@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from agno.agent import Agent
+from agno.run.agent import RunOutput
+from agno.run.base import RunStatus
+from agno.run.team import TeamRunOutput
 
 
 class _Output(Protocol):
@@ -45,3 +48,42 @@ class TeamResult:
     members: list[MemberReply]
     run_id: str | None
     session_id: str
+
+
+class TeamRunError(Exception):
+    """The team run failed. agno does not raise: it returns the error text as content."""
+
+
+class _TeamOutput(Protocol):
+    @property
+    def content(self) -> object: ...
+    @property
+    def status(self) -> RunStatus: ...
+    @property
+    def run_id(self) -> str | None: ...
+    @property
+    def member_responses(self) -> list[TeamRunOutput | RunOutput]: ...
+
+
+class TeamRunnable(Protocol):
+    """The part of `Team` that `run_team` uses; agno's `Team` satisfies it."""
+
+    def run(self, input: str, *, session_id: str) -> _TeamOutput: ...
+
+
+def _member_name(output: TeamRunOutput | RunOutput) -> str:
+    name = output.agent_name if isinstance(output, RunOutput) else output.team_name
+    return name or "unknown"
+
+
+def run_team(team: TeamRunnable, prompt: str, session_id: str) -> TeamResult:
+    """Run the team in its own session and keep each member's reply for the Writer."""
+    output = team.run(prompt, session_id=session_id)
+    content = "" if output.content is None else str(output.content)
+    if output.status in (RunStatus.error, RunStatus.cancelled):
+        raise TeamRunError(content[:200] or f"team run ended with status {output.status.value}")
+    members = [
+        MemberReply(_member_name(m), "" if m.content is None else str(m.content))
+        for m in output.member_responses
+    ]
+    return TeamResult(content=content, members=members, run_id=output.run_id, session_id=session_id)

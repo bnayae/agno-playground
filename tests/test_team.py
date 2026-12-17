@@ -3,6 +3,7 @@ from agno.models.ollama import Ollama
 from agno.team.mode import TeamMode
 
 from agno_demo.config import Settings
+from agno_demo.runner import TeamRunnable
 from agno_demo.team import ACTIVE_DIMENSIONS, EVALUATION_TEAM_ID, build_members, build_team
 
 
@@ -29,3 +30,13 @@ def test_team_members() -> None:
     members = build_members(Settings.from_env({}), None)
     assert [m.id for m in members] == ["news-analyst", "market-analyst", "sentiment-analyst"]
     assert all(isinstance(m, Agent) and m.telemetry is False for m in members)
+
+
+def _as_runnable(team: TeamRunnable) -> TeamRunnable:
+    return team
+
+
+def test_team_is_team_runnable() -> None:
+    # Pyright checks this call: agno's Team must fit the Protocol run_team uses.
+    team = build_team(Settings.from_env({}), None)
+    assert _as_runnable(team) is team
