@@ -1,0 +1,75 @@
+"""Bounded price trend: a short summary instead of the full price history."""
+
+import json
+import math
+
+from agno.tools.yfinance import YFinanceTools
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from agno_demo.profile import TrendWindow
+
+# (period, interval) for yfinance, per Trend Window.
+WINDOW_PERIOD: dict[TrendWindow, tuple[str, str]] = {
+    "week": ("5d", "1d"),
+    "quarter": ("3mo", "1d"),
+    "year": ("1y", "1wk"),
+}
+MAX_SAMPLES = 10
+
+
+class Bar(BaseModel):
+    Close: float
+    Open: float | None = None
+    High: float | None = None
+    Low: float | None = None
+    Volume: float | None = None
+
+
+_HISTORY = TypeAdapter(dict[str, Bar])
+
+
+def summarise_prices(symbol: str, window: TrendWindow, history_json: str) -> str:
+    """Turn agno's `{"<epoch ms>": {...}}` history into a small JSON summary."""
+    no_data = f"No price data for {symbol} ({window})"
+    try:
+        bars = _HISTORY.validate_json(history_json)
+    except ValidationError:
+        return no_data
+    try:
+        ordered = sorted(bars.items(), key=lambda item: int(item[0]))
+    except ValueError:
+        return no_data
+    closes = [bar.Close for _, bar in ordered]
+    if not closes:
+        return no_data
+    step = math.ceil(len(closes) / MAX_SAMPLES)
+    start, end = closes[0], closes[-1]
+    summary = {
+        "symbol": symbol,
+        "window": window,
+        "start": round(start, 2),
+        "end": round(end, 2),
+        "change_pct": round((end / start - 1) * 100, 2) if start else 0.0,
+        "min": round(min(closes), 2),
+        "max": round(max(closes), 2),
+        "samples": [round(c, 2) for c in closes[::step]],
+    }
+    return json.dumps(summary)
+
+
+def price_trend(symbol: str, window: str = "quarter") -> str:
+    """Stock price trend for a ticker symbol.
+
+    Args:
+        symbol: The stock ticker, for example NVDA.
+        window: The Trend Window: week, quarter or year.
+
+    Returns:
+        JSON with start, end, change_pct, min, max and up to 10 sample closes.
+    """
+    trend_window: TrendWindow = window if window in ("week", "year") else "quarter"
+    period, interval = WINDOW_PERIOD[trend_window]
+    history = YFinanceTools(enable_historical_prices=True).get_historical_stock_prices(
+        symbol, period=period, interval=interval
+    )
+    return summarise_prices(symbol, trend_window, history)
