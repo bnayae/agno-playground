@@ -81,6 +81,7 @@ class GemmaDecisionModel:
             model=self._model,
             output_schema=schema,
             instructions=INSTRUCTIONS,
+            telemetry=False,  # no run telemetry to os-api.agno.com
         )
         prompt = _prompt(evidence, question)
         content: object = None

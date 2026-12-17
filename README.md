@@ -64,6 +64,10 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | `make down` | Remove workloads. **Keeps** models and database data. |
 | `make nuke` | Delete the namespace and **all** data. Asks first. |
 
+## Telemetry
+
+Agno telemetry (to `os-api.agno.com`, outside your network) is off: `telemetry=False` in code, and `AGNO_TELEMETRY=false` in `deploy/base/app.yaml`. `make verify` checks it (`telemetry_off`).
+
 ## Models
 
 `registry.ollama.ai` is blocked on this network, so models come from Hugging Face GGUF builds and get short aliases. Edit `deploy/base/models.env` (`<alias>=<source>`), then run `make pull-models`.

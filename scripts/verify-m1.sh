@@ -72,6 +72,19 @@ check_app_agents() {
   fi
 }
 
+# Agno telemetry goes to os-api.agno.com (outside the network); it must be off.
+check_telemetry_off() {
+  app_up
+  local env_val enabled
+  env_val="$("${KUBECTL[@]}" exec deploy/app -- printenv AGNO_TELEMETRY 2>/dev/null)"
+  enabled="$(curl -fsS "$APP/config" | python3 -c 'import json,sys; print(json.load(sys.stdin)["telemetry"]["enabled"])')"
+  if [[ "$env_val" == "false" && "$enabled" == "False" ]]; then
+    pass telemetry_off
+  else
+    fail telemetry_off "AGNO_TELEMETRY='$env_val', /config telemetry.enabled=$enabled"
+  fi
+}
+
 # The browser at os.agno.com calls the app directly; CORS must allow it.
 check_app_cors() {
   app_up
@@ -183,7 +196,7 @@ check_app_survives_pg_restart() {
   fi
 }
 
-ALL=(registry app_health app_agents app_cors app_code smoke traces)
+ALL=(registry app_health app_agents app_cors telemetry_off app_code smoke traces)
 
 targets=("$@")
 [[ ${#targets[@]} -eq 0 || "${targets[0]}" == "all" ]] && targets=("${ALL[@]}")

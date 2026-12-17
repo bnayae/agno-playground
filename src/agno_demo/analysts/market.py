@@ -29,4 +29,5 @@ def build_market_analyst(settings: Settings, db: BaseDb | None) -> Agent:
         instructions=INSTRUCTIONS,
         db=db,
         markdown=True,
+        telemetry=False,  # no run telemetry to os-api.agno.com
     )

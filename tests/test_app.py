@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from agno.db.sqlite import SqliteDb
 from fastapi.testclient import TestClient
 
@@ -71,3 +72,11 @@ def test_profile_route_decision_error_502(tmp_path: Path) -> None:
 def test_profile_route_yahoo_down_503(tmp_path: Path) -> None:
     with _client(tmp_path, fetch=FakeFetch(error=ConnectionError("down"))) as client:
         assert client.get("/profile/NVDA").status_code == 503
+
+
+def test_telemetry_off_without_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Agno telemetry goes to os-api.agno.com (outside the network). The code alone must
+    # turn it off: AgentOS's launch ping ignores AGNO_TELEMETRY.
+    monkeypatch.delenv("AGNO_TELEMETRY", raising=False)
+    with _client(tmp_path) as client:
+        assert client.get("/config").json()["telemetry"]["enabled"] is False

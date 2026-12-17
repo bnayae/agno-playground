@@ -37,6 +37,8 @@ def build_app(
         db=db,
         agents=[build_market_analyst(settings, db)],
         tracing=True,
+        # Agno telemetry goes to os-api.agno.com; off by choice (see README).
+        telemetry=False,
     )
     # Routes go on the app AgentOS builds. AgentOS(base_app=...) would turn FastAPI
     # request tracing back on, and every /health probe would send spans to Aspire.

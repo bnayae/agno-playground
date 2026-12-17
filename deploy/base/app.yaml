@@ -9,6 +9,8 @@ data:
   SYSTEM2_MODEL: qwen3:1.7b
   OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
   OTEL_SERVICE_NAME: agno-demo-app
+  # Backstop for any agent, team or workflow built without telemetry=False.
+  AGNO_TELEMETRY: "false"
 ---
 apiVersion: apps/v1
 kind: Deployment
