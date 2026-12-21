@@ -63,6 +63,7 @@ def test_agents_lists_market_analyst(tmp_path: Path) -> None:
         assert resp.status_code == 200
         ids = [a["id"] for a in resp.json()]
         assert "market-analyst" in ids
+        assert "guarded-analyst" in ids
 
 
 def test_profile_route_returns_profile(tmp_path: Path) -> None:

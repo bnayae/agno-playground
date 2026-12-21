@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from agno.agent import Agent
 from agno.db.base import BaseDb
+from agno.guardrails import PromptInjectionGuardrail
 from agno.knowledge.knowledge import Knowledge
 from agno.team import Team
 from agno.team.mode import TeamMode
@@ -105,5 +106,7 @@ def build_team(
             else AGNO_DEFAULT_MAX_ITERATIONS
         ),
         db=db,
+        # M6: known injection phrases (in chat, or in Yahoo text) end the run before any model call.
+        pre_hooks=[PromptInjectionGuardrail()],
         telemetry=False,  # no run telemetry to os-api.agno.com
     )

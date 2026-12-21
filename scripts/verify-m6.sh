@@ -3,6 +3,7 @@
 # Each check prints "PASS <name>" or "FAIL <name>: <reason>".
 # Exit code is 0 only when every requested check passed.
 # review: an evaluation pauses before saving and is saved after approval (Done when).
+# confirm: the Guarded Analyst's tool call waits for confirmation, then the run finishes.
 set -uo pipefail
 
 KUBE_CONTEXT="${KUBE_CONTEXT:-docker-desktop}"
@@ -78,7 +79,45 @@ check_review() {
   fi
 }
 
-ALL=(review)
+# Tool confirmation: the Guarded Analyst pauses before get_current_stock_price and finishes
+# after the call is confirmed through the AgentOS continue route.
+check_confirm() {
+  local out run_id session_id tools done_out
+  echo "confirm: two CPU model calls, 1-3 min..." >&2
+  out="$(curl -sS -m 300 -F "message=What is the current stock price of NVDA? Use the tool." \
+    -F stream=false "$APP/agents/guarded-analyst/runs" 2>&1)"
+  # The paused tool calls, each marked confirmed: the body the continue route expects.
+  if ! tools="$(python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+calls = [t for t in d.get("tools") or [] if t.get("requires_confirmation")]
+ok = d.get("status") == "PAUSED" and [t["tool_name"] for t in calls] == ["get_current_stock_price"]
+if not ok:
+    sys.exit(1)
+for t in calls:
+    t["confirmed"] = True
+print(json.dumps(calls))' <<<"$out" 2>/dev/null)"; then
+    fail confirm "run did not pause on get_current_stock_price: $(head -c 300 <<<"$out")"
+    return
+  fi
+  run_id="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])' <<<"$out")"
+  session_id="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["session_id"])' <<<"$out")"
+  done_out="$(curl -sS -m 300 -F "tools=$tools" -F "session_id=$session_id" -F stream=false \
+    "$APP/agents/guarded-analyst/runs/$run_id/continue" 2>&1)"
+  if python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+ran = [t for t in d.get("tools") or [] if t.get("tool_name") == "get_current_stock_price"]
+sys.exit(0 if d.get("status") == "COMPLETED" and ran and ran[0].get("result") else 1)' \
+    <<<"$done_out" 2>/dev/null; then
+    echo "  run $run_id: paused on get_current_stock_price, completed after confirmation"
+    pass confirm
+  else
+    fail confirm "run $run_id after confirm: $(head -c 300 <<<"$done_out")"
+  fi
+}
+
+ALL=(review confirm)
 
 targets=("$@")
 [[ ${#targets[@]} -eq 0 || "${targets[0]}" == "all" ]] && targets=("${ALL[@]}")

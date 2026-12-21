@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from agno_demo.analysts.guarded import build_guarded_analyst
 from agno_demo.analysts.market import build_market_analyst
 from agno_demo.config import Settings
 from agno_demo.decision import DecisionError, DecisionModel
@@ -87,7 +88,7 @@ def build_app(
         id="agno-demo",
         name="Agno Demo",
         db=db,
-        agents=[build_market_analyst(settings, db)],
+        agents=[build_market_analyst(settings, db), build_guarded_analyst(settings, db)],
         # Registered so os.agno.com shows team sessions and traces (chat replies are text).
         # The Evaluation Workflow is not registered: AgentOS runs a sync workflow on the
         # event loop, and a 2-8 min run would block /health (M4 spike).
