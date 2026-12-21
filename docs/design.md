@@ -245,7 +245,7 @@ Checked against the agno 3.3.4 source and docs on 2026-12-16. Recheck when upgra
 
 - `Team(mode=TeamMode.coordinate | route | broadcast | tasks)`. "collaborate" no longer exists.
 - `Workflow(...)` takes keyword args only. A `Step` can wrap an agent, a team or a Python callable.
-- An exception in a step does not stop a workflow: agno records it, runs the next step and reports `completed`. Our steps catch every exception and return `StepOutput(success=False, stop=True)`.
+- An exception in a step does not stop a workflow: agno records it, runs the next step and reports `completed`. Our steps catch every exception and return `StepOutput(success=False, stop=True)`. This stops the run and the route returns the right error, but agno still stores the run as `completed` (agno 3.3.4 sets `error` only for its own errors). So in AgentOS and Aspire a failed evaluation looks finished; the HTTP reply and the missing `public.evaluations` row are the truth.
 - `Step.max_retries` defaults to 3. Our steps set 0, so a failed Team run is not repeated.
 - The AgentOS workflow endpoint runs a sync workflow on the event loop (`/health` waited behind it in the spike). So the Evaluation Workflow is not registered in AgentOS; `POST /evaluate` runs it from a sync route (thread pool).
 - `workflow.run(input, run_id=..., additional_data=...)` keeps the given `run_id`. Inner Team and Agent runs nest in the workflow's trace, and that trace's `run_id` is the workflow's.

@@ -193,7 +193,7 @@ class WorkflowRunnable(Protocol):
     """The part of `Workflow` that `run_workflow` uses; agno's `Workflow` satisfies it."""
 
     def run(
-        self, input: str, *, run_id: str, additional_data: dict[str, object]
+        self, input: str, *, run_id: str, session_id: str, additional_data: dict[str, object]
     ) -> _WorkflowOutput: ...
 
 
@@ -208,7 +208,10 @@ def _parse_failure(error: str | None) -> tuple[FailureKind, str]:
 
 def run_workflow(workflow: WorkflowRunnable, ticker: str) -> WorkflowResult:
     run_id = str(uuid4())
-    output = workflow.run(ticker, run_id=run_id, additional_data={RUN_ID_KEY: run_id})
+    # agno keeps the first session_id on a shared Workflow, so every run names its own.
+    output = workflow.run(
+        ticker, run_id=run_id, session_id=f"wf-{run_id}", additional_data={RUN_ID_KEY: run_id}
+    )
     results: list[_StepResult] = []
     for item in output.step_results:
         results.extend(item if isinstance(item, list) else [item])

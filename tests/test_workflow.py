@@ -2,13 +2,20 @@ from pathlib import Path
 
 import pytest
 from agno.workflow import Workflow
+from agno.workflow.types import StepOutput
 from sqlalchemy import create_engine
 
 from agno_demo.profile import CompanyInfo
 from agno_demo.runner import TeamRunError
 from agno_demo.store import EvaluationStore
-from agno_demo.workflow import WorkflowRunnable, build_workflow, run_workflow
-from tests.fakes import FakeDecisionModel, FakeFetch, FakeTeamRunner, FakeWriter
+from agno_demo.workflow import EvaluateStep, WorkflowRunnable, build_workflow, run_workflow
+from tests.fakes import (
+    FakeDecisionModel,
+    FakeFetch,
+    FakeTeamRunner,
+    FakeWriter,
+    fake_scorecard,
+)
 
 
 @pytest.fixture
@@ -110,3 +117,35 @@ def test_workflow_keeps_given_run_id(store: EvaluationStore) -> None:
     )
     assert output.run_id == "run-fixed"
     assert store.get_evaluation("run-fixed") is not None
+
+
+class _RecordingWorkflow:
+    """Records the session_id run_workflow passes; replies like a finished run."""
+
+    def __init__(self) -> None:
+        self.sessions: list[str] = []
+
+    def run(
+        self, input: str, *, run_id: str, session_id: str, additional_data: dict[str, object]
+    ) -> "_Output":
+        self.sessions.append(session_id)
+        step = EvaluateStep(
+            scorecard=fake_scorecard(input),
+            members_called=[],
+            team_run_id=None,
+            team_session_id="s",
+        )
+        return _Output([StepOutput(step_name="store", content=step.model_dump_json())])
+
+
+class _Output:
+    def __init__(self, step_results: list[StepOutput | list[StepOutput]]) -> None:
+        self.step_results = step_results
+
+
+def test_each_run_gets_its_own_workflow_session() -> None:
+    # agno keeps the first session_id on a shared Workflow; concurrent runs would share it.
+    workflow = _RecordingWorkflow()
+    first = run_workflow(workflow, "NVDA")
+    second = run_workflow(workflow, "NVDA")
+    assert workflow.sessions == [f"wf-{first.run_id}", f"wf-{second.run_id}"]
