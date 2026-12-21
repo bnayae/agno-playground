@@ -9,6 +9,7 @@ before saving. resume_workflow loads the paused run from the workflow db and con
 After a resume agno passes no additional_data, so the run id travels in EvaluateStep.
 """
 
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -315,16 +316,23 @@ def pending_review(workflow: ReviewableWorkflow, run_id: str) -> EvaluateStep:
     return evaluation
 
 
+# One decision at a time: agno checks "paused" on the run it loaded, so two requests that
+# load the same run before either continues would both run (a double click, or Approve and
+# Reject at once). The app runs one process, so a process lock is enough.
+_DECISION_LOCK = threading.Lock()
+
+
 def resume_workflow(workflow: ReviewableWorkflow, run_id: str, approve: bool) -> WorkflowResult:
     """Approve (store step runs) or reject (store step skipped) a paused run."""
-    run = _paused_run(workflow, run_id)
-    for requirement in run.active_step_requirements:
-        if approve:
-            requirement.confirm()
-        else:
-            requirement.reject()
-    try:
-        output = workflow.continue_run(run)
-    except ValueError as e:  # agno: "Cannot continue a run that is not paused" (a race)
-        raise ReviewClosed(run_id) from e
+    with _DECISION_LOCK:
+        run = _paused_run(workflow, run_id)
+        for requirement in run.active_step_requirements:
+            if approve:
+                requirement.confirm()
+            else:
+                requirement.reject()
+        try:
+            output = workflow.continue_run(run)
+        except ValueError as e:  # agno: "Cannot continue a run that is not paused"
+            raise ReviewClosed(run_id) from e
     return _result(run_id, output)

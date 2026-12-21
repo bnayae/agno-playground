@@ -1,3 +1,5 @@
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ from sqlalchemy.exc import OperationalError
 
 from agno_demo.profile import CompanyInfo
 from agno_demo.runner import TeamRunError
+from agno_demo.scorecard import Scorecard
 from agno_demo.store import EvaluationStore
 from agno_demo.workflow import (
     REVIEW_MESSAGE,
@@ -113,6 +116,44 @@ def test_pending_review_returns_scorecard(store: EvaluationStore, tmp_path: Path
     paused = run_workflow(workflow, "NVDA")
     assert paused.evaluation is not None
     assert pending_review(workflow, paused.run_id) == paused.evaluation
+
+
+class _SlowStore(EvaluationStore):
+    """Saving takes a moment, so a second decision arrives while the first is running."""
+
+    saving = threading.Event()
+
+    def save_evaluation(
+        self, run_id: str, scorecard: Scorecard, members_called: list[str], team_session_id: str
+    ) -> None:
+        self.saving.set()
+        time.sleep(0.3)
+        super().save_evaluation(run_id, scorecard, members_called, team_session_id)
+
+
+def test_concurrent_decisions_one_wins(tmp_path: Path) -> None:
+    # A double click, or Approve then Reject: the second decision is closed, never a
+    # second run of the store step and never "Discarded" for a saved run.
+    store = _SlowStore(create_engine(f"sqlite:///{tmp_path / 'store.db'}"))
+    store.create_tables()
+    workflow = _workflow(store, db=_db(tmp_path))
+    paused = run_workflow(workflow, "NVDA")
+    outcomes: list[str] = []
+
+    def decide(approve: bool) -> None:
+        try:
+            result = resume_workflow(workflow, paused.run_id, approve=approve)
+            outcomes.append(str(result.outcome or result.failure))
+        except ReviewClosed:
+            outcomes.append("closed")
+
+    approve = threading.Thread(target=decide, args=(True,))
+    approve.start()
+    assert store.saving.wait(10)  # the approval is inside the store step now
+    decide(False)
+    approve.join()
+    assert sorted(outcomes) == ["closed", "saved"]
+    assert store.get_evaluation(paused.run_id) is not None
 
 
 class _BrokenStore(EvaluationStore):

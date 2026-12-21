@@ -6,7 +6,7 @@
 - `GET/POST /feedback/{run_id}` for a run that is not saved returns 404 `no saved evaluation <run_id>; review it at /review/<run_id>` (was `unknown run`).
 - `EvaluateStep` has a new required field `run_id`. `WorkflowResult` has a new field `outcome` (`paused`, `saved`, `rejected`).
 - `run_workflow` returns a paused run. Use `resume_workflow(workflow, run_id, approve)` to finish it.
-- The Evaluation Team has `PromptInjectionGuardrail`: a prompt with a known injection phrase (also inside Yahoo text or feedback notes) now fails the evaluation with 502 `team run failed`.
+- The Evaluation Team has `PromptInjectionGuardrail`: a Team input with a known injection phrase (the company name, or a chat message) now fails the run; an evaluation fails with 502 `team run failed`. It does not check Yahoo text, Feedback Digests or tool results.
 - New dependency `pyjwt` (needed by AgentOS auth). New AgentOS agent `guarded-analyst`.
 
 ## M5: Six Analysts and sector Recall (2026-12-21)
