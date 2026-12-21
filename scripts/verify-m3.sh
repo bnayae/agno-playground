@@ -79,14 +79,14 @@ PY
   fi
 }
 
-# The Leader must delegate: the team run's trace holds at least one "<Name>_Analyst.run" span.
+# The Leader must delegate: the evaluation run's trace holds at least one "<Name>_Analyst.run" span.
 check_delegation() {
   if ! run_evaluation; then
     fail delegation "no evaluation: $(head -c 200 "$EVAL_JSON")"
     return
   fi
   local run_id members spans
-  run_id="$(field team_run_id)"
+  run_id="$(field run_id)" # the workflow run id: its trace holds the team run
   members="$(field members_called)"
   if [[ "$members" == "[]" ]]; then
     fail delegation "Leader called no Analyst"

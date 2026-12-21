@@ -168,10 +168,11 @@ The Writer picks confidence as `low` / `medium` / `high` (0.3 / 0.6 / 0.9). A nu
 
 See [ADR 0004](adr/0004-feedback-digest-before-knowledge.md).
 
-1. After a run, `/feedback/{run_id}` shows the **Scorecard**. Each dimension gets a 1–5 rating and an optional note.
-2. Rows go to the `feedback` table: `run_id, ticker, sector, dimension, rating, note, created_at`.
-3. M4: on the next run, each analyst gets its **Feedback Digest**: its average rating and its last 5 notes.
-   Example: "Market: avg 2.8. Notes: 'only the last week matters for small caps'."
+1. After a run, `GET /feedback/{run_id}` shows the **Scorecard** as a plain HTML form (no JavaScript, every value escaped). Each dimension gets an optional 1–5 rating and a note (up to 1000 characters).
+2. The store step saves each run to `public.evaluations` (`run_id, ticker, sector, scorecard_json, members_called_json, team_session_id, created_at`). `POST /feedback/{run_id}` adds rows to `public.feedback` (`run_id, ticker, sector, dimension, rating, note, created_at`). The app creates both tables at startup (SQLAlchemy `create_all`), next to agno's `ai` schema.
+3. M4: on the next run, each Analyst gets its **Feedback Digest**, built across all tickers: the average rating and the 5 newest notes (200 characters each). The Leader gets every digest.
+   Format: `Feedback Digest (market): avg 2.8 from 4 ratings. Notes: 'only the last week matters for small caps'.` With no rows: `Feedback Digest (market): no feedback yet.` If the database is down: `Feedback Digest (market): unavailable.` and the run goes on.
+   The instructions are a callable, so agno reads the digest again on every run.
 4. M5: notes are also embedded into Agno `Knowledge` (PgVector). Analysts search notes for companies with the same sector.
 
 The digest text appears in each span's prompt in the traces. That makes the loop visible.
@@ -205,7 +206,7 @@ Each milestone ends with a runnable demo and passing checks.
 | M7 | Evals | Agno evals: Classifier accuracy, team reliability (right Analysts called), performance; confidence vs correctness | `make evals` prints a report |
 | M8 | Optional | `LearningMachine` (`agno.learn`) as an alternative to our digest | Compare both in traces |
 
-## Code layout (planned)
+## Code layout
 
 ```text
 src/agno_demo/
@@ -219,10 +220,12 @@ src/agno_demo/
   analysts/           # one module per analyst
   team.py             # Evaluation Team
   scorecard.py        # Scorecard types and the Scorecard Writer
-  evaluate.py         # profile → team → Scorecard; POST /evaluate/{ticker}
-  workflow.py         # Evaluation Workflow
-  feedback/           # table access, digest, form routes
-  app.py              # AgentOS app
+  evaluate.py         # Team prompt; TeamRunner and Writer types
+  workflow.py         # Evaluation Workflow: classify → evaluate → store
+  store.py            # evaluations and feedback tables (SQLAlchemy)
+  digest.py           # Feedback Digest text
+  feedback_page.py    # feedback form HTML and form parsing
+  app.py              # AgentOS app; /profile, /evaluate, /feedback routes
 deploy/
   base/               # Kustomize base
 Makefile
@@ -242,6 +245,10 @@ Checked against the agno 3.3.4 source and docs on 2026-12-16. Recheck when upgra
 
 - `Team(mode=TeamMode.coordinate | route | broadcast | tasks)`. "collaborate" no longer exists.
 - `Workflow(...)` takes keyword args only. A `Step` can wrap an agent, a team or a Python callable.
+- An exception in a step does not stop a workflow: agno records it, runs the next step and reports `completed`. Our steps catch every exception and return `StepOutput(success=False, stop=True)`.
+- `Step.max_retries` defaults to 3. Our steps set 0, so a failed Team run is not repeated.
+- The AgentOS workflow endpoint runs a sync workflow on the event loop (`/health` waited behind it in the spike). So the Evaluation Workflow is not registered in AgentOS; `POST /evaluate` runs it from a sync route (thread pool).
+- `workflow.run(input, run_id=..., additional_data=...)` keeps the given `run_id`. Inner Team and Agent runs nest in the workflow's trace, and that trace's `run_id` is the workflow's.
 - Workflow HITL uses `Step(human_review=HumanReview(...))` and `workflow.continue_run(...)`.
 - Agent HITL: `run_output.is_paused`, then `RunRequirement.confirm()` / `.reject()`, then `continue_run(requirements=...)`.
 - `output_schema=` works with Ollama natively (the schema goes to Ollama's `format`), but not on an agent or team that also has tools: Ollama returns 400.

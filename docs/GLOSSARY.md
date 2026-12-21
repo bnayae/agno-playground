@@ -47,12 +47,16 @@ A System 2 agent that studies one Dimension of a company with its tools.
 _Avoid_: worker, sub-agent, member agent
 
 **Leader**:
-The System 2 agent that decides which Analysts to use and merges their findings into the Scorecard.
+The System 2 agent that decides which Analysts to use and sums up their findings. The Scorecard Writer turns that summary into the Scorecard.
 _Avoid_: manager, orchestrator, supervisor
 
 **Evaluation Team**:
 The Leader together with its Analysts.
 _Avoid_: crew, swarm
+
+**Scorecard Writer**:
+The System 2 agent without tools that turns the Leader's summary and the Analysts' replies into a typed Scorecard.
+_Avoid_: parser, formatter
 
 **Dimension**:
 One aspect of a company that an Analyst scores: news, market, sentiment, fundamentals, risk or peer.

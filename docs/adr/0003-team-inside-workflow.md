@@ -13,4 +13,4 @@ Result (2026-12-17, M3): M3 built the Team part; the Workflow around it comes in
 - `broadcast`: 128 s, one call reached all three Analysts.
 - `tasks`: 296–477 s, all three Analysts. One run called none: the Leader passed `[350d446d]` (with brackets) to `execute_task`. A tasks-only Leader rule fixed it in the next run. One run OOMKilled Ollama at 4Gi; the limit is now 6Gi.
 
-The Leader's choice is visible: `members_called` in the reply and `<Name>_Analyst.run` spans in the trace. In all runs the Leader called every Analyst, so "pick which Analysts help" does not show yet with three Analysts; M5 adds three more.
+The Leader's choice is visible: `members_called` in the reply and `<Name>_Analyst.run` spans in the trace. Since M4 the Team runs inside the Workflow, so look up the trace by the reply's `run_id` (the workflow run), not `team_run_id`. In all runs the Leader called every Analyst, so "pick which Analysts help" does not show yet with three Analysts; M5 adds three more.
