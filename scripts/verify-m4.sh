@@ -36,6 +36,8 @@ cleanup() {
   rm -f "$EVAL1" "$EVAL2"
   # Our notes would pull the global market digest down on every run.
   sql "delete from public.feedback where note like 'verify-m4-%'" >/dev/null
+  # M5: notes are also Recall vectors; the table may not exist before M5.
+  sql "delete from ai.feedback_notes where content like '%verify-m4-%'" >/dev/null
 }
 trap cleanup EXIT
 for _ in $(seq 1 30); do

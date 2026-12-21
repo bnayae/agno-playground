@@ -84,6 +84,10 @@ _Avoid_: pipeline, flow, chain
 A person's rating (1 to 5) and optional note on one Dimension of one Scorecard.
 _Avoid_: review, comment, score
 
+**Recall**:
+Feedback notes from companies in the same sector that an Analyst receives before it works, found by vector search.
+_Avoid_: memory, retrieval, RAG
+
 **Feedback Digest**:
 The short summary of past Feedback that an Analyst receives before it works: its average rating and its latest notes.
 _Avoid_: memory, history, context

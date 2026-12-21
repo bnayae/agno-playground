@@ -7,6 +7,8 @@ data:
   OLLAMA_HOST: http://ollama:11434
   SYSTEM1_MODEL: gemma3:270m
   SYSTEM2_MODEL: qwen3:1.7b
+  # Recall embeddings (M5): 768 dimensions, table ai.feedback_notes.
+  EMBED_MODEL: nomic-embed-text
   # Evaluation Team mode: coordinate, broadcast or tasks (design.md "Team").
   TEAM_MODE: coordinate
   OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889

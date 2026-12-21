@@ -32,7 +32,8 @@ spec:
             - {name: OLLAMA_KEEP_ALIVE, value: "30m"}
             # Memory tuning: both models resident, one request at a time,
             # 8k context (enough for tool prompts), quantized KV cache.
-            - {name: OLLAMA_MAX_LOADED_MODELS, value: "2"}
+            # qwen3 + gemma3 + nomic-embed-text (M5 Recall, +260 MB): no eviction per query.
+            - {name: OLLAMA_MAX_LOADED_MODELS, value: "3"}
             - {name: OLLAMA_NUM_PARALLEL, value: "1"}
             - {name: OLLAMA_CONTEXT_LENGTH, value: "8192"}
             - {name: OLLAMA_FLASH_ATTENTION, value: "1"}

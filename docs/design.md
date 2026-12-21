@@ -77,7 +77,7 @@ See [ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md) and [ADR 0002]
 | **System 2**, **Leader** | `qwen3:1.7b` | Thinking on. |
 | **System 2**, **Analysts** | `qwen3:1.7b` | `request_params={"think": False}` to save CPU. Fall back to `qwen2.5:1.5b` (not pulled by default) if bug [#12421](https://github.com/agno-agi/agno/issues/12421) empties answers. |
 | **System 1**, Classifier | `gemma3:270m` | No tools. Answers typed **Decision Questions** through an `output_schema`. |
-| Embeddings (M5) | `nomic-embed-text` | Knowledge search over feedback. |
+| Embeddings (M5) | `nomic-embed-text` | **Recall** over feedback notes. 768 dimensions. Alias of `hf.co/nomic-ai/nomic-embed-text-v1.5-GGUF:Q8_0` (146 MB). Measured: 4.6 s cold, 0.35 s warm per embedding. `OLLAMA_MAX_LOADED_MODELS=3` keeps it loaded next to qwen3 and gemma3. |
 
 Why these models: they are the smallest that keep each feature. `qwen3:1.7b` has tool calls and a thinking mode. `gemma3:270m` has no tool support, but Ollama forces its output into our JSON schema, so it can still give typed answers. Quality is low, and that is fine: the goal is to see the features work.
 
@@ -173,7 +173,9 @@ See [ADR 0004](adr/0004-feedback-digest-before-knowledge.md).
 3. M4: on the next run, each Analyst gets its **Feedback Digest**, built across all tickers: the average rating and the 5 newest notes (200 characters each). The Leader gets every digest.
    Format: `Feedback Digest (market): avg 2.8 from 4 ratings. Notes: 'only the last week matters for small caps'.` With no rows: `Feedback Digest (market): no feedback yet.` If the database is down: `Feedback Digest (market): unavailable.` and the run goes on.
    The instructions are a callable, so agno reads the digest again on every run.
-4. M5: notes are also embedded into Agno `Knowledge` (PgVector). Analysts search notes for companies with the same sector.
+4. M5 **Recall**: `POST /feedback` also stores each note as a vector in `ai.feedback_notes` (Agno `Knowledge` + `PgVector`, `nomic-embed-text`). The text is `<dimension> note on <ticker>: <note>`, the metadata `{sector, dimension, ticker, run_id}`. If indexing fails, the ratings stay saved and the page says so.
+   Every Analyst gets the same Knowledge with `add_knowledge_to_context=True` (no search tool call). The workflow passes `knowledge_filters={"sector": <this run's sector>}` to `Team.run`; agno hands that filter to each member with knowledge. Before the Analyst's model call, agno searches with the delegated task as the query and adds up to 3 notes of that sector to the message in a `<references>` block. Notes of other sectors never match. All dimensions of the sector match: the Feedback Digest stays the per-dimension view.
+   Facts we rely on (agno 3.3.4): a search error (embedder or database down) is logged and returns no notes, so the run goes on. Filter keys are validated (and possibly dropped) only in the agentic search tool and only with a `contents_db`; we use neither. `Knowledge` creates the table at startup, so the app needs Postgres to start (true since M4).
 
 The digest text appears in each span's prompt in the traces. That makes the loop visible.
 
@@ -225,6 +227,7 @@ src/agno_demo/
   store.py            # evaluations and feedback tables (SQLAlchemy)
   digest.py           # Feedback Digest text
   feedback_page.py    # feedback form HTML and form parsing
+  recall.py           # Recall: feedback notes in Knowledge (PgVector)
   app.py              # AgentOS app; /profile, /evaluate, /feedback routes
 deploy/
   base/               # Kustomize base

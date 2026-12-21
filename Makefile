@@ -24,12 +24,13 @@ help: ## List targets
 preflight: ## Refuse any cluster but docker-desktop; warn on low Docker RAM
 	@scripts/preflight.sh $(KUBE_CONTEXT) $(NS)
 
-verify: preflight ## Run all M0-M4 checks (includes slow model runs)
+verify: preflight ## Run all M0-M5 checks (includes slow model runs)
 	@scripts/verify-m0.sh all
 	@scripts/verify-m1.sh all
 	@scripts/verify-m2.sh all
 	@scripts/verify-m3.sh all
 	@scripts/verify-m4.sh all
+	@scripts/verify-m5.sh all
 
 image: preflight ## Build the app image and push it to the local registry
 	@scripts/registry.sh

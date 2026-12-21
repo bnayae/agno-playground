@@ -73,7 +73,8 @@ check_ollama() {
   # Entries are "<alias>=<source>"; the alias is the name agents use.
   for entry in $MODELS; do
     model="${entry%%=*}"
-    grep -q "^${model}[[:space:]]" <<<"$listed" || missing+=("$model")
+    # An alias without a tag (nomic-embed-text) is listed as "<alias>:latest".
+    grep -qE "^${model}(:latest)?[[:space:]]" <<<"$listed" || missing+=("$model")
   done
   if [[ ${#missing[@]} -eq 0 ]]; then
     pass ollama

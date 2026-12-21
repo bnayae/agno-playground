@@ -31,7 +31,7 @@ Without the browser: `make smoke` sends one question and checks the answer.
 
 Company Profile (M2): `make profile T=NVDA` asks the Classifier (gemma3:270m) four typed questions and prints the answers with their confidences. Each question is one `Classifier.run` trace. Expect wrong answers: a 270M-parameter model shows the typed-answer feature, not good judgement.
 
-Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evaluation Team (a Leader and the News, Market and Sentiment Analysts on qwen3:1.7b), and prints a Scorecard with the Analysts the Leader called. If `members_called` is `[]`, no Analyst ran and the scores come from the Leader's text alone, not from tool data. One run takes 2–8 min on CPU (coordinate mode: about 160 s). The reply's `run_id` is the Evaluation Workflow run: find its trace by that id (not `team_run_id`). The trace shows `classify`, `evaluate` and `store` steps, and each `<Name>_Analyst.run` under `Evaluation_Team.run`. You can also chat with **Evaluation Team** in os.agno.com; chat replies are plain text, without the Scorecard. Set `TEAM_MODE` in `deploy/base/app.yaml` to `coordinate`, `broadcast` or `tasks` to compare the modes. With the six M5 Analysts, `broadcast` runs past the 600 s timeout on CPU (measured), `tasks` takes about 6 min, and `coordinate` about 3 min (the Leader asks 3 of the 6). This is a learning demo, not financial advice.
+Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evaluation Team (a Leader and six Analysts on qwen3:1.7b: News, Market, Sentiment, Fundamentals, Risk, Peer), and prints a Scorecard with the Analysts the Leader called. If `members_called` is `[]`, no Analyst ran and the scores come from the Leader's text alone, not from tool data. One run takes 2–8 min on CPU (coordinate mode: about 160 s). The reply's `run_id` is the Evaluation Workflow run: find its trace by that id (not `team_run_id`). The trace shows `classify`, `evaluate` and `store` steps, and each `<Name>_Analyst.run` under `Evaluation_Team.run`. You can also chat with **Evaluation Team** in os.agno.com; chat replies are plain text, without the Scorecard. Set `TEAM_MODE` in `deploy/base/app.yaml` to `coordinate`, `broadcast` or `tasks` to compare the modes. With the six M5 Analysts, `broadcast` runs past the 600 s timeout on CPU (measured), `tasks` takes about 6 min, and `coordinate` about 3 min (the Leader asks 3 of the 6). This is a learning demo, not financial advice.
 
 ### Rate a run (M4)
 
@@ -41,6 +41,8 @@ Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evalu
 4. `make evaluate T=NVDA` again. In Aspire or the AgentOS **Traces** tab, open the new run's trace and the `Ollama.invoke` span under `Market_Analyst.run`: its input holds `Feedback Digest (market): ...` with your note.
 
 The digest covers all tickers. `scripts/verify-m4.sh` does all of this and deletes its own notes at the end.
+
+Sector recall (M5): each note is also stored as a vector with the run's sector. Evaluate another company of the same sector (for example `make evaluate T=AMD` after rating NVDA): each Analyst's model span holds a `<references>` block with up to 3 notes from that sector. Notes from other sectors never appear. The sector comes from the Classifier, so two companies match only if it gives both the same label. `scripts/verify-m5.sh` checks this and deletes its notes.
 
 The first call right after an image build (`make up`, `make app`) can fail with 502 "classifier failed: … timed out". Run it again: the models are then warm.
 
