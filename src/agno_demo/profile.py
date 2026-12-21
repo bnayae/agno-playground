@@ -1,5 +1,6 @@
 """Company Profile: four Decisions about a company, from Yahoo Finance evidence."""
 
+import re
 from collections.abc import Mapping
 from typing import Literal
 
@@ -50,6 +51,16 @@ WINDOW_Q = ChoiceQuestion(
 PROFILE_QUESTIONS: list[Question] = [SECTOR_Q, STAGE_Q, RISK_Q, WINDOW_Q]
 
 SUMMARY_CHARS = 400
+
+
+# Letters, digits, dot and dash: NVDA, BRK-B, 0700.HK, 7203.T.
+TICKER_RE = re.compile(r"[A-Za-z0-9.\-]{1,12}")
+
+
+def normalise_ticker(raw: str) -> str | None:
+    """Strip and upper-case; None when it is not a ticker."""
+    symbol = raw.strip().upper()
+    return symbol if TICKER_RE.fullmatch(symbol) else None
 
 
 class UnknownTicker(Exception):

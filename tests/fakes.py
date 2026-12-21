@@ -6,6 +6,7 @@ from agno_demo.decision import Decision, DecisionError, Question
 from agno_demo.digest import FeedbackDigest
 from agno_demo.evaluate import Evaluation
 from agno_demo.profile import CompanyInfo, CompanyProfile
+from agno_demo.runner import MemberReply, TeamResult
 from agno_demo.scorecard import DimensionScore, Scorecard
 
 GOOD_DECISIONS = [
@@ -87,3 +88,35 @@ class FakeDigests:
         if self.error is not None:
             raise self.error
         return self.digests.get(dimension, FeedbackDigest(dimension, 0, None, []))
+
+
+class FakeTeamRunner:
+    def __init__(
+        self, members: list[MemberReply] | None = None, error: Exception | None = None
+    ) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.members = [MemberReply("Market Analyst", "Down.")] if members is None else members
+        self.error = error
+
+    def __call__(self, prompt: str, session_id: str) -> TeamResult:
+        self.calls.append((prompt, session_id))
+        if self.error is not None:
+            raise self.error
+        return TeamResult(
+            content="Leader text", members=self.members, run_id="run-1", session_id=session_id
+        )
+
+
+class FakeWriter:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.results: list[TeamResult] = []
+        self.error = error
+
+    def __call__(self, result: TeamResult, ticker: str, profile: CompanyProfile) -> Scorecard:
+        self.results.append(result)
+        if self.error is not None:
+            raise self.error
+        dims = [DimensionScore(dimension="market", score=2, rationale="Falling.")]
+        return Scorecard(
+            ticker=ticker, profile=profile, dimensions=dims, verdict="Neutral", confidence=0.6
+        )
