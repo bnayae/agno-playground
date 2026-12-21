@@ -14,7 +14,7 @@ KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
 # Local port 2xxxx avoids clashing with a running `make ports`.
 APP=http://localhost:27777
 TICKER="${TICKER:-NVDA}"
-# One evaluation takes 2-4 min on CPU.
+# One evaluation takes 2-8 min on CPU.
 EVAL_TIMEOUT_S=600
 
 failures=0
@@ -62,8 +62,8 @@ r = json.load(open(sys.argv[1]))
 c = r["scorecard"]
 dims = [d["dimension"] for d in c["dimensions"]]
 ok = (
-    1 <= len(dims) <= 3
-    and set(dims) <= {"news", "market", "sentiment"}
+    1 <= len(dims) <= 6
+    and set(dims) <= {"news", "market", "sentiment", "fundamentals", "risk", "peer"}
     and len(set(dims)) == len(dims)
     and all(1 <= d["score"] <= 5 for d in c["dimensions"])
     and c["verdict"] in {"Attractive", "Neutral", "Concerning"}

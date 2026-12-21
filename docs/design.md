@@ -129,7 +129,7 @@ How M3 builds it (agno 3.3.4, `qwen3:1.7b` on CPU):
 
 - The Leader has no `output_schema`. Ollama rejects a JSON schema together with tools (HTTP 400), and `tasks` mode skips agno's `parser_model`. A tool-free **Scorecard Writer** agent (`output_schema`) turns the Leader's text plus each Analyst's reply into a Scorecard draft. Code then clamps scores, removes duplicate dimensions and keeps only the dimensions of Analysts that replied. If no Analyst replied, the Writer scores all three dimensions from the Leader's text alone; `members_called: []` in the reply marks such a Scorecard as not based on tool data, and the M3 `delegation` check fails.
 - A failed team run does not raise in agno: it returns `status=error` with the error text as content. `run_team` raises `TeamRunError`, and the route returns 502.
-- `Team.tool_call_limit` caps the Leader: 3 calls in `coordinate` (one per Analyst), 1 in `broadcast`. In `tasks` mode agno applies that limit per iteration, so `max_iterations=4` caps the loop instead (agno's default is 10). Without the cap, one live run delegated all three Analysts 5 times (512 s).
+- `Team.tool_call_limit` caps the Leader: 3 calls in `coordinate`, 1 in `broadcast`. Since M5 there are six Analysts, so in `coordinate` the Leader can ask at most 3 of them: it must pick ([ADR 0003](adr/0003-team-inside-workflow.md)). One `broadcast` call reaches all six. In `tasks` mode agno applies that limit per iteration, so `max_iterations=4` caps the loop instead (agno's default is 10). Without the cap, one live run delegated all three Analysts 5 times (512 s).
 - In `tasks` mode the Leader gets one more rule: pass the task id to `execute_task` without square brackets. agno prints `Task created: [350d446d]`, and one live run copied the brackets, so no Analyst ran.
 - Each evaluation runs in its own session (`eval-<ticker>-<id>`), because the same Team object also serves chat in AgentOS.
 
@@ -140,9 +140,9 @@ How M3 builds it (agno 3.3.4, `qwen3:1.7b` on CPU):
 | News | M3 | `DuckDuckGoTools` (`search_news`), `hn_stories` (HN Algolia search) |
 | Market | M1 | `price_trend(symbol, window)`: a short summary of Yahoo price history (start, end, change, min, max, 10 samples) |
 | Sentiment | M3 | `hn_comments` (HN Algolia search), `DuckDuckGoTools` (`web_search`) |
-| Fundamentals | M5 | `YFinanceTools` (ratios, financials) |
-| Risk | M5 | `DuckDuckGoTools` (lawsuits, regulation) |
-| Peer | M5 | `YFinanceTools` on 2–3 competitors |
+| Fundamentals | M5 | `YFinanceTools`: `get_stock_fundamentals`, `get_analyst_recommendations` (about 300 characters each). Not `get_key_financial_ratios`: 9.9k characters for NVDA overflow the 8k context. |
+| Risk | M5 | `DuckDuckGoTools` (`search_news`, `web_search`): lawsuits, regulation |
+| Peer | M5 | `peer_fundamentals(symbol)`: Yahoo's similar symbols (top 3) with name, industry, market cap and P/E. These are "people also watch" tickers, not true competitors: NVDA gets TSLA, AMZN, AAPL. |
 
 ### Scorecard
 
