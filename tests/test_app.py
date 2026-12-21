@@ -136,7 +136,7 @@ def test_evaluate_route_returns_run_id(tmp_path: Path) -> None:
     store = _store(tmp_path)
     with _client(tmp_path, store=store) as client:
         run_id = client.post("/evaluate/NVDA").json()["run_id"]
-        assert store.get_evaluation(run_id) is not None
+        assert store.get_evaluation(run_id) is None  # M6: waits for review
 
 
 def test_evaluate_route_rejects_bad_ticker(tmp_path: Path) -> None:
