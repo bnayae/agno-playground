@@ -4,7 +4,6 @@ from collections.abc import Sequence
 
 from agno_demo.decision import Decision, DecisionError, Question
 from agno_demo.digest import FeedbackDigest
-from agno_demo.evaluate import Evaluation
 from agno_demo.profile import CompanyInfo, CompanyProfile
 from agno_demo.runner import MemberReply, TeamResult
 from agno_demo.scorecard import DimensionScore, Scorecard
@@ -54,27 +53,6 @@ def fake_scorecard(ticker: str) -> Scorecard:
     return Scorecard(
         ticker=ticker, profile=profile, dimensions=dims, verdict="Neutral", confidence=0.6
     )
-
-
-def fake_evaluation(ticker: str) -> Evaluation:
-    return Evaluation(
-        scorecard=fake_scorecard(ticker),
-        members_called=["Market Analyst"],
-        team_run_id="run-1",
-        team_session_id=f"eval-{ticker}-1",
-    )
-
-
-class FakeEvaluator:
-    def __init__(self, error: Exception | None = None) -> None:
-        self.error = error
-        self.calls: list[str] = []
-
-    def __call__(self, ticker: str, info: CompanyInfo) -> Evaluation:
-        self.calls.append(ticker)
-        if self.error is not None:
-            raise self.error
-        return fake_evaluation(ticker)
 
 
 class FakeDigests:

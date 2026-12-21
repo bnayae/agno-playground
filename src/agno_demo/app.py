@@ -1,18 +1,22 @@
 """AgentOS app. Tracing is installed by the caller (see main.py), not here."""
 
-import re
 from collections.abc import Callable
+from html import escape
 
 from agno.db.base import BaseDb
 from agno.os import AgentOS
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from agno_demo.analysts.market import build_market_analyst
 from agno_demo.config import Settings
 from agno_demo.decision import DecisionError, DecisionModel
 from agno_demo.decision.gemma import GemmaDecisionModel
-from agno_demo.evaluate import Evaluation, evaluate
+from agno_demo.digest import format_digest
+from agno_demo.evaluate import TeamRunner, Writer
+from agno_demo.feedback_page import parse_feedback, render_form
 from agno_demo.models import system1_model, system2_model
 from agno_demo.profile import (
     CompanyInfo,
@@ -20,18 +24,28 @@ from agno_demo.profile import (
     UnknownTicker,
     build_profile,
     fetch_info,
+    normalise_ticker,
 )
-from agno_demo.runner import TeamRunError, run_team
-from agno_demo.scorecard import Scorecard, ScorecardError, write_scorecard
+from agno_demo.runner import TeamResult, run_team
+from agno_demo.scorecard import Scorecard, write_scorecard
+from agno_demo.store import EvaluationStore
 from agno_demo.team import build_team
+from agno_demo.workflow import FailureKind, build_workflow, run_workflow
 
-# Letters, digits, dot and dash: NVDA, BRK-B, 0700.HK, 7203.T.
-TICKER_RE = re.compile(r"[A-Za-z0-9.\-]{1,12}")
-
-Evaluator = Callable[[str, CompanyInfo], Evaluation]
+# Failure kind → (HTTP status, detail prefix). The prefixes are the M3 ones.
+FAILURE_HTTP: dict[FailureKind, tuple[int, str]] = {
+    "unknown_ticker": (404, "unknown ticker, or Yahoo returned no data"),
+    "yahoo": (503, "Yahoo Finance unavailable"),
+    "classifier": (502, "classifier failed"),
+    "team": (502, "team run failed"),
+    "writer": (502, "scorecard writer failed"),
+    "store": (502, "storing the evaluation failed"),
+    "internal": (502, "evaluation failed"),
+}
 
 
 class EvaluationResponse(BaseModel):
+    run_id: str
     scorecard: Scorecard
     members_called: list[str]
     team_run_id: str | None
@@ -42,17 +56,21 @@ def build_app(
     settings: Settings,
     db: BaseDb,
     *,
+    store: EvaluationStore,
     decision_model: DecisionModel | None = None,
     fetch: Callable[[str], CompanyInfo] = fetch_info,
-    evaluator: Evaluator | None = None,
+    team_runner: TeamRunner | None = None,
+    writer: Writer | None = None,
 ) -> FastAPI:
-    team = build_team(settings, db)
+    team = build_team(settings, db, store)
     agent_os = AgentOS(
         id="agno-demo",
         name="Agno Demo",
         db=db,
         agents=[build_market_analyst(settings, db)],
         # Registered so os.agno.com shows team sessions and traces (chat replies are text).
+        # The Evaluation Workflow is not registered: AgentOS runs a sync workflow on the
+        # event loop, and a 2-8 min run would block /health (M4 spike).
         teams=[team],
         tracing=True,
         # Agno telemetry goes to os-api.agno.com; off by choice (see README).
@@ -64,36 +82,35 @@ def build_app(
     model = decision_model or GemmaDecisionModel(system1_model(settings))
     writer_model = system2_model(settings, think=False)
 
-    def default_evaluator(symbol: str, info: CompanyInfo) -> Evaluation:
-        return evaluate(
-            symbol,
-            info=info,
-            decision_model=model,
-            team_runner=lambda prompt, session_id: run_team(team, prompt, session_id),
-            writer=lambda result, ticker, profile: write_scorecard(
-                result, ticker, profile, writer_model
-            ),
-        )
+    def default_team_runner(prompt: str, session_id: str) -> TeamResult:
+        return run_team(team, prompt, session_id)
 
-    run_evaluation = evaluator or default_evaluator
+    def default_writer(result: TeamResult, ticker: str, profile: CompanyProfile) -> Scorecard:
+        return write_scorecard(result, ticker, profile, writer_model)
+
+    workflow = build_workflow(
+        db=db,
+        store=store,
+        fetch=fetch,
+        decision_model=model,
+        team_runner=team_runner or default_team_runner,
+        writer=writer or default_writer,
+    )
 
     def clean_ticker(ticker: str) -> str:
-        symbol = ticker.strip().upper()
-        if not TICKER_RE.fullmatch(symbol):
+        symbol = normalise_ticker(ticker)
+        if symbol is None:
             raise HTTPException(422, f"invalid ticker {ticker!r}")
         return symbol
 
-    def fetch_or_503(symbol: str) -> CompanyInfo:
-        try:
-            return fetch(symbol)
-        except Exception as e:  # network errors, rate limits, agno's error text
-            raise HTTPException(503, f"Yahoo Finance unavailable: {e}") from e
-
-    # Sync handler: FastAPI runs it in a thread pool, so slow model calls do not block
-    # the event loop.
+    # Sync handlers: FastAPI runs them in a thread pool, so slow model calls do not
+    # block the event loop.
     def get_profile(ticker: str) -> CompanyProfile:
         symbol = clean_ticker(ticker)
-        info = fetch_or_503(symbol)
+        try:
+            info = fetch(symbol)
+        except Exception as e:  # network errors, rate limits, agno's error text
+            raise HTTPException(503, f"Yahoo Finance unavailable: {e}") from e
         try:
             return build_profile(symbol, model, info)
         except UnknownTicker as e:
@@ -101,27 +118,59 @@ def build_app(
         except DecisionError as e:
             raise HTTPException(502, f"classifier failed: {e}") from e
 
-    # One evaluation takes 2-4 min on CPU; callers wait up to 600 s.
+    # One evaluation takes 2-8 min on CPU; callers wait up to 600 s.
     def post_evaluate(ticker: str) -> EvaluationResponse:
         symbol = clean_ticker(ticker)
-        info = fetch_or_503(symbol)
-        try:
-            result = run_evaluation(symbol, info)
-        except UnknownTicker as e:
-            raise HTTPException(404, f"unknown ticker, or Yahoo returned no data: {symbol}") from e
-        except DecisionError as e:
-            raise HTTPException(502, f"classifier failed: {e}") from e
-        except TeamRunError as e:
-            raise HTTPException(502, f"team run failed: {e}") from e
-        except ScorecardError as e:
-            raise HTTPException(502, f"scorecard writer failed: {e}") from e
+        result = run_workflow(workflow, symbol)
+        if result.failure is not None:
+            kind, message = result.failure
+            status, prefix = FAILURE_HTTP[kind]
+            detail = f"{prefix}: {symbol}" if kind == "unknown_ticker" else f"{prefix}: {message}"
+            raise HTTPException(status, detail)
+        if result.evaluation is None:
+            raise HTTPException(502, "evaluation failed: no result")
+        e = result.evaluation
         return EvaluationResponse(
-            scorecard=result.scorecard,
-            members_called=result.members_called,
-            team_run_id=result.team_run_id,
-            team_session_id=result.team_session_id,
+            run_id=result.run_id,
+            scorecard=e.scorecard,
+            members_called=e.members_called,
+            team_run_id=e.team_run_id,
+            team_session_id=e.team_session_id,
+        )
+
+    def get_feedback(run_id: str) -> HTMLResponse:
+        evaluation = store.get_evaluation(run_id)
+        if evaluation is None:
+            raise HTTPException(404, "unknown run")
+        return HTMLResponse(render_form(run_id, evaluation))
+
+    # Async so it can await the form body; store calls go to the thread pool.
+    async def post_feedback(run_id: str, request: Request) -> HTMLResponse:
+        evaluation = await run_in_threadpool(store.get_evaluation, run_id)
+        if evaluation is None:
+            raise HTTPException(404, "unknown run")
+        form = await request.form()
+        fields = {k: v for k, v in form.items() if isinstance(v, str)}
+        dimensions = [d.dimension for d in evaluation.scorecard.dimensions]
+        try:
+            ratings = parse_feedback(fields, dimensions)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        if not ratings:
+            raise HTTPException(422, "nothing rated: give at least one rating from 1 to 5")
+        saved = await run_in_threadpool(store.add_feedback, run_id, ratings)
+        items: list[str] = []
+        for dim in ratings:
+            digest = await run_in_threadpool(store.digest, dim)
+            items.append(f"<li>{escape(format_digest(digest))}</li>")
+        return HTMLResponse(
+            "<!doctype html><html><head><meta charset='utf-8'><title>Thanks</title></head>"
+            f"<body><p>Thanks: {saved} ratings saved.</p>"
+            f"<p>The next run's Analysts read:</p><ul>{''.join(items)}</ul></body></html>"
         )
 
     app.add_api_route("/profile/{ticker}", get_profile, methods=["GET"], tags=["Profile"])
     app.add_api_route("/evaluate/{ticker}", post_evaluate, methods=["POST"], tags=["Evaluate"])
+    app.add_api_route("/feedback/{run_id}", get_feedback, methods=["GET"], tags=["Feedback"])
+    app.add_api_route("/feedback/{run_id}", post_feedback, methods=["POST"], tags=["Feedback"])
     return app

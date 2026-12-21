@@ -4,9 +4,11 @@ from agno.db.sqlite import SqliteDb
 from agno.tracing.setup import is_agno_tracing_active
 from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from sqlalchemy import create_engine
 
 from agno_demo.app import build_app
 from agno_demo.config import Settings
+from agno_demo.store import EvaluationStore
 from agno_demo.tracing import install_tracing
 from tests.fakes import FakeDecisionModel, FakeFetch
 
@@ -26,8 +28,14 @@ def test_install_tracing_dual_and_idempotent(tmp_path: Path) -> None:
 
     # HTTP requests must not create spans: probes would flood Aspire every 5 s.
     # (AgentOS(base_app=...) re-enables FastAPI request tracing; the route must not use it.)
+    store = EvaluationStore(create_engine(f"sqlite:///{tmp_path / 'store.db'}"))
+    store.create_tables()
     app = build_app(
-        Settings.from_env({}), db, decision_model=FakeDecisionModel(), fetch=FakeFetch()
+        Settings.from_env({}),
+        db,
+        store=store,
+        decision_model=FakeDecisionModel(),
+        fetch=FakeFetch(),
     )
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
