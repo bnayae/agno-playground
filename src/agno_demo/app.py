@@ -3,11 +3,12 @@
 import logging
 from collections.abc import Callable
 from html import escape
+from typing import Annotated, Literal
 
 from agno.db.base import BaseDb
 from agno.knowledge.knowledge import Knowledge
 from agno.os import AgentOS
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -29,11 +30,20 @@ from agno_demo.profile import (
     normalise_ticker,
 )
 from agno_demo.recall import NoteIndex
+from agno_demo.review_page import render_review, render_review_done
 from agno_demo.runner import TeamResult, run_team
 from agno_demo.scorecard import Scorecard, write_scorecard
 from agno_demo.store import EvaluationStore
 from agno_demo.team import build_team
-from agno_demo.workflow import FailureKind, build_workflow, run_workflow
+from agno_demo.workflow import (
+    FailureKind,
+    ReviewClosed,
+    ReviewNotFound,
+    build_workflow,
+    pending_review,
+    resume_workflow,
+    run_workflow,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -51,6 +61,9 @@ FAILURE_HTTP: dict[FailureKind, tuple[int, str]] = {
 
 class EvaluationResponse(BaseModel):
     run_id: str
+    # M6: every run waits for review; it is saved only after Approve on review_url.
+    status: Literal["paused"]
+    review_url: str
     scorecard: Scorecard
     members_called: list[str]
     team_run_id: str | None
@@ -139,16 +152,48 @@ def build_app(
         e = result.evaluation
         return EvaluationResponse(
             run_id=result.run_id,
+            status="paused",
+            review_url=f"/review/{result.run_id}",
             scorecard=e.scorecard,
             members_called=e.members_called,
             team_run_id=e.team_run_id,
             team_session_id=e.team_session_id,
         )
 
+    def not_saved(run_id: str) -> HTTPException:
+        return HTTPException(404, f"no saved evaluation {run_id}; review it at /review/{run_id}")
+
+    def not_waiting(run_id: str) -> HTTPException:
+        return HTTPException(409, f"run {run_id} is not waiting for review")
+
+    def get_review(run_id: str) -> HTMLResponse:
+        try:
+            step = pending_review(workflow, run_id)
+        except ReviewNotFound as e:
+            raise HTTPException(404, f"unknown run {run_id}") from e
+        except ReviewClosed as e:
+            raise not_waiting(run_id) from e
+        return HTMLResponse(render_review(run_id, step))
+
+    def post_review(run_id: str, decision: Annotated[str, Form()] = "") -> HTMLResponse:
+        if decision not in ("approve", "reject"):
+            raise HTTPException(422, "decision must be approve or reject")
+        try:
+            result = resume_workflow(workflow, run_id, approve=decision == "approve")
+        except ReviewNotFound as e:
+            raise HTTPException(404, f"unknown run {run_id}") from e
+        except ReviewClosed as e:
+            raise not_waiting(run_id) from e
+        if result.failure is not None or result.outcome is None:
+            kind, message = result.failure or ("internal", "no outcome")
+            status, prefix = FAILURE_HTTP[kind]
+            raise HTTPException(status, f"{prefix}: {message}")
+        return HTMLResponse(render_review_done(run_id, result.outcome))
+
     def get_feedback(run_id: str) -> HTMLResponse:
         evaluation = store.get_evaluation(run_id)
         if evaluation is None:
-            raise HTTPException(404, "unknown run")
+            raise not_saved(run_id)
         return HTMLResponse(render_form(run_id, evaluation))
 
     # The rows are already committed: an indexing failure must not turn into a 500,
@@ -180,7 +225,7 @@ def build_app(
     async def post_feedback(run_id: str, request: Request) -> HTMLResponse:
         evaluation = await run_in_threadpool(store.get_evaluation, run_id)
         if evaluation is None:
-            raise HTTPException(404, "unknown run")
+            raise not_saved(run_id)
         form = await request.form()
         fields = {k: v for k, v in form.items() if isinstance(v, str)}
         dimensions = [d.dimension for d in evaluation.scorecard.dimensions]
@@ -204,6 +249,8 @@ def build_app(
 
     app.add_api_route("/profile/{ticker}", get_profile, methods=["GET"], tags=["Profile"])
     app.add_api_route("/evaluate/{ticker}", post_evaluate, methods=["POST"], tags=["Evaluate"])
+    app.add_api_route("/review/{run_id}", get_review, methods=["GET"], tags=["Review"])
+    app.add_api_route("/review/{run_id}", post_review, methods=["POST"], tags=["Review"])
     app.add_api_route("/feedback/{run_id}", get_feedback, methods=["GET"], tags=["Feedback"])
     app.add_api_route("/feedback/{run_id}", post_feedback, methods=["POST"], tags=["Feedback"])
     return app

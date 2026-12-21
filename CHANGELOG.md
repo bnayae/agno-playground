@@ -1,5 +1,12 @@
 # Changelog
 
+## M6: Review before save (2026-12-21)
+
+- `POST /evaluate/{ticker}` no longer saves the evaluation. It pauses before the store step and the reply adds `status: "paused"` and `review_url: "/review/{run_id}"`. To save, POST the form field `decision=approve` to `/review/{run_id}` (`decision=reject` discards the run). Then `/feedback/{run_id}` works.
+- `GET/POST /feedback/{run_id}` for a run that is not saved returns 404 `no saved evaluation <run_id>; review it at /review/<run_id>` (was `unknown run`).
+- `EvaluateStep` has a new required field `run_id`. `WorkflowResult` has a new field `outcome` (`paused`, `saved`, `rejected`).
+- `run_workflow` returns a paused run. Use `resume_workflow(workflow, run_id, approve)` to finish it.
+
 ## M5: Six Analysts and sector Recall (2026-12-21)
 
 ### Changed (breaking)

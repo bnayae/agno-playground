@@ -132,11 +132,91 @@ def test_evaluate_route_returns_scorecard(tmp_path: Path) -> None:
         assert len(runner.calls) == 1
 
 
-def test_evaluate_route_returns_run_id(tmp_path: Path) -> None:
+def test_evaluate_pauses(tmp_path: Path) -> None:
     store = _store(tmp_path)
     with _client(tmp_path, store=store) as client:
-        run_id = client.post("/evaluate/NVDA").json()["run_id"]
-        assert store.get_evaluation(run_id) is None  # M6: waits for review
+        body = client.post("/evaluate/NVDA").json()
+        run_id = body["run_id"]
+        assert body["status"] == "paused"
+        assert body["review_url"] == f"/review/{run_id}"
+        assert body["scorecard"]["ticker"] == "NVDA"
+        assert store.get_evaluation(run_id) is None
+
+
+def _evaluate(client: TestClient) -> str:
+    resp = client.post("/evaluate/NVDA")
+    assert resp.status_code == 200
+    run_id: str = resp.json()["run_id"]
+    return run_id
+
+
+def test_review_page_shows_scorecard(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        run_id = _evaluate(client)
+        resp = client.get(f"/review/{run_id}")
+        assert resp.status_code == 200
+        assert "NVDA" in resp.text and ">Approve</button>" in resp.text
+        assert ">Reject</button>" in resp.text
+
+
+def test_review_approve_saves(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    with _client(tmp_path, store=store) as client:
+        run_id = _evaluate(client)
+        resp = client.post(f"/review/{run_id}", data={"decision": "approve"})
+        assert resp.status_code == 200
+        assert "Saved." in resp.text
+        assert store.get_evaluation(run_id) is not None
+        assert client.get(f"/feedback/{run_id}").status_code == 200
+
+
+def test_review_reject(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    with _client(tmp_path, store=store) as client:
+        run_id = _evaluate(client)
+        resp = client.post(f"/review/{run_id}", data={"decision": "reject"})
+        assert resp.status_code == 200
+        assert "Discarded: not saved." in resp.text
+        assert store.get_evaluation(run_id) is None
+        assert client.get(f"/feedback/{run_id}").status_code == 404
+
+
+def test_review_twice_409(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        run_id = _evaluate(client)
+        assert client.post(f"/review/{run_id}", data={"decision": "approve"}).status_code == 200
+        again = client.post(f"/review/{run_id}", data={"decision": "approve"})
+        assert again.status_code == 409
+        assert again.json()["detail"] == f"run {run_id} is not waiting for review"
+        assert client.get(f"/review/{run_id}").status_code == 409
+
+
+def test_review_unknown_404(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        assert client.get("/review/no-such-run").status_code == 404
+        assert client.post("/review/no-such-run", data={"decision": "approve"}).status_code == 404
+
+
+def test_review_bad_decision_422(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    with _client(tmp_path, store=store) as client:
+        run_id = _evaluate(client)
+        assert client.post(f"/review/{run_id}", data={"decision": "maybe"}).status_code == 422
+        assert client.post(f"/review/{run_id}").status_code == 422
+        assert store.get_evaluation(run_id) is None
+
+
+def test_feedback_before_review_404_hint(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        run_id = _evaluate(client)
+        for resp in (
+            client.get(f"/feedback/{run_id}"),
+            client.post(f"/feedback/{run_id}", data={"rating_market": "2"}),
+        ):
+            assert resp.status_code == 404
+            assert resp.json()["detail"] == (
+                f"no saved evaluation {run_id}; review it at /review/{run_id}"
+            )
 
 
 def test_evaluate_route_rejects_bad_ticker(tmp_path: Path) -> None:
