@@ -3,14 +3,18 @@ from agno.models.ollama import Ollama
 from agno.team.mode import TeamMode
 
 from agno_demo.config import Settings
+from agno_demo.digest import FeedbackDigest
 from agno_demo.runner import TeamRunnable
 from agno_demo.team import (
     ACTIVE_DIMENSIONS,
     EVALUATION_TEAM_ID,
+    TASK_ID_RULE,
     build_members,
     build_team,
+    leader_instruction_fn,
     leader_instructions,
 )
+from tests.fakes import FakeDigests
 
 
 def test_team_wiring() -> None:
@@ -72,3 +76,13 @@ def test_tasks_mode_iterations_are_capped() -> None:
     # is capped; live tasks runs took 296-477 s with agno's default of 10.
     team = build_team(Settings.from_env({"TEAM_MODE": "tasks"}), None)
     assert team.max_iterations == 4
+
+
+def test_leader_instructions_include_all_digests() -> None:
+    source = FakeDigests()
+    source.digests["news"] = FeedbackDigest("news", 1, 4.0, [])
+    text = "\n".join(leader_instruction_fn(TeamMode.tasks, source)())
+    assert "Feedback Digest (news): avg 4.0 from 1 ratings." in text
+    assert "Feedback Digest (market): no feedback yet." in text
+    assert "Feedback Digest (sentiment): no feedback yet." in text
+    assert TASK_ID_RULE in text

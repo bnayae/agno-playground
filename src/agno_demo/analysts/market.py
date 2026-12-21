@@ -5,7 +5,9 @@ from collections.abc import Callable
 from agno.agent import Agent
 from agno.db.base import BaseDb
 
+from agno_demo.analysts.common import analyst_instructions
 from agno_demo.config import Settings
+from agno_demo.digest import DigestSource
 from agno_demo.models import system2_model
 from agno_demo.tools.prices import price_trend
 
@@ -25,13 +27,19 @@ def market_tools() -> list[Callable[..., str]]:
     return [price_trend]
 
 
-def build_market_analyst(settings: Settings, db: BaseDb | None) -> Agent:
+def market_instructions(digests: DigestSource | None) -> Callable[[], list[str]]:
+    return analyst_instructions(INSTRUCTIONS, digests, "market")
+
+
+def build_market_analyst(
+    settings: Settings, db: BaseDb | None, digests: DigestSource | None = None
+) -> Agent:
     return Agent(
         id=MARKET_ANALYST_ID,
         name=MARKET_ANALYST_NAME,
         model=system2_model(settings, think=False),
         tools=list(market_tools()),
-        instructions=INSTRUCTIONS,
+        instructions=market_instructions(digests),
         db=db,
         markdown=True,
         role="Reads the stock price trend for the Trend Window",

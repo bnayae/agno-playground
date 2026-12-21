@@ -1,14 +1,18 @@
 """The Evaluation Team: a Leader and three Analysts (design.md "Team")."""
 
+from collections.abc import Callable
+
 from agno.agent import Agent
 from agno.db.base import BaseDb
 from agno.team import Team
 from agno.team.mode import TeamMode
 
+from agno_demo.analysts.common import digest_line
 from agno_demo.analysts.market import build_market_analyst
 from agno_demo.analysts.news import build_news_analyst
 from agno_demo.analysts.sentiment import build_sentiment_analyst
 from agno_demo.config import Settings
+from agno_demo.digest import DigestSource
 from agno_demo.models import system2_model
 
 EVALUATION_TEAM_ID = "evaluation-team"
@@ -48,24 +52,36 @@ def leader_instructions(mode: TeamMode) -> list[str]:
     return [*LEADER_INSTRUCTIONS, *extra]
 
 
-def build_members(settings: Settings, db: BaseDb | None) -> list[Agent]:
+def leader_instruction_fn(mode: TeamMode, source: DigestSource | None) -> Callable[[], list[str]]:
+    """The Leader's rules plus every Analyst's Feedback Digest, read on each run."""
+
+    def instructions() -> list[str]:
+        lines = [digest_line(source, d) for d in ACTIVE_DIMENSIONS]
+        return [*leader_instructions(mode), *(line for line in lines if line)]
+
+    return instructions
+
+
+def build_members(
+    settings: Settings, db: BaseDb | None, digests: DigestSource | None = None
+) -> list[Agent]:
     # Typed list: agno types Team.members as a list or a callable, which strict mode cannot read.
     return [
-        build_news_analyst(settings, db),
-        build_market_analyst(settings, db),
-        build_sentiment_analyst(settings, db),
+        build_news_analyst(settings, db, digests),
+        build_market_analyst(settings, db, digests),
+        build_sentiment_analyst(settings, db, digests),
     ]
 
 
-def build_team(settings: Settings, db: BaseDb | None) -> Team:
+def build_team(settings: Settings, db: BaseDb | None, digests: DigestSource | None = None) -> Team:
     # No output_schema: Ollama rejects a JSON schema together with the delegation tools.
     return Team(
         id=EVALUATION_TEAM_ID,
         name="Evaluation Team",
         mode=settings.team_mode,
         model=system2_model(settings, think=True),
-        members=list(build_members(settings, db)),
-        instructions=leader_instructions(settings.team_mode),
+        members=list(build_members(settings, db, digests)),
+        instructions=leader_instruction_fn(settings.team_mode, digests),
         tool_call_limit=LEADER_TOOL_CALL_LIMIT.get(settings.team_mode),
         max_iterations=(
             TASKS_MAX_ITERATIONS

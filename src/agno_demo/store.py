@@ -6,16 +6,14 @@ agno keeps its tables in the `ai` schema; these live next to them in `public`.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
 
 from pydantic import TypeAdapter
 from sqlalchemy import DateTime, Engine, ForeignKey, String, Text, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
+from agno_demo.digest import DIGEST_NOTES, FeedbackDigest
 from agno_demo.scorecard import Scorecard
 
-NOTE_LIMIT = 200  # per note in the digest: five notes must not crowd the 8k context
-DIGEST_NOTES = 5
 _MEMBERS = TypeAdapter(list[str])
 
 
@@ -53,29 +51,6 @@ class StoredEvaluation:
     run_id: str
     scorecard: Scorecard
     members_called: list[str]
-
-
-@dataclass(frozen=True)
-class FeedbackDigest:
-    dimension: str
-    count: int
-    average: float | None
-    notes: list[str]
-
-
-class DigestSource(Protocol):
-    def digest(self, dimension: str) -> FeedbackDigest: ...
-
-
-def format_digest(d: FeedbackDigest) -> str:
-    head = f"Feedback Digest ({d.dimension}):"
-    if d.count == 0 or d.average is None:
-        return f"{head} no feedback yet."
-    text = f"{head} avg {d.average:.1f} from {d.count} ratings."
-    notes = [" ".join(n.split())[:NOTE_LIMIT] for n in d.notes]
-    if notes:
-        text += " Notes: " + "; ".join(f"'{n}'" for n in notes) + "."
-    return text
 
 
 class EvaluationStore:

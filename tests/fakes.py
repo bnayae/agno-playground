@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from agno_demo.decision import Decision, DecisionError, Question
+from agno_demo.digest import FeedbackDigest
 from agno_demo.evaluate import Evaluation
 from agno_demo.profile import CompanyInfo, CompanyProfile
 from agno_demo.scorecard import DimensionScore, Scorecard
@@ -73,3 +74,16 @@ class FakeEvaluator:
         if self.error is not None:
             raise self.error
         return fake_evaluation(ticker)
+
+
+class FakeDigests:
+    """DigestSource double: fixed digests per dimension, or an error."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.digests: dict[str, FeedbackDigest] = {}
+        self.error = error
+
+    def digest(self, dimension: str) -> FeedbackDigest:
+        if self.error is not None:
+            raise self.error
+        return self.digests.get(dimension, FeedbackDigest(dimension, 0, None, []))

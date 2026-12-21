@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine
 
-from agno_demo.store import EvaluationStore, FeedbackDigest, format_digest
+from agno_demo.digest import FeedbackDigest, format_digest
+from agno_demo.store import EvaluationStore
 from tests.fakes import fake_scorecard
 
 
