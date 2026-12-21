@@ -100,3 +100,24 @@ class FakeWriter:
         return Scorecard(
             ticker=ticker, profile=profile, dimensions=dims, verdict="Neutral", confidence=0.6
         )
+
+
+class FakeNoteIndex:
+    """NoteIndex double: records notes, or raises (the embedder is down)."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.notes: list[dict[str, str]] = []
+        self.error = error
+
+    def add_note(self, *, run_id: str, ticker: str, sector: str, dimension: str, note: str) -> None:
+        if self.error is not None:
+            raise self.error
+        self.notes.append(
+            {
+                "run_id": run_id,
+                "ticker": ticker,
+                "sector": sector,
+                "dimension": dimension,
+                "note": note,
+            }
+        )

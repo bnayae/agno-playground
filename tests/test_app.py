@@ -9,11 +9,12 @@ from agno_demo.app import build_app
 from agno_demo.config import Settings
 from agno_demo.profile import CompanyInfo
 from agno_demo.runner import TeamRunError
-from agno_demo.scorecard import ScorecardError
+from agno_demo.scorecard import DimensionScore, ScorecardError
 from agno_demo.store import EvaluationStore
 from tests.fakes import (
     FakeDecisionModel,
     FakeFetch,
+    FakeNoteIndex,
     FakeTeamRunner,
     FakeWriter,
     fake_scorecard,
@@ -33,6 +34,7 @@ def _client(
     runner: FakeTeamRunner | None = None,
     writer: FakeWriter | None = None,
     store: EvaluationStore | None = None,
+    notes: FakeNoteIndex | None = None,
 ) -> TestClient:
     db = SqliteDb(db_file=str(tmp_path / "app.db"))
     app = build_app(
@@ -43,6 +45,7 @@ def _client(
         fetch=fetch or FakeFetch(),
         team_runner=runner or FakeTeamRunner(),
         writer=writer or FakeWriter(),
+        notes=notes,
     )
     return TestClient(app)
 
@@ -232,3 +235,45 @@ def test_feedback_post_rejects_bad_input(tmp_path: Path, form: dict[str, str]) -
         run_id = _stored(store)
         assert client.post(f"/feedback/{run_id}", data=form).status_code == 422
         assert store.feedback_rows(run_id) == []
+
+
+def _stored_two_dimensions(store: EvaluationStore) -> str:
+    card = fake_scorecard("NVDA")
+    news = DimensionScore(dimension="news", score=3, rationale="Mixed.")
+    store.save_evaluation(
+        "run-2", card.model_copy(update={"dimensions": [*card.dimensions, news]}), [], "s"
+    )
+    return "run-2"
+
+
+def test_feedback_indexes_notes(tmp_path: Path) -> None:
+    store, notes = _store(tmp_path), FakeNoteIndex()
+    with _client(tmp_path, store=store, notes=notes) as client:
+        run_id = _stored_two_dimensions(store)
+        resp = client.post(
+            f"/feedback/{run_id}",
+            data={"rating_market": "2", "note_market": "  too short  ", "rating_news": "4"},
+        )
+        assert resp.status_code == 200
+        assert "Recall: 1 notes indexed." in resp.text
+    # Only rated dimensions with a note; ticker and sector come from the stored Scorecard.
+    assert notes.notes == [
+        {
+            "run_id": run_id,
+            "ticker": "NVDA",
+            "sector": "technology",
+            "dimension": "market",
+            "note": "too short",
+        }
+    ]
+
+
+def test_feedback_index_failure_still_saves(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    notes = FakeNoteIndex(error=RuntimeError("embedder down"))
+    with _client(tmp_path, store=store, notes=notes) as client:
+        run_id = _stored(store)
+        resp = client.post(f"/feedback/{run_id}", data={"rating_market": "2", "note_market": "x"})
+        assert resp.status_code == 200
+        assert "recall indexing failed" in resp.text
+    assert len(store.feedback_rows(run_id)) == 1

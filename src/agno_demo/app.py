@@ -1,9 +1,11 @@
 """AgentOS app. Tracing is installed by the caller (see main.py), not here."""
 
+import logging
 from collections.abc import Callable
 from html import escape
 
 from agno.db.base import BaseDb
+from agno.knowledge.knowledge import Knowledge
 from agno.os import AgentOS
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -26,11 +28,14 @@ from agno_demo.profile import (
     fetch_info,
     normalise_ticker,
 )
+from agno_demo.recall import NoteIndex
 from agno_demo.runner import TeamResult, run_team
 from agno_demo.scorecard import Scorecard, write_scorecard
 from agno_demo.store import EvaluationStore
 from agno_demo.team import build_team
 from agno_demo.workflow import FailureKind, build_workflow, run_workflow
+
+_log = logging.getLogger(__name__)
 
 # Failure kind → (HTTP status, detail prefix). The prefixes are the M3 ones.
 FAILURE_HTTP: dict[FailureKind, tuple[int, str]] = {
@@ -61,8 +66,10 @@ def build_app(
     fetch: Callable[[str], CompanyInfo] = fetch_info,
     team_runner: TeamRunner | None = None,
     writer: Writer | None = None,
+    notes: NoteIndex | None = None,
+    knowledge: Knowledge | None = None,
 ) -> FastAPI:
-    team = build_team(settings, db, store)
+    team = build_team(settings, db, store, knowledge)
     agent_os = AgentOS(
         id="agno-demo",
         name="Agno Demo",
@@ -144,6 +151,31 @@ def build_app(
             raise HTTPException(404, "unknown run")
         return HTMLResponse(render_form(run_id, evaluation))
 
+    # The rows are already committed: an indexing failure must not turn into a 500,
+    # or a retry would store the ratings twice.
+    async def index_notes(run_id: str, card: Scorecard, ratings: dict[str, tuple[int, str]]) -> str:
+        if notes is None:
+            return ""
+        index = notes
+        texts = {dim: note for dim, (_, note) in ratings.items() if note}
+
+        def add_all() -> None:
+            for dim, note in texts.items():
+                index.add_note(
+                    run_id=run_id,
+                    ticker=card.ticker,
+                    sector=card.profile.sector,
+                    dimension=dim,
+                    note=note,
+                )
+
+        try:
+            await run_in_threadpool(add_all)
+        except Exception:
+            _log.warning("recall indexing failed for run %s", run_id, exc_info=True)
+            return "<p>Saved, but recall indexing failed.</p>"
+        return f"<p>Recall: {len(texts)} notes indexed.</p>"
+
     # Async so it can await the form body; store calls go to the thread pool.
     async def post_feedback(run_id: str, request: Request) -> HTMLResponse:
         evaluation = await run_in_threadpool(store.get_evaluation, run_id)
@@ -159,13 +191,14 @@ def build_app(
         if not ratings:
             raise HTTPException(422, "nothing rated: give at least one rating from 1 to 5")
         saved = await run_in_threadpool(store.add_feedback, run_id, ratings)
+        recall = await index_notes(run_id, evaluation.scorecard, ratings)
         items: list[str] = []
         for dim in ratings:
             digest = await run_in_threadpool(store.digest, dim)
             items.append(f"<li>{escape(format_digest(digest))}</li>")
         return HTMLResponse(
             "<!doctype html><html><head><meta charset='utf-8'><title>Thanks</title></head>"
-            f"<body><p>Thanks: {saved} ratings saved.</p>"
+            f"<body><p>Thanks: {saved} ratings saved.</p>{recall}"
             f"<p>The next run's Analysts read:</p><ul>{''.join(items)}</ul></body></html>"
         )
 
