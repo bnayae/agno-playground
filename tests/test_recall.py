@@ -79,9 +79,24 @@ def test_note_index_metadata() -> None:
     KnowledgeNoteIndex(knowledge).add_note(
         run_id="run-1", ticker="NVDA", sector="technology", dimension="market", note="too short"
     )
-    assert knowledge.inserted == [
-        (
-            "market note on NVDA: too short",
-            {"sector": "technology", "dimension": "market", "ticker": "NVDA", "run_id": "run-1"},
+    [(text, metadata)] = knowledge.inserted
+    assert text == "market note on NVDA: too short"
+    assert {k: v for k, v in metadata.items() if k != "note_id"} == {
+        "sector": "technology",
+        "dimension": "market",
+        "ticker": "NVDA",
+        "run_id": "run-1",
+    }
+
+
+def test_same_run_notes_stay_apart() -> None:
+    # agno's upsert hashes name + metadata, not the text: two notes on one run and
+    # dimension had the same hash, and the second deleted the first (seen live).
+    knowledge = RecordingKnowledge()
+    index = KnowledgeNoteIndex(knowledge)
+    for note in ["first", "second"]:
+        index.add_note(
+            run_id="run-1", ticker="NVDA", sector="technology", dimension="market", note=note
         )
-    ]
+    first, second = (metadata for _, metadata in knowledge.inserted)
+    assert first["note_id"] and first["note_id"] != second["note_id"]

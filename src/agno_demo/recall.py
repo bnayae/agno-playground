@@ -6,6 +6,7 @@ sector as knowledge_filters to Team.run; agno hands that filter to each member.
 """
 
 from typing import Protocol
+from uuid import uuid4
 
 from agno.knowledge.embedder.ollama import OllamaEmbedder
 from agno.knowledge.knowledge import Knowledge
@@ -83,5 +84,13 @@ class KnowledgeNoteIndex:
     def add_note(self, *, run_id: str, ticker: str, sector: str, dimension: str, note: str) -> None:
         self.knowledge.add_note_text(
             note_text(dimension, ticker, note),
-            {"sector": sector, "dimension": dimension, "ticker": ticker, "run_id": run_id},
+            {
+                "sector": sector,
+                "dimension": dimension,
+                "ticker": ticker,
+                "run_id": run_id,
+                # agno's upsert key hashes name + metadata, not the text: without a unique
+                # id a second note on the same run and dimension deleted the first.
+                "note_id": uuid4().hex,
+            },
         )
