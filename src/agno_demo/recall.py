@@ -8,6 +8,8 @@ sector as knowledge_filters to Team.run; agno hands that filter to each member.
 from typing import Protocol
 from uuid import uuid4
 
+from agno.filters import FilterExpr
+from agno.knowledge.document.base import Document
 from agno.knowledge.embedder.ollama import OllamaEmbedder
 from agno.knowledge.knowledge import Knowledge
 from agno.vectordb.pgvector import PgVector
@@ -30,23 +32,85 @@ class RecallKnowledge(Knowledge):
     and returns no documents (pinned by test_recall_survives_search_error).
     """
 
-    def add_note_text(self, text: str, metadata: dict[str, str]) -> None:
-        # Through a typed view: agno's insert overloads include an untyped one.
-        _typed_insert(self).insert(text_content=text, metadata=dict(metadata), upsert=True)
+    def add_note_text(self, note_id: str, text: str, metadata: dict[str, str]) -> None:
+        """Writes one note row; raises when the embedder or Postgres fails.
 
+        Not Knowledge.insert: it logs a failed vector write and returns, so the feedback
+        page would say "indexed" for a lost note. note_id is the row's content hash, so
+        notes on the same run and dimension do not replace each other.
+        """
+        if self.vector_db is None:
+            raise RuntimeError("recall has no vector database")
+        _writer(self.vector_db).upsert(
+            note_id, [Document(content=text, meta_data=dict(metadata), name=note_id)]
+        )
 
-class _NoteInserter(Protocol):
-    def insert(
+    # No sector filter (a chat run): no notes, so notes from other sectors never leak in.
+    def retrieve(
         self,
-        *,
-        text_content: str | None = None,
-        metadata: dict[str, str] | None = None,
-        upsert: bool = True,
-    ) -> None: ...
+        query: str,
+        max_results: int | None = None,
+        filters: dict[str, object] | list[FilterExpr] | None = None,
+        user_id: str | None = None,
+        run_response: object | None = None,
+        **kwargs: object,
+    ) -> list[Document]:
+        if not filters:
+            return []
+        return _base(super()).retrieve(query, max_results, filters, user_id, run_response, **kwargs)
+
+    async def aretrieve(
+        self,
+        query: str,
+        max_results: int | None = None,
+        filters: dict[str, object] | list[FilterExpr] | None = None,
+        user_id: str | None = None,
+        run_response: object | None = None,
+        **kwargs: object,
+    ) -> list[Document]:
+        if not filters:
+            return []
+        return await _base(super()).aretrieve(
+            query, max_results, filters, user_id, run_response, **kwargs
+        )
 
 
-def _typed_insert(knowledge: _NoteInserter) -> _NoteInserter:
+class _Retrieval(Protocol):
+    """Typed view of agno's Knowledge.retrieve/aretrieve (their **kwargs are untyped)."""
+
+    def retrieve(
+        self,
+        query: str,
+        max_results: int | None = None,
+        filters: dict[str, object] | list[FilterExpr] | None = None,
+        user_id: str | None = None,
+        run_response: object | None = None,
+        **kwargs: object,
+    ) -> list[Document]: ...
+
+    async def aretrieve(
+        self,
+        query: str,
+        max_results: int | None = None,
+        filters: dict[str, object] | list[FilterExpr] | None = None,
+        user_id: str | None = None,
+        run_response: object | None = None,
+        **kwargs: object,
+    ) -> list[Document]: ...
+
+
+def _base(knowledge: _Retrieval) -> _Retrieval:
     return knowledge
+
+
+class _NoteWriter(Protocol):
+    """Typed view of agno's VectorDb.upsert (Knowledge.vector_db is typed Any)."""
+
+    def upsert(self, content_hash: str, documents: list[Document]) -> None: ...
+
+
+def _writer(vector_db: _NoteWriter) -> _NoteWriter:
+    return vector_db
 
 
 def recall_vector_db(settings: Settings) -> PgVector:
@@ -82,15 +146,15 @@ class KnowledgeNoteIndex:
         self.knowledge = knowledge
 
     def add_note(self, *, run_id: str, ticker: str, sector: str, dimension: str, note: str) -> None:
+        note_id = uuid4().hex
         self.knowledge.add_note_text(
+            note_id,
             note_text(dimension, ticker, note),
             {
                 "sector": sector,
                 "dimension": dimension,
                 "ticker": ticker,
                 "run_id": run_id,
-                # agno's upsert key hashes name + metadata, not the text: without a unique
-                # id a second note on the same run and dimension deleted the first.
-                "note_id": uuid4().hex,
+                "note_id": note_id,
             },
         )

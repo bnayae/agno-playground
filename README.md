@@ -42,7 +42,7 @@ Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evalu
 
 The digest covers all tickers. `scripts/verify-m4.sh` does all of this and deletes its own notes at the end.
 
-Sector recall (M5): each note is also stored as a vector with the run's sector. Evaluate another company of the same sector (for example `make evaluate T=AMD` after rating NVDA): each Analyst's model span holds a `<references>` block with up to 3 notes from that sector. Notes from other sectors never appear. The sector comes from the Classifier, so two companies match only if it gives both the same label. `scripts/verify-m5.sh` checks this and deletes its notes.
+Sector recall (M5): each note is also stored as a vector with the run's sector. Evaluate another company of the same sector (for example `make evaluate T=AMD` after rating NVDA): each Analyst's model span holds a `<references>` block with up to 3 notes from that sector. Notes from other sectors never appear. A chat with the Team in AgentOS has no sector, so it gets no notes. The sector comes from the Classifier, so two companies match only if it gives both the same label. `scripts/verify-m5.sh` checks this and deletes its notes.
 
 The first call right after an image build (`make up`, `make app`) can fail with 502 "classifier failed: … timed out". Run it again: the models are then warm.
 

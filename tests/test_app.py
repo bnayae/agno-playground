@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from agno_demo.app import build_app
 from agno_demo.config import Settings
 from agno_demo.profile import CompanyInfo
+from agno_demo.recall import KnowledgeNoteIndex, NoteIndex, build_recall
 from agno_demo.runner import TeamRunError
 from agno_demo.scorecard import DimensionScore, ScorecardError
 from agno_demo.store import EvaluationStore
@@ -16,6 +17,7 @@ from tests.fakes import (
     FakeFetch,
     FakeNoteIndex,
     FakeTeamRunner,
+    FakeVectorDb,
     FakeWriter,
     fake_scorecard,
 )
@@ -34,7 +36,7 @@ def _client(
     runner: FakeTeamRunner | None = None,
     writer: FakeWriter | None = None,
     store: EvaluationStore | None = None,
-    notes: FakeNoteIndex | None = None,
+    notes: NoteIndex | None = None,
 ) -> TestClient:
     db = SqliteDb(db_file=str(tmp_path / "app.db"))
     app = build_app(
@@ -272,6 +274,19 @@ def test_feedback_index_failure_still_saves(tmp_path: Path) -> None:
     store = _store(tmp_path)
     notes = FakeNoteIndex(error=RuntimeError("embedder down"))
     with _client(tmp_path, store=store, notes=notes) as client:
+        run_id = _stored(store)
+        resp = client.post(f"/feedback/{run_id}", data={"rating_market": "2", "note_market": "x"})
+        assert resp.status_code == 200
+        assert "recall indexing failed" in resp.text
+    assert len(store.feedback_rows(run_id)) == 1
+
+
+def test_feedback_reports_lost_recall_note(tmp_path: Path) -> None:
+    # The real index over a vector DB whose write fails: agno's Knowledge.insert hid this,
+    # and the page said the note was indexed.
+    store = _store(tmp_path)
+    knowledge = build_recall(Settings.from_env({}), vector_db=FakeVectorDb(fail_writes=True))
+    with _client(tmp_path, store=store, notes=KnowledgeNoteIndex(knowledge)) as client:
         run_id = _stored(store)
         resp = client.post(f"/feedback/{run_id}", data={"rating_market": "2", "note_market": "x"})
         assert resp.status_code == 200

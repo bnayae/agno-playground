@@ -2,6 +2,8 @@
 
 from collections.abc import Sequence
 
+from agno.knowledge.document.base import Document
+
 from agno_demo.decision import Decision, DecisionError, Question
 from agno_demo.digest import FeedbackDigest
 from agno_demo.profile import CompanyInfo, CompanyProfile
@@ -121,3 +123,42 @@ class FakeNoteIndex:
                 "note": note,
             }
         )
+
+
+class FakeVectorDb:
+    """Records note writes and searches. fail_writes: the embedder or Postgres is down."""
+
+    def __init__(self, fail_writes: bool = False) -> None:
+        self.fail_writes = fail_writes
+        self.writes: list[tuple[str, list[Document]]] = []
+        self.searches: list[object] = []
+
+    def exists(self) -> bool:
+        return True
+
+    def upsert_available(self) -> bool:
+        return True
+
+    def content_hash_exists(self, content_hash: str, user_id: str | None = None) -> bool:
+        return False
+
+    def upsert(
+        self,
+        content_hash: str,
+        documents: list[Document],
+        filters: dict[str, object] | None = None,
+        user_id: str | None = None,
+    ) -> None:
+        if self.fail_writes:
+            raise RuntimeError("embedder down")
+        self.writes.append((content_hash, documents))
+
+    def search(self, query: str, limit: int = 5, filters: object = None) -> list[Document]:
+        self.searches.append(filters)
+        return []
+
+    async def async_search(
+        self, query: str, limit: int = 5, filters: object = None
+    ) -> list[Document]:
+        self.searches.append(filters)
+        return []
