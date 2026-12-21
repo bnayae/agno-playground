@@ -11,6 +11,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Guard first: these scripts can be run directly, outside make.
 "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" >/dev/null || exit 1
 KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
+# M6: app_curl sends the OS_SECURITY_KEY bearer when `make auth-on` turned it on.
+source "$ROOT/scripts/auth.sh"
 # Local port 2xxxx avoids clashing with a running `make ports`.
 APP=http://localhost:27778
 TICKER="${TICKER:-NVDA}"
@@ -41,7 +43,7 @@ cleanup() {
 }
 trap cleanup EXIT
 for _ in $(seq 1 30); do
-  curl -s -o /dev/null "$APP/health" && break
+  app_curl -s -o /dev/null "$APP/health" && break
   sleep 0.5
 done
 
@@ -53,7 +55,7 @@ run_id_of() {
 approve_run() {
   local run_id code
   run_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' "$1" 2>/dev/null)"
-  code="$(curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$run_id" \
+  code="$(app_curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$run_id" \
     --data-urlencode "decision=approve" 2>&1)"
   echo "  approve $run_id: HTTP $code"
   [[ "$code" == "200" ]]
@@ -63,7 +65,7 @@ approve_run() {
 evaluate_into() {
   local start code
   start=$(date +%s)
-  code="$(curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$1" -w '%{http_code}' "$APP/evaluate/$TICKER" 2>&1)"
+  code="$(app_curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$1" -w '%{http_code}' "$APP/evaluate/$TICKER" 2>&1)"
   echo "  evaluate $TICKER: HTTP $code in $(($(date +%s) - start)) s"
   [[ "$code" == "200" ]] && approve_run "$1"
 }
@@ -107,7 +109,7 @@ check_feedback() {
   fi
   local run_id code rows
   run_id="$(run_id_of "$EVAL1")"
-  code="$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST "$APP/feedback/$run_id" \
+  code="$(app_curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST "$APP/feedback/$run_id" \
     --data-urlencode "rating_market=2" --data-urlencode "note_market=$TOKEN" 2>&1)"
   rows="$(sql "select count(*) from public.feedback
     where run_id = '$run_id' and dimension = 'market' and rating = 2 and note = '$TOKEN'")"

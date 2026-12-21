@@ -41,6 +41,8 @@ spec:
           envFrom:
             - configMapRef: {name: app-config}
             - secretRef: {name: postgres-credentials}
+            # M6 lesson (ADR 0007): only present after `make auth-on`.
+            - secretRef: {name: os-security, optional: true}
           readinessProbe:
             httpGet: {path: /health, port: http}
             periodSeconds: 5

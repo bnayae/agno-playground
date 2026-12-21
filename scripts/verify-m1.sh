@@ -10,6 +10,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Guard first: these scripts can be run directly, outside make.
 "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" >/dev/null || exit 1
 KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
+# M6: app_curl sends the OS_SECURITY_KEY bearer when `make auth-on` turned it on.
+source "$ROOT/scripts/auth.sh"
 # Local ports 2xxxx avoid clashing with a running `make ports`.
 APP=http://localhost:27777
 SMOKE_PROMPT='What is the NVDA price trend over the last 5 days?'
@@ -57,14 +59,14 @@ check_registry() {
 check_app_health() {
   app_up
   local code
-  code="$(curl -s -o /dev/null -w '%{http_code}' "$APP/health")"
+  code="$(app_curl -s -o /dev/null -w '%{http_code}' "$APP/health")"
   if [[ "$code" == "200" ]]; then pass app_health; else fail app_health "GET /health -> $code"; fi
 }
 
 check_app_agents() {
   app_up
   local body
-  body="$(curl -fsS "$APP/agents" 2>&1)" || { fail app_agents "$body"; return; }
+  body="$(app_curl -fsS "$APP/agents" 2>&1)" || { fail app_agents "$body"; return; }
   if python3 -c 'import json,sys; sys.exit(0 if any(a.get("id")=="market-analyst" for a in json.load(sys.stdin)) else 1)' <<<"$body"; then
     pass app_agents
   else
@@ -77,7 +79,7 @@ check_telemetry_off() {
   app_up
   local env_val enabled
   env_val="$("${KUBECTL[@]}" exec deploy/app -- printenv AGNO_TELEMETRY 2>/dev/null)"
-  enabled="$(curl -fsS "$APP/config" | python3 -c 'import json,sys; print(json.load(sys.stdin)["telemetry"]["enabled"])')"
+  enabled="$(app_curl -fsS "$APP/config" | python3 -c 'import json,sys; print(json.load(sys.stdin)["telemetry"]["enabled"])')"
   if [[ "$env_val" == "false" && "$enabled" == "False" ]]; then
     pass telemetry_off
   else
@@ -89,7 +91,7 @@ check_telemetry_off() {
 check_app_cors() {
   app_up
   local hdr
-  hdr="$(curl -s -o /dev/null -D - -X OPTIONS "$APP/agents" \
+  hdr="$(app_curl -s -o /dev/null -D - -X OPTIONS "$APP/agents" \
     -H 'Origin: https://os.agno.com' -H 'Access-Control-Request-Method: POST' |
     tr -d '\r' | grep -i '^access-control-allow-origin:')"
   if [[ "$hdr" == *"https://os.agno.com"* ]]; then
@@ -123,7 +125,7 @@ check_smoke() {
   local out
   echo "smoke: one CPU run takes 20 s to 3 min..." >&2
   SMOKE_START_NS="$(python3 -c 'import time; print(time.time_ns())')"
-  out="$(curl -sS -m 600 -F "message=$SMOKE_PROMPT" -F stream=false \
+  out="$(app_curl -sS -m 600 -F "message=$SMOKE_PROMPT" -F stream=false \
     "$APP/agents/market-analyst/runs" 2>&1)"
   if python3 -c '
 import json, sys

@@ -7,7 +7,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -51,7 +51,7 @@ profile: preflight ## Company Profile for one ticker: make profile T=NVDA
 	@$(KUBECTL) port-forward svc/app 27777:7777 >/dev/null 2>&1 & pf=$$!; \
 	trap 'kill $$pf 2>/dev/null' EXIT; \
 	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
-	curl -sS -m 180 "localhost:27777/profile/$(T)" | python3 -m json.tool
+	scripts/app-curl.sh -sS -m 180 "localhost:27777/profile/$(T)" | python3 -m json.tool
 
 evaluate: preflight ## Evaluate one company with the workflow (2-8 min): make evaluate T=NVDA
 	@test -n "$(T)" || { echo "usage: make evaluate T=<ticker>"; exit 1; }
@@ -59,7 +59,7 @@ evaluate: preflight ## Evaluate one company with the workflow (2-8 min): make ev
 	trap 'kill $$pf 2>/dev/null' EXIT; \
 	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
 	start=$$(date +%s); \
-	curl -sS -m 600 -X POST "localhost:27777/evaluate/$(T)" | python3 -m json.tool; \
+	scripts/app-curl.sh -sS -m 600 -X POST "localhost:27777/evaluate/$(T)" | python3 -m json.tool; \
 	echo "took $$(( $$(date +%s) - start )) s"; \
 	echo "Not saved yet: make review R=<run_id> D=approve (or D=reject)"
 
@@ -68,7 +68,7 @@ review: preflight ## Approve or reject an evaluation: make review R=<run_id> D=a
 	@$(KUBECTL) port-forward svc/app 27777:7777 >/dev/null 2>&1 & pf=$$!; \
 	trap 'kill $$pf 2>/dev/null' EXIT; \
 	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
-	curl -sS -m 60 -X POST "localhost:27777/review/$(R)" --data-urlencode "decision=$(D)"; echo
+	scripts/app-curl.sh -sS -m 60 -X POST "localhost:27777/review/$(R)" --data-urlencode "decision=$(D)"; echo
 
 feedback: preflight ## Open the feedback form for one run: make feedback R=<run_id> (Ctrl-C stops)
 	@test -n "$(R)" || { echo "usage: make feedback R=<run_id>  (run_id from make evaluate)"; exit 1; }
@@ -88,6 +88,16 @@ up: image ## Build the app image, deploy everything, wait until ready
 	@scripts/wait-job.sh ollama-pull 15m
 	@# "available" is already true for the old pod; wait until the new one serves.
 	$(KUBECTL) rollout status deploy/app --timeout=5m
+
+auth-on: preflight ## Turn on OS_SECURITY_KEY (lesson, ADR 0007): scripts send it; browser forms get 401
+	@$(KUBECTL) create secret generic os-security \
+	  --from-literal=OS_SECURITY_KEY="$$(openssl rand -hex 24)" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
+	@$(KUBECTL) rollout restart deploy/app && $(KUBECTL) rollout status deploy/app --timeout=3m
+	@echo "Auth on. Read the key: kubectl --context docker-desktop -n agno-demo get secret os-security -o jsonpath='{.data.OS_SECURITY_KEY}' | base64 --decode"
+
+auth-off: preflight ## Turn OS_SECURITY_KEY off again (the default)
+	@$(KUBECTL) delete secret os-security --ignore-not-found
+	@$(KUBECTL) rollout restart deploy/app && $(KUBECTL) rollout status deploy/app --timeout=3m
 
 pull-models: preflight ## Re-run the model pull after editing deploy/base/models.env
 	$(KUBECTL) delete job ollama-pull --ignore-not-found

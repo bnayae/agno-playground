@@ -12,6 +12,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Guard first: these scripts can be run directly, outside make.
 "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" >/dev/null || exit 1
 KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
+# M6: app_curl sends the OS_SECURITY_KEY bearer when `make auth-on` turned it on.
+source "$ROOT/scripts/auth.sh"
 # Local port 2xxxx avoids clashing with a running `make ports` and the other verify scripts.
 APP=http://localhost:27780
 TICKER="${TICKER:-NVDA}"
@@ -35,7 +37,7 @@ cleanup() {
 }
 trap cleanup EXIT
 for _ in $(seq 1 30); do
-  curl -s -o /dev/null "$APP/health" && break
+  app_curl -s -o /dev/null "$APP/health" && break
   sleep 0.5
 done
 
@@ -45,7 +47,7 @@ json_field() {
 
 # POST /review/$1 with decision $2. Prints the HTTP code.
 review() {
-  curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$1" \
+  app_curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$1" \
     --data-urlencode "decision=$2" 2>&1
 }
 
@@ -57,7 +59,7 @@ rows_for() {
 check_review() {
   local start code run_id status page before approved after again
   start=$(date +%s)
-  code="$(curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$EVAL" -w '%{http_code}' "$APP/evaluate/$TICKER" 2>&1)"
+  code="$(app_curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$EVAL" -w '%{http_code}' "$APP/evaluate/$TICKER" 2>&1)"
   echo "  evaluate $TICKER: HTTP $code in $(($(date +%s) - start)) s"
   if [[ "$code" != "200" ]]; then
     fail review "evaluation: $(head -c 200 "$EVAL")"
@@ -65,7 +67,7 @@ check_review() {
   fi
   run_id="$(json_field "$EVAL" run_id)"
   status="$(json_field "$EVAL" status)"
-  page="$(curl -sS -m 30 -o /dev/null -w '%{http_code}' "$APP/review/$run_id" 2>&1)"
+  page="$(app_curl -sS -m 30 -o /dev/null -w '%{http_code}' "$APP/review/$run_id" 2>&1)"
   before="$(rows_for "$run_id")"
   approved="$(review "$run_id" approve)"
   after="$(rows_for "$run_id")"
@@ -84,7 +86,7 @@ check_review() {
 check_confirm() {
   local out run_id session_id tools done_out
   echo "confirm: two CPU model calls, 1-3 min..." >&2
-  out="$(curl -sS -m 300 -F "message=What is the current stock price of NVDA? Use the tool." \
+  out="$(app_curl -sS -m 300 -F "message=What is the current stock price of NVDA? Use the tool." \
     -F stream=false "$APP/agents/guarded-analyst/runs" 2>&1)"
   # The paused tool calls, each marked confirmed: the body the continue route expects.
   if ! tools="$(python3 -c '
@@ -102,7 +104,7 @@ print(json.dumps(calls))' <<<"$out" 2>/dev/null)"; then
   fi
   run_id="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])' <<<"$out")"
   session_id="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["session_id"])' <<<"$out")"
-  done_out="$(curl -sS -m 300 -F "tools=$tools" -F "session_id=$session_id" -F stream=false \
+  done_out="$(app_curl -sS -m 300 -F "tools=$tools" -F "session_id=$session_id" -F stream=false \
     "$APP/agents/guarded-analyst/runs/$run_id/continue" 2>&1)"
   if python3 -c '
 import json, sys

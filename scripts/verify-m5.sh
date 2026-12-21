@@ -12,6 +12,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Guard first: these scripts can be run directly, outside make.
 "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" >/dev/null || exit 1
 KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
+# M6: app_curl sends the OS_SECURITY_KEY bearer when `make auth-on` turned it on.
+source "$ROOT/scripts/auth.sh"
 # Local ports 2xxxx avoid clashing with a running `make ports` and the other verify scripts.
 APP=http://localhost:27779
 OLLAMA=http://localhost:21435
@@ -47,7 +49,7 @@ cleanup() {
 }
 trap cleanup EXIT
 for _ in $(seq 1 30); do
-  curl -s -o /dev/null "$APP/health" && curl -s -o /dev/null "$OLLAMA/api/version" && break
+  app_curl -s -o /dev/null "$APP/health" && curl -s -o /dev/null "$OLLAMA/api/version" && break
   sleep 0.5
 done
 
@@ -59,7 +61,7 @@ json_field() {
 approve_run() {
   local run_id code
   run_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' "$1" 2>/dev/null)"
-  code="$(curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$run_id" \
+  code="$(app_curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$run_id" \
     --data-urlencode "decision=approve" 2>&1)"
   echo "  approve $run_id: HTTP $code"
   [[ "$code" == "200" ]]
@@ -69,14 +71,14 @@ approve_run() {
 evaluate_into() {
   local start code
   start=$(date +%s)
-  code="$(curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$2" -w '%{http_code}' "$APP/evaluate/$1" 2>&1)"
+  code="$(app_curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$2" -w '%{http_code}' "$APP/evaluate/$1" 2>&1)"
   echo "  evaluate $1: HTTP $code in $(($(date +%s) - start)) s"
   [[ "$code" == "200" ]] && approve_run "$2"
 }
 
 # POST one market rating with note $2 for run $1. Prints the HTTP code.
 rate_market() {
-  curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/feedback/$1" \
+  app_curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/feedback/$1" \
     --data-urlencode "rating_market=2" --data-urlencode "note_market=$2" 2>&1
 }
 

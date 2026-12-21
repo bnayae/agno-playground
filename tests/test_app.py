@@ -373,3 +373,32 @@ def test_feedback_reports_lost_recall_note(tmp_path: Path) -> None:
         assert resp.status_code == 200
         assert "recall indexing failed" in resp.text
     assert len(store.feedback_rows(run_id)) == 1
+
+
+# OS_SECURITY_KEY (M6 lesson, ADR 0007): off by default; when set, AgentOS guards our routes.
+KEY = "test-key-not-a-secret"
+BEARER = {"Authorization": f"Bearer {KEY}"}
+
+
+def test_health_open_with_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OS_SECURITY_KEY", KEY)
+    with _client(tmp_path) as client:
+        assert client.get("/health").status_code == 200
+
+
+def test_routes_need_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OS_SECURITY_KEY", KEY)
+    with _client(tmp_path) as client:
+        assert client.get("/profile/NVDA").status_code == 401
+        assert client.post("/evaluate/NVDA").status_code == 401
+        assert client.get("/agents").status_code == 401
+        assert client.get("/profile/NVDA", headers=BEARER).status_code == 200
+        assert client.post("/evaluate/NVDA", headers=BEARER).status_code == 200
+        wrong = {"Authorization": "Bearer wrong"}
+        assert client.get("/profile/NVDA", headers=wrong).status_code == 401
+
+
+def test_no_key_no_auth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OS_SECURITY_KEY", raising=False)
+    with _client(tmp_path) as client:
+        assert client.get("/profile/NVDA").status_code == 200
