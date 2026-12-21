@@ -33,12 +33,19 @@ def test_team_mode_from_settings() -> None:
 
 
 def test_active_dimensions() -> None:
-    assert ACTIVE_DIMENSIONS == ["news", "market", "sentiment"]
+    assert ACTIVE_DIMENSIONS == ["news", "market", "sentiment", "fundamentals", "risk", "peer"]
 
 
 def test_team_members() -> None:
     members = build_members(Settings.from_env({}), None)
-    assert [m.id for m in members] == ["news-analyst", "market-analyst", "sentiment-analyst"]
+    assert [m.id for m in members] == [
+        "news-analyst",
+        "market-analyst",
+        "sentiment-analyst",
+        "fundamentals-analyst",
+        "risk-analyst",
+        "peer-analyst",
+    ]
     assert all(isinstance(m, Agent) and m.telemetry is False for m in members)
 
 
@@ -85,4 +92,12 @@ def test_leader_instructions_include_all_digests() -> None:
     assert "Feedback Digest (news): avg 4.0 from 1 ratings." in text
     assert "Feedback Digest (market): no feedback yet." in text
     assert "Feedback Digest (sentiment): no feedback yet." in text
+    assert "Feedback Digest (peer): no feedback yet." in text
+    assert text.count("Feedback Digest (") == 6
     assert TASK_ID_RULE in text
+
+
+def test_leader_rules_name_all_six_dimensions() -> None:
+    text = "\n".join(leader_instructions(TeamMode.coordinate))
+    for dimension in ACTIVE_DIMENSIONS:
+        assert dimension in text

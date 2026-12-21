@@ -7,6 +7,7 @@ from agno.models.ollama import Ollama
 from agno_demo.profile import CompanyProfile
 from agno_demo.runner import MemberReply, TeamResult
 from agno_demo.scorecard import (
+    REPLY_LIMIT,
     WRITER_NAME,
     DraftDimension,
     ScorecardDraft,
@@ -57,15 +58,16 @@ def test_normalise_dedupes_dimensions() -> None:
 
 
 def test_normalise_drops_inactive_dimensions() -> None:
+    # Only the dimensions of Analysts that replied are active.
     draft = _draft(("market", 3, "a"), ("peer", 3, "b"))
-    card = normalise_scorecard(draft, "NVDA", PROFILE, ACTIVE_DIMENSIONS)
+    card = normalise_scorecard(draft, "NVDA", PROFILE, ["news", "market"])
     assert [d.dimension for d in card.dimensions] == ["market"]
 
 
 def test_normalise_no_dimensions_raises() -> None:
     draft = _draft(("peer", 3, "b"))
     with pytest.raises(ScorecardError):
-        normalise_scorecard(draft, "NVDA", PROFILE, ACTIVE_DIMENSIONS)
+        normalise_scorecard(draft, "NVDA", PROFILE, ["news", "market"])
 
 
 def test_normalise_cuts_rationale() -> None:
@@ -78,7 +80,7 @@ def test_normalise_cuts_rationale() -> None:
 def test_draft_schema_has_enums() -> None:
     schema = json.dumps(ScorecardDraft.model_json_schema())
     assert '"Attractive"' in schema and '"Concerning"' in schema
-    assert '"sentiment"' in schema
+    assert '"sentiment"' in schema and '"fundamentals"' in schema and '"peer"' in schema
     assert '"medium"' in schema
     assert "minimum" not in schema and "maximum" not in schema
 
@@ -129,3 +131,21 @@ def test_write_scorecard_fills_ticker_and_profile() -> None:
     # Only the Market Analyst replied, so only `market` is kept.
     assert [d.dimension for d in card.dimensions] == ["market"]
     assert "Down 43% this quarter." in prompts[0]
+
+
+def test_active_dimensions_six() -> None:
+    replies = [MemberReply("Risk Analyst", "x"), MemberReply("Peer Analyst", "y")]
+    assert active_dimensions(replies) == ["risk", "peer"]
+    fundamentals = [MemberReply("Fundamentals Analyst", "z")]
+    assert active_dimensions(fundamentals) == ["fundamentals"]
+
+
+def test_writer_input_six_replies_fits() -> None:
+    names = ["News", "Market", "Sentiment", "Fundamentals", "Risk", "Peer"]
+    result = TeamResult(
+        content="Leader text",
+        members=[MemberReply(f"{n} Analyst", "m" * 5000) for n in names],
+        run_id=None,
+        session_id="s",
+    )
+    assert len(writer_input(result)) <= 6 * REPLY_LIMIT + 2000

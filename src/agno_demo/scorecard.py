@@ -13,8 +13,11 @@ from agno.agent import Agent
 from agno.models.base import Model
 from pydantic import BaseModel, Field, JsonValue
 
+from agno_demo.analysts.fundamentals import FUNDAMENTALS_ANALYST_NAME
 from agno_demo.analysts.market import MARKET_ANALYST_NAME
 from agno_demo.analysts.news import NEWS_ANALYST_NAME
+from agno_demo.analysts.peer import PEER_ANALYST_NAME
+from agno_demo.analysts.risk import RISK_ANALYST_NAME
 from agno_demo.analysts.sentiment import SENTIMENT_ANALYST_NAME
 from agno_demo.profile import CompanyProfile
 from agno_demo.runner import MemberReply, TeamResult, run_agent
@@ -31,6 +34,9 @@ ANALYST_DIMENSION = {
     NEWS_ANALYST_NAME: "news",
     MARKET_ANALYST_NAME: "market",
     SENTIMENT_ANALYST_NAME: "sentiment",
+    FUNDAMENTALS_ANALYST_NAME: "fundamentals",
+    RISK_ANALYST_NAME: "risk",
+    PEER_ANALYST_NAME: "peer",
 }
 REPLY_LIMIT = 1500
 RATIONALE_LINES = 2

@@ -1,4 +1,4 @@
-"""The Evaluation Team: a Leader and three Analysts (design.md "Team")."""
+"""The Evaluation Team: a Leader and six Analysts (design.md "Team")."""
 
 from collections.abc import Callable
 
@@ -8,22 +8,25 @@ from agno.team import Team
 from agno.team.mode import TeamMode
 
 from agno_demo.analysts.common import digest_line
+from agno_demo.analysts.fundamentals import build_fundamentals_analyst
 from agno_demo.analysts.market import build_market_analyst
 from agno_demo.analysts.news import build_news_analyst
+from agno_demo.analysts.peer import build_peer_analyst
+from agno_demo.analysts.risk import build_risk_analyst
 from agno_demo.analysts.sentiment import build_sentiment_analyst
 from agno_demo.config import Settings
 from agno_demo.digest import DigestSource
 from agno_demo.models import system2_model
 
 EVALUATION_TEAM_ID = "evaluation-team"
-# Dimensions M3 studies; the Scorecard Writer scores only these.
-ACTIVE_DIMENSIONS = ["news", "market", "sentiment"]
+# Dimensions the Analysts study (one each); the Scorecard Writer scores only these.
+ACTIVE_DIMENSIONS = ["news", "market", "sentiment", "fundamentals", "risk", "peer"]
 
 # Leader tool calls per run. A 1.7B Leader repeated all three delegations 5 times
 # (512 s) in one live run; past the limit agno answers "Tool call limit reached" and
 # the Leader must write its answer. tasks mode runs its own loop (max_iterations).
 LEADER_TOOL_CALL_LIMIT: dict[TeamMode, int | None] = {
-    TeamMode.coordinate: 3,
+    TeamMode.coordinate: 3,  # 3 of 6 Analysts: the Leader must pick (ADR 0003)
     TeamMode.broadcast: 1,
     TeamMode.tasks: None,
 }
@@ -38,7 +41,8 @@ LEADER_INSTRUCTIONS = [
     "Ask only the Analysts that help for this company. Give them the company name.",
     "Pass the Trend Window to the Market Analyst.",
     "End with one score from 1 to 5 and one short reason for each dimension you studied "
-    "(news, market, sentiment), a verdict (Attractive, Neutral or Concerning) and a confidence.",
+    "(news, market, sentiment, fundamentals, risk or peer), "
+    "a verdict (Attractive, Neutral or Concerning) and a confidence.",
     "This is a learning demo, not financial advice.",
 ]
 
@@ -70,6 +74,9 @@ def build_members(
         build_news_analyst(settings, db, digests),
         build_market_analyst(settings, db, digests),
         build_sentiment_analyst(settings, db, digests),
+        build_fundamentals_analyst(settings, db, digests),
+        build_risk_analyst(settings, db, digests),
+        build_peer_analyst(settings, db, digests),
     ]
 
 
