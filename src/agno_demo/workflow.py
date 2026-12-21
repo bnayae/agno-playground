@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from agno_demo.decision import DecisionError, DecisionModel
-from agno_demo.evaluate import team_prompt
+from agno_demo.evaluate import TeamRunner, team_prompt
 from agno_demo.profile import (
     CompanyInfo,
     CompanyProfile,
@@ -110,7 +110,7 @@ def build_workflow(
     store: EvaluationStore,
     fetch: Callable[[str], CompanyInfo],
     decision_model: DecisionModel,
-    team_runner: Callable[[str, str], TeamResult],
+    team_runner: TeamRunner,
     writer: Callable[[TeamResult, str, CompanyProfile], Scorecard],
 ) -> Workflow:
     def classify(step_input: StepInput) -> StepOutput:
@@ -134,7 +134,8 @@ def build_workflow(
             done = ProfileStep.model_validate_json(_content(step_input, CLASSIFY))
             # A fresh session per evaluation: the same Team instance also serves chat.
             session_id = f"eval-{done.ticker}-{uuid4().hex[:8]}"
-            result = team_runner(team_prompt(done.ticker, done.info, done.profile), session_id)
+            prompt = team_prompt(done.ticker, done.info, done.profile)
+            result = team_runner(prompt, session_id, done.profile.sector)
             scorecard = writer(result, done.ticker, done.profile)
             step = EvaluateStep(
                 scorecard=scorecard,

@@ -6,7 +6,8 @@ from agno_demo.profile import CompanyInfo, CompanyProfile
 from agno_demo.runner import TeamResult
 from agno_demo.scorecard import Scorecard
 
-TeamRunner = Callable[[str, str], TeamResult]
+# (prompt, session_id, sector): the sector filters the Analysts' Recall.
+TeamRunner = Callable[[str, str, str], TeamResult]
 Writer = Callable[[TeamResult, str, CompanyProfile], Scorecard]
 
 

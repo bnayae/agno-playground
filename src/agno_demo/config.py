@@ -25,6 +25,7 @@ class Settings:
     db_url: str
     otlp_endpoint: str
     team_mode: TeamMode
+    embed_model: str
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -42,4 +43,5 @@ class Settings:
             db_url=f"postgresql+psycopg://{user}:{password}@{host}:{port}/{db}",
             otlp_endpoint=env.get("OTEL_EXPORTER_OTLP_ENDPOINT", "http://aspire-dashboard:18889"),
             team_mode=parse_team_mode(env.get("TEAM_MODE", TeamMode.coordinate.value)),
+            embed_model=env.get("EMBED_MODEL", "nomic-embed-text"),
         )

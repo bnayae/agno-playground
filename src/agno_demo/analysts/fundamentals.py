@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from agno.agent import Agent
 from agno.db.base import BaseDb
+from agno.knowledge.knowledge import Knowledge
 from agno.tools.yfinance import YFinanceTools
 
 from agno_demo.analysts.common import ANALYST_RULES, analyst_instructions
@@ -35,7 +36,10 @@ def fundamentals_instructions(digests: DigestSource | None) -> Callable[[], list
 
 
 def build_fundamentals_analyst(
-    settings: Settings, db: BaseDb | None, digests: DigestSource | None = None
+    settings: Settings,
+    db: BaseDb | None,
+    digests: DigestSource | None = None,
+    knowledge: Knowledge | None = None,
 ) -> Agent:
     return Agent(
         id=FUNDAMENTALS_ANALYST_ID,
@@ -44,6 +48,10 @@ def build_fundamentals_analyst(
         model=system2_model(settings, think=False),
         tools=[fundamentals_tools()],
         instructions=fundamentals_instructions(digests),
+        # Recall: notes of the run's sector go into the message, no search tool call.
+        knowledge=knowledge,
+        add_knowledge_to_context=knowledge is not None,
+        search_knowledge=False,
         db=db,
         telemetry=False,  # no run telemetry to os-api.agno.com
     )

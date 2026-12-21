@@ -10,9 +10,13 @@ class FakeTeam:
     def __init__(self, output: TeamRunOutput) -> None:
         self.output = output
         self.session_ids: list[str] = []
+        self.filters: list[dict[str, object] | None] = []
 
-    def run(self, input: str, *, session_id: str) -> TeamRunOutput:
+    def run(
+        self, input: str, *, session_id: str, knowledge_filters: dict[str, object] | None
+    ) -> TeamRunOutput:
         self.session_ids.append(session_id)
+        self.filters.append(knowledge_filters)
         return self.output
 
 
@@ -40,3 +44,10 @@ def test_run_team_collects_members() -> None:
     assert result.run_id == "run-1"
     assert result.session_id == "eval-NVDA-1"
     assert team.session_ids == ["eval-NVDA-1"]
+
+
+def test_team_run_passes_sector_filter() -> None:
+    team = FakeTeam(TeamRunOutput(content="x", status=RunStatus.completed))
+    run_team(team, "Evaluate XOM", "eval-XOM-1", knowledge_filters={"sector": "energy"})
+    run_team(team, "Evaluate NVDA", "eval-NVDA-1")
+    assert team.filters == [{"sector": "energy"}, None]

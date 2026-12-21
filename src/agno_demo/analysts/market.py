@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from agno.agent import Agent
 from agno.db.base import BaseDb
+from agno.knowledge.knowledge import Knowledge
 
 from agno_demo.analysts.common import analyst_instructions
 from agno_demo.config import Settings
@@ -32,7 +33,10 @@ def market_instructions(digests: DigestSource | None) -> Callable[[], list[str]]
 
 
 def build_market_analyst(
-    settings: Settings, db: BaseDb | None, digests: DigestSource | None = None
+    settings: Settings,
+    db: BaseDb | None,
+    digests: DigestSource | None = None,
+    knowledge: Knowledge | None = None,
 ) -> Agent:
     return Agent(
         id=MARKET_ANALYST_ID,
@@ -40,6 +44,10 @@ def build_market_analyst(
         model=system2_model(settings, think=False),
         tools=list(market_tools()),
         instructions=market_instructions(digests),
+        # Recall: notes of the run's sector go into the message, no search tool call.
+        knowledge=knowledge,
+        add_knowledge_to_context=knowledge is not None,
+        search_knowledge=False,
         db=db,
         markdown=True,
         role="Reads the stock price trend for the Trend Window",

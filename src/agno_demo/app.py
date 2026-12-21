@@ -82,8 +82,8 @@ def build_app(
     model = decision_model or GemmaDecisionModel(system1_model(settings))
     writer_model = system2_model(settings, think=False)
 
-    def default_team_runner(prompt: str, session_id: str) -> TeamResult:
-        return run_team(team, prompt, session_id)
+    def default_team_runner(prompt: str, session_id: str, sector: str) -> TeamResult:
+        return run_team(team, prompt, session_id, {"sector": sector})
 
     def default_writer(result: TeamResult, ticker: str, profile: CompanyProfile) -> Scorecard:
         return write_scorecard(result, ticker, profile, writer_model)

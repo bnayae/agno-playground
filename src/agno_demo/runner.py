@@ -68,7 +68,9 @@ class _TeamOutput(Protocol):
 class TeamRunnable(Protocol):
     """The part of `Team` that `run_team` uses; agno's `Team` satisfies it."""
 
-    def run(self, input: str, *, session_id: str) -> _TeamOutput: ...
+    def run(
+        self, input: str, *, session_id: str, knowledge_filters: dict[str, object] | None
+    ) -> _TeamOutput: ...
 
 
 def _member_name(output: TeamRunOutput | RunOutput) -> str:
@@ -76,9 +78,17 @@ def _member_name(output: TeamRunOutput | RunOutput) -> str:
     return name or "unknown"
 
 
-def run_team(team: TeamRunnable, prompt: str, session_id: str) -> TeamResult:
-    """Run the team in its own session and keep each member's reply for the Writer."""
-    output = team.run(prompt, session_id=session_id)
+def run_team(
+    team: TeamRunnable,
+    prompt: str,
+    session_id: str,
+    knowledge_filters: dict[str, object] | None = None,
+) -> TeamResult:
+    """Run the team in its own session and keep each member's reply for the Writer.
+
+    agno passes knowledge_filters on to every member that has knowledge (Recall).
+    """
+    output = team.run(prompt, session_id=session_id, knowledge_filters=knowledge_filters)
     content = "" if output.content is None else str(output.content)
     if output.status in (RunStatus.error, RunStatus.cancelled):
         raise TeamRunError(content[:200] or f"team run ended with status {output.status.value}")

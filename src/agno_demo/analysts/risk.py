@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from agno.agent import Agent
 from agno.db.base import BaseDb
+from agno.knowledge.knowledge import Knowledge
 from agno.tools.duckduckgo import DuckDuckGoTools
 
 from agno_demo.analysts.common import ANALYST_RULES, analyst_instructions
@@ -30,7 +31,10 @@ def risk_instructions(digests: DigestSource | None) -> Callable[[], list[str]]:
 
 
 def build_risk_analyst(
-    settings: Settings, db: BaseDb | None, digests: DigestSource | None = None
+    settings: Settings,
+    db: BaseDb | None,
+    digests: DigestSource | None = None,
+    knowledge: Knowledge | None = None,
 ) -> Agent:
     return Agent(
         id=RISK_ANALYST_ID,
@@ -39,6 +43,10 @@ def build_risk_analyst(
         model=system2_model(settings, think=False),
         tools=[risk_tools()],
         instructions=risk_instructions(digests),
+        # Recall: notes of the run's sector go into the message, no search tool call.
+        knowledge=knowledge,
+        add_knowledge_to_context=knowledge is not None,
+        search_knowledge=False,
         db=db,
         telemetry=False,  # no run telemetry to os-api.agno.com
     )

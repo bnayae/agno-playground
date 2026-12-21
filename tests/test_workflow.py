@@ -149,3 +149,11 @@ def test_each_run_gets_its_own_workflow_session() -> None:
     first = run_workflow(workflow, "NVDA")
     second = run_workflow(workflow, "NVDA")
     assert workflow.sessions == [f"wf-{first.run_id}", f"wf-{second.run_id}"]
+
+
+def test_workflow_passes_profile_sector(store: EvaluationStore) -> None:
+    # The Team's knowledge filter: Analysts recall notes from this sector only.
+    runner = FakeTeamRunner()
+    result = run_workflow(_workflow(store, runner=runner), "NVDA")
+    assert result.evaluation is not None
+    assert runner.sectors == [result.evaluation.scorecard.profile.sector]

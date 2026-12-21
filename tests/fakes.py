@@ -73,11 +73,13 @@ class FakeTeamRunner:
         self, members: list[MemberReply] | None = None, error: Exception | None = None
     ) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.sectors: list[str] = []
         self.members = [MemberReply("Market Analyst", "Down.")] if members is None else members
         self.error = error
 
-    def __call__(self, prompt: str, session_id: str) -> TeamResult:
+    def __call__(self, prompt: str, session_id: str, sector: str) -> TeamResult:
         self.calls.append((prompt, session_id))
+        self.sectors.append(sector)
         if self.error is not None:
             raise self.error
         return TeamResult(

@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from agno.agent import Agent
 from agno.db.base import BaseDb
+from agno.knowledge.knowledge import Knowledge
 from agno.team import Team
 from agno.team.mode import TeamMode
 
@@ -67,27 +68,35 @@ def leader_instruction_fn(mode: TeamMode, source: DigestSource | None) -> Callab
 
 
 def build_members(
-    settings: Settings, db: BaseDb | None, digests: DigestSource | None = None
+    settings: Settings,
+    db: BaseDb | None,
+    digests: DigestSource | None = None,
+    knowledge: Knowledge | None = None,
 ) -> list[Agent]:
     # Typed list: agno types Team.members as a list or a callable, which strict mode cannot read.
     return [
-        build_news_analyst(settings, db, digests),
-        build_market_analyst(settings, db, digests),
-        build_sentiment_analyst(settings, db, digests),
-        build_fundamentals_analyst(settings, db, digests),
-        build_risk_analyst(settings, db, digests),
-        build_peer_analyst(settings, db, digests),
+        build_news_analyst(settings, db, digests, knowledge),
+        build_market_analyst(settings, db, digests, knowledge),
+        build_sentiment_analyst(settings, db, digests, knowledge),
+        build_fundamentals_analyst(settings, db, digests, knowledge),
+        build_risk_analyst(settings, db, digests, knowledge),
+        build_peer_analyst(settings, db, digests, knowledge),
     ]
 
 
-def build_team(settings: Settings, db: BaseDb | None, digests: DigestSource | None = None) -> Team:
+def build_team(
+    settings: Settings,
+    db: BaseDb | None,
+    digests: DigestSource | None = None,
+    knowledge: Knowledge | None = None,
+) -> Team:
     # No output_schema: Ollama rejects a JSON schema together with the delegation tools.
     return Team(
         id=EVALUATION_TEAM_ID,
         name="Evaluation Team",
         mode=settings.team_mode,
         model=system2_model(settings, think=True),
-        members=list(build_members(settings, db, digests)),
+        members=list(build_members(settings, db, digests, knowledge)),
         instructions=leader_instruction_fn(settings.team_mode, digests),
         tool_call_limit=LEADER_TOOL_CALL_LIMIT.get(settings.team_mode),
         max_iterations=(

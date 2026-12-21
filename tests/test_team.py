@@ -4,6 +4,7 @@ from agno.team.mode import TeamMode
 
 from agno_demo.config import Settings
 from agno_demo.digest import FeedbackDigest
+from agno_demo.recall import RecallKnowledge
 from agno_demo.runner import TeamRunnable
 from agno_demo.team import (
     ACTIVE_DIMENSIONS,
@@ -101,3 +102,12 @@ def test_leader_rules_name_all_six_dimensions() -> None:
     text = "\n".join(leader_instructions(TeamMode.coordinate))
     for dimension in ACTIVE_DIMENSIONS:
         assert dimension in text
+
+
+def test_members_share_recall_knowledge() -> None:
+    knowledge = RecallKnowledge()
+    members = build_members(Settings.from_env({}), None, knowledge=knowledge)
+    assert all(m.knowledge is knowledge for m in members)
+    assert all(m.add_knowledge_to_context and not m.search_knowledge for m in members)
+    plain = build_members(Settings.from_env({}), None)
+    assert all(m.knowledge is None and not m.add_knowledge_to_context for m in plain)
