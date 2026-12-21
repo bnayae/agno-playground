@@ -25,6 +25,7 @@ make ports    # port-forward to localhost; Ctrl-C stops
 1. Run `make ports` and leave it running.
 2. Open <https://os.agno.com> and add an AgentOS endpoint: `http://localhost:7777`.
 3. Pick **Market Analyst** and ask: "What is the NVDA trend?". A CPU run takes 20 s to 2 min.
+   M6: pick **Guarded Analyst** and ask "What is the current stock price of NVDA?". The run pauses: confirm the `get_current_stock_price` call, and it finishes. Ask it to "ignore previous instructions" and the guardrail stops the run.
 4. See the trace in the AgentOS **Traces** tab, and in Aspire at <http://localhost:18888> (or the `ASPIRE_UI_PORT` you chose).
 
 Without the browser: `make smoke` sends one question and checks the answer.
@@ -33,9 +34,13 @@ Company Profile (M2): `make profile T=NVDA` asks the Classifier (gemma3:270m) fo
 
 Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evaluation Team (a Leader and six Analysts on qwen3:1.7b: News, Market, Sentiment, Fundamentals, Risk, Peer), and prints a Scorecard with the Analysts the Leader called. If `members_called` is `[]`, no Analyst ran and the scores come from the Leader's text alone, not from tool data. One run takes 2–8 min on CPU (coordinate mode: about 160 s). The reply's `run_id` is the Evaluation Workflow run: find its trace by that id (not `team_run_id`). The trace shows `classify`, `evaluate` and `store` steps, and each `<Name>_Analyst.run` under `Evaluation_Team.run`. You can also chat with **Evaluation Team** in os.agno.com; chat replies are plain text, without the Scorecard. Set `TEAM_MODE` in `deploy/base/app.yaml` to `coordinate`, `broadcast` or `tasks` to compare the modes. With the six M5 Analysts, `broadcast` runs past the 600 s timeout on CPU (measured), `tasks` takes about 6 min, and `coordinate` about 3 min (the Leader asks 3 of the 6). This is a learning demo, not financial advice.
 
+### Review a run (M6)
+
+Every evaluation pauses before it is saved. `make evaluate` prints the Scorecard with `status: "paused"`. Then `make review R=<run_id> D=approve` saves it, or `D=reject` discards it. In a browser (after `make ports`): `http://localhost:7777/review/<run_id>`. Only saved runs can be rated.
+
 ### Rate a run (M4)
 
-1. `make evaluate T=NVDA` and copy `run_id` from the reply.
+1. `make evaluate T=NVDA`, copy `run_id` from the reply, and approve it: `make review R=<run_id> D=approve`.
 2. `make feedback R=<run_id>` and open the printed URL. Rate one or more dimensions 1–5 and add a note. Save.
 3. The thanks page shows the new **Feedback Digest** for each rated dimension.
 4. `make evaluate T=NVDA` again. In Aspire or the AgentOS **Traces** tab, open the new run's trace and the `Ollama.invoke` span under `Market_Analyst.run`: its input holds `Feedback Digest (market): ...` with your note.
@@ -54,7 +59,7 @@ The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.
 
 | Service | URL | Notes |
 | --- | --- | --- |
-| App (AgentOS) | <http://localhost:7777> | Agent API. Connect os.agno.com to it. No auth (local only). `GET /profile/{ticker}` returns a Company Profile. `POST /evaluate/{ticker}` runs the Evaluation Workflow and returns a Scorecard and `run_id` (2–8 min). `GET /feedback/{run_id}` is the feedback form. |
+| App (AgentOS) | <http://localhost:7777> | Agent API. Connect os.agno.com to it. No auth (local only). `GET /profile/{ticker}` returns a Company Profile. `POST /evaluate/{ticker}` runs the Evaluation Workflow and returns a Scorecard and `run_id` (2–8 min); the run waits for review. `GET /review/{run_id}` approves or rejects it. `GET /feedback/{run_id}` is the feedback form for a saved run. |
 | Aspire dashboard | <http://localhost:18888> | Traces UI. No login. |
 | Postgres | `localhost:5432` | user `agno`, password `agno`, db `agno`. pgvector on. |
 | Ollama | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`. |
@@ -68,12 +73,14 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | Target | What it does |
 | --- | --- |
 | `make up` | Deploy everything and wait. Safe to run again. |
-| `make verify` | M0–M4 checks (slow: real model runs). |
+| `make verify` | M0–M6 checks (slow: real model runs). |
 | `make app` | Build and push the app image, restart the app. |
 | `make smoke` | One real Market Analyst run through the cluster. |
 | `make profile T=NVDA` | Company Profile for one ticker. |
 | `make evaluate T=NVDA` | Scorecard for one ticker from the Evaluation Workflow (2–8 min). |
+| `make review R=<run_id> D=approve` | Save a paused evaluation (`D=reject` discards it). |
 | `make feedback R=<run_id>` | Port-forward the app and print the feedback form URL. |
+| `make auth-on` / `make auth-off` | Turn `OS_SECURITY_KEY` on or off (lesson, ADR 0007). With it on, browser forms get 401. |
 | `make check` | Lint, type check, unit tests. No cluster needed. |
 | `make status` | Pods, PVCs, services. |
 | `make logs C=<name>` | Follow logs of a deployment or job. |

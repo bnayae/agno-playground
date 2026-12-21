@@ -78,6 +78,14 @@ _Avoid_: job, execution, session
 The fixed sequence of an Evaluation Run: classify, evaluate with the Evaluation Team, store.
 _Avoid_: pipeline, flow, chain
 
+**Review**:
+A person's decision to approve or reject an Evaluation Run before it is saved. Only approved runs are saved and can get Feedback.
+_Avoid_: approval step, check
+
+**Guarded Analyst**:
+A chat-only agent that shows agent controls: its price tool waits for a person's confirmation, it can reason step by step, and a guardrail blocks prompt injection.
+_Avoid_: safe agent, secure agent
+
 ## Feedback
 
 **Feedback**:

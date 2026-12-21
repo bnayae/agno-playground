@@ -43,7 +43,7 @@ Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md). Decisions with trad
               │    Leader ── delegates ──► News / Market / Sentiment
               │                            (+ Fundamentals / Risk / Peer in M5)
               │  → Scorecard
-   step 3     │  save Evaluation Run
+   step 3     │  Review: a person approves (M6), then save Evaluation Run
               ▼
    Feedback form  ──►  feedback table  ──►  Feedback Digest on next run
 ```
@@ -179,6 +179,14 @@ See [ADR 0004](adr/0004-feedback-digest-before-knowledge.md).
 
 The digest text appears in each span's prompt in the traces. That makes the loop visible.
 
+### Control (M6)
+
+- **Review**: the store step has `HumanReview(requires_confirmation=True, confirmation_message="Save this evaluation?")`. Every run pauses after the Scorecard. `POST /evaluate/{ticker}` returns the Scorecard with `status: "paused"` and `review_url`. `GET /review/{run_id}` shows it with **Approve** and **Reject** (plain HTML form). `POST /review/{run_id}` (`decision=approve|reject`) loads the paused run from the workflow db and calls `workflow.continue_run`. Approve saves the Evaluation Run; Reject skips the store step and nothing is saved. Only saved runs can be rated. A second decision gets 409, an unknown run 404.
+- **Guarded Analyst** (chat only, in AgentOS): `get_current_stock_price` has `requires_confirmation`, so the run pauses until a person confirms the call (os.agno.com, or `POST /agents/guarded-analyst/runs/{run_id}/continue` with the confirmed tools). It also has `ReasoningTools` (`think`, `analyze`) and `PromptInjectionGuardrail`. It is not a Team member: a member that pauses inside the workflow is a different flow.
+- **Guardrail on the Team**: `PromptInjectionGuardrail` in `pre_hooks`. It checks the whole prompt, including Yahoo text and Feedback Digests. A match ends the run before any model call and the evaluation fails as `team` (502).
+- **ReasoningTools stay off the Leader**: its `tool_call_limit` (3 in coordinate mode) is for delegations.
+- **`OS_SECURITY_KEY`** is opt-in ([ADR 0007](adr/0007-agentos-auth-off-locally.md)). `make auth-on` stores a random key in Secret `os-security` (an optional `secretRef` of the app) and restarts the app; `make auth-off` removes it. With the key, AgentOS answers 401 on every route but `/health`, `/`, `/info` and the docs, including ours. The scripts and make targets send the bearer through `scripts/auth.sh`; a browser cannot, so the review and feedback forms stop working while auth is on.
+
 ### Tracing
 
 See [ADR 0005](adr/0005-dual-trace-export.md).
@@ -254,6 +262,10 @@ Checked against the agno 3.3.4 source and docs on 2026-12-16. Recheck when upgra
 - `workflow.run(input, run_id=..., additional_data=...)` keeps the given `run_id`. Inner Team and Agent runs nest in the workflow's trace, and that trace's `run_id` is the workflow's.
 - Workflow HITL uses `Step(human_review=HumanReview(...))` and `workflow.continue_run(...)`.
 - Agent HITL: `run_output.is_paused`, then `RunRequirement.confirm()` / `.reject()`, then `continue_run(requirements=...)`.
+- A paused workflow run is stored with status `paused`. `get_run_output(run_id, session_id)` loads it on any instance. After `continue_run`, `previous_step_outputs` are kept but `additional_data` is `None`. On reject the run is `completed` and the step is missing from `step_results`. A second `continue_run` raises `ValueError`.
+- The resumed store step is written as its own root trace without a `run_id`, so it is not in the run's trace.
+- `PromptInjectionGuardrail` does not raise: the Agent or Team run returns `RunStatus.error` with `Potential jailbreaking or prompt injection detected.`
+- `OS_SECURITY_KEY` needs the `pyjwt` package (without it every request fails with `ModuleNotFoundError: jwt`). The auth middleware also guards routes we add with `add_api_route`.
 - `output_schema=` works with Ollama natively (the schema goes to Ollama's `format`), but not on an agent or team that also has tools: Ollama returns 400.
 - Agno does not read Ollama's `thinking` field. It splits `<think>` tags out of the content only.
 - `Knowledge.insert()` replaces the removed `add_content*` methods.
