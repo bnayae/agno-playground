@@ -39,7 +39,7 @@ class FakeFetch:
         return self.info
 
 
-def fake_evaluation(ticker: str) -> Evaluation:
+def fake_scorecard(ticker: str) -> Scorecard:
     profile = CompanyProfile(
         ticker=ticker,
         sector="technology",
@@ -49,11 +49,14 @@ def fake_evaluation(ticker: str) -> Evaluation:
         decisions=[],
     )
     dims = [DimensionScore(dimension="market", score=2, rationale="Falling.")]
-    card = Scorecard(
+    return Scorecard(
         ticker=ticker, profile=profile, dimensions=dims, verdict="Neutral", confidence=0.6
     )
+
+
+def fake_evaluation(ticker: str) -> Evaluation:
     return Evaluation(
-        scorecard=card,
+        scorecard=fake_scorecard(ticker),
         members_called=["Market Analyst"],
         team_run_id="run-1",
         team_session_id=f"eval-{ticker}-1",
