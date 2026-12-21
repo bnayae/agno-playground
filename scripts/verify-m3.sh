@@ -39,7 +39,17 @@ field() {
     "$EVAL_JSON" "$1"
 }
 
-# Runs one evaluation and keeps the reply for the later checks. Returns 1 on failure.
+# M6: every evaluation waits for review. Approve the run in JSON file $1. Returns 1 unless 200.
+approve_run() {
+  local run_id code
+  run_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' "$1" 2>/dev/null)"
+  code="$(curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$run_id" \
+    --data-urlencode "decision=approve" 2>&1)"
+  echo "  approve $run_id: HTTP $code"
+  [[ "$code" == "200" ]]
+}
+
+# Runs one evaluation, approves it, and keeps the reply for the later checks. Returns 1 on failure.
 EVAL_DONE=""
 run_evaluation() {
   [[ -n "$EVAL_DONE" ]] && return "$EVAL_DONE"
@@ -47,7 +57,7 @@ run_evaluation() {
   start=$(date +%s)
   code="$(curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$EVAL_JSON" -w '%{http_code}' "$APP/evaluate/$TICKER" 2>&1)"
   echo "  evaluate $TICKER: HTTP $code in $(($(date +%s) - start)) s"
-  if [[ "$code" == "200" ]]; then EVAL_DONE=0; else EVAL_DONE=1; fi
+  if [[ "$code" == "200" ]] && approve_run "$EVAL_JSON"; then EVAL_DONE=0; else EVAL_DONE=1; fi
   return "$EVAL_DONE"
 }
 

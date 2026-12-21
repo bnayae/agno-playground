@@ -49,13 +49,23 @@ run_id_of() {
   python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' "$1" 2>/dev/null
 }
 
-# POST /evaluate into file $1. Returns 1 unless HTTP 200.
+# M6: every evaluation waits for review. Approve the run in JSON file $1. Returns 1 unless 200.
+approve_run() {
+  local run_id code
+  run_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' "$1" 2>/dev/null)"
+  code="$(curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$run_id" \
+    --data-urlencode "decision=approve" 2>&1)"
+  echo "  approve $run_id: HTTP $code"
+  [[ "$code" == "200" ]]
+}
+
+# POST /evaluate into file $1 and approve it. Returns 1 unless both give HTTP 200.
 evaluate_into() {
   local start code
   start=$(date +%s)
   code="$(curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$1" -w '%{http_code}' "$APP/evaluate/$TICKER" 2>&1)"
   echo "  evaluate $TICKER: HTTP $code in $(($(date +%s) - start)) s"
-  [[ "$code" == "200" ]]
+  [[ "$code" == "200" ]] && approve_run "$1"
 }
 
 FIRST_DONE=""
@@ -65,7 +75,9 @@ first_evaluation() {
   return "$FIRST_DONE"
 }
 
-# The evaluation ran as the Workflow: its trace has the three step spans and the row is stored.
+# The evaluation ran as the Workflow: its trace has the classify and evaluate step spans, and
+# the row is stored after approval. M6: agno 3.3.4 writes the resumed store step as its own
+# root trace without a run_id, so store.execute is not in the run's trace.
 check_workflow() {
   if ! first_evaluation; then
     fail workflow "$(head -c 300 "$EVAL1")"
@@ -77,10 +89,10 @@ check_workflow() {
   steps="$(sql "select string_agg(distinct s.name, ',' order by s.name)
     from ai.agno_spans s join ai.agno_traces t on s.trace_id = t.trace_id
     where t.run_id = '$run_id'
-      and s.name in ('Evaluation_Workflow.run', 'classify.execute', 'evaluate.execute', 'store.execute')")"
+      and s.name in ('Evaluation_Workflow.run', 'classify.execute', 'evaluate.execute')")"
   rows="$(sql "select count(*) from public.evaluations where run_id = '$run_id'")"
   # Count, not compare: the database collation decides the string_agg order.
-  if [[ "$(tr ',' '\n' <<<"$steps" | grep -c .)" == "4" && "$rows" == "1" ]]; then
+  if [[ "$(tr ',' '\n' <<<"$steps" | grep -c .)" == "3" && "$rows" == "1" ]]; then
     pass workflow
   else
     fail workflow "run $run_id: spans '$steps', evaluations rows '$rows'"

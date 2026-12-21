@@ -24,13 +24,14 @@ help: ## List targets
 preflight: ## Refuse any cluster but docker-desktop; warn on low Docker RAM
 	@scripts/preflight.sh $(KUBE_CONTEXT) $(NS)
 
-verify: preflight ## Run all M0-M5 checks (includes slow model runs)
+verify: preflight ## Run all M0-M6 checks (includes slow model runs)
 	@scripts/verify-m0.sh all
 	@scripts/verify-m1.sh all
 	@scripts/verify-m2.sh all
 	@scripts/verify-m3.sh all
 	@scripts/verify-m4.sh all
 	@scripts/verify-m5.sh all
+	@scripts/verify-m6.sh all
 
 image: preflight ## Build the app image and push it to the local registry
 	@scripts/registry.sh
@@ -59,7 +60,15 @@ evaluate: preflight ## Evaluate one company with the workflow (2-8 min): make ev
 	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
 	start=$$(date +%s); \
 	curl -sS -m 600 -X POST "localhost:27777/evaluate/$(T)" | python3 -m json.tool; \
-	echo "took $$(( $$(date +%s) - start )) s"
+	echo "took $$(( $$(date +%s) - start )) s"; \
+	echo "Not saved yet: make review R=<run_id> D=approve (or D=reject)"
+
+review: preflight ## Approve or reject an evaluation: make review R=<run_id> D=approve|reject
+	@test -n "$(R)" -a -n "$(D)" || { echo "usage: make review R=<run_id> D=approve|reject"; exit 1; }
+	@$(KUBECTL) port-forward svc/app 27777:7777 >/dev/null 2>&1 & pf=$$!; \
+	trap 'kill $$pf 2>/dev/null' EXIT; \
+	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
+	curl -sS -m 60 -X POST "localhost:27777/review/$(R)" --data-urlencode "decision=$(D)"; echo
 
 feedback: preflight ## Open the feedback form for one run: make feedback R=<run_id> (Ctrl-C stops)
 	@test -n "$(R)" || { echo "usage: make feedback R=<run_id>  (run_id from make evaluate)"; exit 1; }

@@ -55,13 +55,23 @@ json_field() {
   python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2" 2>/dev/null
 }
 
-# POST /evaluate/$1 into file $2. Returns 1 unless HTTP 200.
+# M6: every evaluation waits for review. Approve the run in JSON file $1. Returns 1 unless 200.
+approve_run() {
+  local run_id code
+  run_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run_id"])' "$1" 2>/dev/null)"
+  code="$(curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$APP/review/$run_id" \
+    --data-urlencode "decision=approve" 2>&1)"
+  echo "  approve $run_id: HTTP $code"
+  [[ "$code" == "200" ]]
+}
+
+# POST /evaluate/$1 into file $2 and approve it. Returns 1 unless both give HTTP 200.
 evaluate_into() {
   local start code
   start=$(date +%s)
   code="$(curl -sS -m "$EVAL_TIMEOUT_S" -X POST -o "$2" -w '%{http_code}' "$APP/evaluate/$1" 2>&1)"
   echo "  evaluate $1: HTTP $code in $(($(date +%s) - start)) s"
-  [[ "$code" == "200" ]]
+  [[ "$code" == "200" ]] && approve_run "$2"
 }
 
 # POST one market rating with note $2 for run $1. Prints the HTTP code.
