@@ -7,7 +7,13 @@ from sqlalchemy import create_engine
 
 from agno_demo.app import build_app
 from agno_demo.config import Settings
-from agno_demo.learning import AllNotes, LearningNoteIndex, build_learnings, learnings_store
+from agno_demo.learning import (
+    AllNotes,
+    LearningNoteIndex,
+    build_learnings,
+    learning_rows,
+    learnings_store,
+)
 from agno_demo.recall import KnowledgeNoteIndex, build_recall
 from agno_demo.store import EvaluationStore
 from agno_demo.tracing import install_tracing, otlp_exporter
@@ -26,6 +32,9 @@ recall = build_recall(settings)
 # own namespace is unused: each save passes the note's dimension.
 learnings = build_learnings(settings)
 notes = AllNotes(
-    [KnowledgeNoteIndex(recall), LearningNoteIndex(learnings_store(learnings, "global"))]
+    [
+        KnowledgeNoteIndex(recall),
+        LearningNoteIndex(learnings_store(learnings, "global"), learning_rows(learnings)),
+    ]
 )
 app = build_app(settings, db, store=store, notes=notes, knowledge=recall, learnings=learnings)

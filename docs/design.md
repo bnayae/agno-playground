@@ -189,7 +189,7 @@ See [ADR 0004](adr/0004-feedback-digest-before-knowledge.md).
    | Cost per Analyst run | one SQL query | one embedding call + one vector search |
    | Trace evidence | `scripts/verify-m4.sh digest_in_trace` | `scripts/verify-m8.sh learning_in_trace` |
 
-   Facts we rely on (agno 3.3.4): `LearningMode.ALWAYS` runs an extraction model call after every run; on qwen3:1.7b it took 130 s and saved invented learnings, so we never use it. AGENTIC's default guidance tells the model to call `search_learnings`/`save_learning`, so a tool-less store must return empty `instructions()`. A save whose title exists returns `True` and writes nothing, so every title holds a note id. Agent learning is silently off without `db`. A recall error is logged and swallowed: only the trace proves delivery.
+   Facts we rely on (agno 3.3.4): `LearningMode.ALWAYS` runs an extraction model call after every run; on qwen3:1.7b it took 130 s and saved invented learnings, so we never use it. AGENTIC's default guidance tells the model to call `search_learnings`/`save_learning`, so a tool-less store must return empty `instructions()`. A save whose title exists returns `True` and writes nothing, so every title holds a note id. A save whose vector write fails (embedder or Postgres down) also returns `True`, so `LearningNoteIndex` checks the row by its title (`name_exists`) and raises, and the page says indexing failed. Agent learning is silently off without `db`. A recall error is logged and swallowed: only the trace proves delivery.
 
 The digest text appears in each span's prompt in the traces. That makes the loop visible.
 

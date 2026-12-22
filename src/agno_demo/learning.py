@@ -77,25 +77,35 @@ class LearningWriter(Protocol):
     ) -> bool: ...
 
 
+class SavedNames(Protocol):
+    """The part of agno's VectorDb that says whether a row with this name exists."""
+
+    def name_exists(self, name: str) -> bool: ...
+
+
 class LearningNotSaved(Exception):
-    """agno's store returned False (it logs the cause and does not raise)."""
+    """No learning row after save: agno logs the cause and does not raise."""
 
 
 class LearningNoteIndex:
     """NoteIndex that saves each note as a learning in its dimension's namespace."""
 
-    def __init__(self, writer: LearningWriter) -> None:
+    def __init__(self, writer: LearningWriter, rows: SavedNames) -> None:
         self.writer = writer
+        self.rows = rows
 
     def add_note(self, *, run_id: str, ticker: str, sector: str, dimension: str, note: str) -> None:
+        title = learning_title(dimension, ticker, uuid4().hex)
         saved = self.writer.save(
-            title=learning_title(dimension, ticker, uuid4().hex),
+            title=title,
             learning=learning_text(dimension, ticker, note),
             context=f"run {run_id}, sector {sector}",
             tags=[dimension, sector],
             namespace=dimension,
         )
-        if not saved:
+        # save returns True when Knowledge.insert logged a failed vector write (embedder or
+        # Postgres down), so only the row proves the note was kept. The title is unique.
+        if not saved or not self.rows.name_exists(title):
             raise LearningNotSaved(f"learning for {dimension} on run {run_id} not saved")
 
 
@@ -116,6 +126,12 @@ class AllNotes:
                 errors.append(e)
         if errors:
             raise errors[0]
+
+
+def learning_rows(knowledge: Knowledge) -> SavedNames:
+    if knowledge.vector_db is None:
+        raise RuntimeError("learnings have no vector database")
+    return knowledge.vector_db
 
 
 def build_learnings(settings: Settings) -> Knowledge:
