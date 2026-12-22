@@ -10,6 +10,7 @@ from agno.tools.duckduckgo import DuckDuckGoTools
 from agno_demo.analysts.common import ANALYST_RULES, analyst_instructions
 from agno_demo.config import Settings
 from agno_demo.digest import DigestSource
+from agno_demo.learning import feedback_learning
 from agno_demo.models import system2_model
 
 RISK_ANALYST_ID = "risk-analyst"
@@ -35,6 +36,7 @@ def build_risk_analyst(
     db: BaseDb | None,
     digests: DigestSource | None = None,
     knowledge: Knowledge | None = None,
+    learnings: Knowledge | None = None,
 ) -> Agent:
     return Agent(
         id=RISK_ANALYST_ID,
@@ -48,5 +50,7 @@ def build_risk_analyst(
         add_knowledge_to_context=knowledge is not None,
         search_knowledge=False,
         db=db,
+        # M8: FEEDBACK_MODE=learning reads its dimension's learnings (needs db; else agno skips it).
+        learning=feedback_learning(learnings, "risk"),
         telemetry=False,  # no run telemetry to os-api.agno.com
     )

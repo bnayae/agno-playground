@@ -9,6 +9,7 @@ from agno.knowledge.knowledge import Knowledge
 from agno_demo.analysts.common import analyst_instructions
 from agno_demo.config import Settings
 from agno_demo.digest import DigestSource
+from agno_demo.learning import feedback_learning
 from agno_demo.models import system2_model
 from agno_demo.tools.prices import price_trend
 
@@ -37,6 +38,7 @@ def build_market_analyst(
     db: BaseDb | None,
     digests: DigestSource | None = None,
     knowledge: Knowledge | None = None,
+    learnings: Knowledge | None = None,
 ) -> Agent:
     return Agent(
         id=MARKET_ANALYST_ID,
@@ -51,5 +53,7 @@ def build_market_analyst(
         db=db,
         markdown=True,
         role="Reads the stock price trend for the Trend Window",
+        # M8: FEEDBACK_MODE=learning reads its dimension's learnings (needs db; else agno skips it).
+        learning=feedback_learning(learnings, "market"),
         telemetry=False,  # no run telemetry to os-api.agno.com
     )

@@ -73,15 +73,21 @@ def build_members(
     db: BaseDb | None,
     digests: DigestSource | None = None,
     knowledge: Knowledge | None = None,
+    learnings: Knowledge | None = None,
 ) -> list[Agent]:
+    """FEEDBACK_MODE picks the feedback channel: digests or learnings, never both (M8)."""
+    if settings.feedback_mode == "learning":
+        digests = None
+    else:
+        learnings = None
     # Typed list: agno types Team.members as a list or a callable, which strict mode cannot read.
     return [
-        build_news_analyst(settings, db, digests, knowledge),
-        build_market_analyst(settings, db, digests, knowledge),
-        build_sentiment_analyst(settings, db, digests, knowledge),
-        build_fundamentals_analyst(settings, db, digests, knowledge),
-        build_risk_analyst(settings, db, digests, knowledge),
-        build_peer_analyst(settings, db, digests, knowledge),
+        build_news_analyst(settings, db, digests, knowledge, learnings),
+        build_market_analyst(settings, db, digests, knowledge, learnings),
+        build_sentiment_analyst(settings, db, digests, knowledge, learnings),
+        build_fundamentals_analyst(settings, db, digests, knowledge, learnings),
+        build_risk_analyst(settings, db, digests, knowledge, learnings),
+        build_peer_analyst(settings, db, digests, knowledge, learnings),
     ]
 
 
@@ -90,6 +96,7 @@ def build_team(
     db: BaseDb | None,
     digests: DigestSource | None = None,
     knowledge: Knowledge | None = None,
+    learnings: Knowledge | None = None,
 ) -> Team:
     # No output_schema: Ollama rejects a JSON schema together with the delegation tools.
     return Team(
@@ -97,8 +104,11 @@ def build_team(
         name="Evaluation Team",
         mode=settings.team_mode,
         model=system2_model(settings, think=True),
-        members=list(build_members(settings, db, digests, knowledge)),
-        instructions=leader_instruction_fn(settings.team_mode, digests),
+        members=list(build_members(settings, db, digests, knowledge, learnings)),
+        # In learning mode the Leader gets no feedback: learnings are per Analyst (M8).
+        instructions=leader_instruction_fn(
+            settings.team_mode, digests if settings.feedback_mode == "digest" else None
+        ),
         tool_call_limit=LEADER_TOOL_CALL_LIMIT.get(settings.team_mode),
         max_iterations=(
             TASKS_MAX_ITERATIONS
