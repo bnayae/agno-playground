@@ -91,7 +91,7 @@ def run_accuracy(
 
 def build_accuracy_eval(input: str, expected: str, model: Model, db: BaseDb | None) -> AccuracyEval:
     # The default judge is OpenAI; telemetry is on by default and ignores AGNO_TELEMETRY.
-    return AccuracyEval(
+    ev = AccuracyEval(
         input=input,
         expected_output=expected,
         model=model,
@@ -100,6 +100,12 @@ def build_accuracy_eval(input: str, expected: str, model: Model, db: BaseDb | No
         telemetry=False,
         show_spinner=False,
     )
+    # agno builds the judge Agent with telemetry on (only AGNO_TELEMETRY turns it off).
+    # Build it here and switch it off, so a run outside the pod sends nothing either.
+    judge = ev.get_evaluator_agent()
+    judge.telemetry = False
+    ev.evaluator_agent = judge
+    return ev
 
 
 def valid_score(result: AccuracyResult | None) -> int | None:
@@ -131,8 +137,11 @@ def calibration(results: Sequence[CaseResult]) -> list[Bucket]:
 
 
 def constant_confidence(results: Sequence[CaseResult]) -> float | None:
-    """The one value when every answered case (at least 2, no errors) gave the same confidence."""
-    values = [r.confidence for r in results]
-    if len(values) < 2 or None in values or len(set(values)) != 1:
+    """The one value when at least 2 answered cases all gave the same confidence.
+
+    Errored cases are left out: one timeout must not hide a constant confidence.
+    """
+    values = [r.confidence for r in results if r.confidence is not None]
+    if len(values) < 2 or len(set(values)) != 1:
         return None
     return values[0]

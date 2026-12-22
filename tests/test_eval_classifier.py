@@ -136,10 +136,19 @@ def test_calibration_keeps_empty_buckets_and_top_edge() -> None:
 def test_constant_confidence_flagged() -> None:
     assert constant_confidence([_res(0.9, True), _res(0.9, False)]) == 0.9
     assert constant_confidence([_res(0.9, True), _res(0.5, False)]) is None
-    assert constant_confidence([_res(0.9, True), _res_error()]) is None
+    assert constant_confidence([_res(0.9, True), _res_error()]) is None  # only 1 answered
+
+
+def test_constant_confidence_ignores_errors() -> None:
+    assert constant_confidence([_res(1.0, True), _res(1.0, False), _res_error()]) == 1.0
 
 
 def test_accuracy_eval_sends_no_telemetry() -> None:
     ev = build_accuracy_eval("q", "technology", Ollama(id="qwen3:1.7b"), None)
     assert ev.telemetry is False
     assert ev.show_spinner is False
+
+
+def test_accuracy_judge_agent_sends_no_telemetry() -> None:
+    ev = build_accuracy_eval("q", "technology", Ollama(id="qwen3:1.7b"), None)
+    assert ev.get_evaluator_agent().telemetry is False

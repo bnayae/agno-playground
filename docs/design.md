@@ -192,7 +192,7 @@ The digest text appears in each span's prompt in the traces. That makes the loop
 `make evals` runs `python -m agno_demo.evals` in the app pod and prints one report. An **Eval** measures the system against known answers; it is not an Evaluation. Exit 0 whenever the report prints; exit 1 only when no Classifier case got an answer (Ollama down) or an exception escaped. Each agno eval also writes to `agno_eval_runs`, so AgentOS lists it (`GET /eval-runs`).
 
 - **Classifier accuracy**: the sector question on 8 frozen Yahoo snapshots (`src/agno_demo/evals/cases.json`, one ticker per sector; re-record with `python -m agno_demo.evals.record`). The label is Yahoo's own sector, lower case: the only Profile answer with an objective truth. Exact match is the score; errors count as wrong. The same adapter runs on gemma3:270m and qwen3:1.7b (ADR 0002). `AccuracyEval` with a local qwen3:1.7b judge adds a 1-10 score next to it, never as the headline.
-- **Confidence vs correctness**: answered cases in buckets 0.0-0.5, 0.5-0.8, 0.8-1.0. When every case has the same confidence, the report says it carries no signal.
+- **Confidence vs correctness**: answered cases in buckets 0.0-0.5, 0.5-0.8, 0.8-1.0. When every answered case has the same confidence, the report says it carries no signal.
 - **Team reliability** (coordinate mode only): one live team run on NVDA with a fixed profile whose Trend Window is `year` (not the Market Analyst's default `quarter`). `ReliabilityEval` checks that the Leader called `delegate_task_to_member` with `member_id="market-analyst"` and that `price_trend` ran. Our own checks add: known member ids, 1-3 delegations, each asked Analyst ran a tool cleanly, and `price_trend` got the profile's window.
 - **Performance**: `PerformanceEval` times a 4-question gemma profile (1 warm-up, 3 runs, no memory: memory would measure the client, not Ollama). Classifier and team times come from the runs above, to save CPU.
 
@@ -285,5 +285,6 @@ Checked against the agno 3.3.4 source and docs on 2026-12-16. Recheck when upgra
 - "Culture" was removed in v3.
 - `AccuracyEval`'s default judge is OpenAI; pass `model=` for a local judge. Ollama does not enforce the judge's 1-10 bounds.
 - `AccuracyEval`, `ReliabilityEval` and `PerformanceEval` default to `telemetry=True` and do not read `AGNO_TELEMETRY`: pass `telemetry=False`.
+- The judge Agent that `AccuracyEval` builds keeps agno's default `telemetry=True` (only `AGNO_TELEMETRY` turns it off). We build it with `get_evaluator_agent()`, set `telemetry=False`, and pass it back as `evaluator_agent`.
 - `ReliabilityEval(team_response=...)` adds every member's tool calls to the Leader's. All delegations are named `delegate_task_to_member`; the Analyst is in `member_id`. A delegation to an unknown id answers "not found" as text and still counts as a clean call.
 - `PerformanceEval` defaults to 10 warm-ups and 50 runs with memory tracking.
