@@ -1,17 +1,23 @@
 from pathlib import Path
 
 import pytest
+from agno.db.base import BaseDb
 from agno.db.sqlite import SqliteDb
+from agno.knowledge.knowledge import Knowledge
+from agno.team import Team
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
+import agno_demo.app as app_module
 from agno_demo.app import build_app
 from agno_demo.config import Settings
+from agno_demo.digest import DigestSource
 from agno_demo.profile import CompanyInfo
 from agno_demo.recall import KnowledgeNoteIndex, NoteIndex, build_recall
 from agno_demo.runner import TeamRunError
 from agno_demo.scorecard import DimensionScore, ScorecardError
 from agno_demo.store import EvaluationStore
+from agno_demo.team import build_team
 from tests.fakes import (
     FakeDecisionModel,
     FakeFetch,
@@ -37,6 +43,7 @@ def _client(
     writer: FakeWriter | None = None,
     store: EvaluationStore | None = None,
     notes: NoteIndex | None = None,
+    learnings: Knowledge | None = None,
 ) -> TestClient:
     db = SqliteDb(db_file=str(tmp_path / "app.db"))
     app = build_app(
@@ -48,6 +55,7 @@ def _client(
         team_runner=runner or FakeTeamRunner(),
         writer=writer or FakeWriter(),
         notes=notes,
+        learnings=learnings,
     )
     return TestClient(app)
 
@@ -402,3 +410,22 @@ def test_no_key_no_auth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.delenv("OS_SECURITY_KEY", raising=False)
     with _client(tmp_path) as client:
         assert client.get("/profile/NVDA").status_code == 200
+
+
+def test_build_app_passes_learnings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded: list[Knowledge | None] = []
+
+    def recording_build_team(
+        settings: Settings,
+        db: BaseDb | None,
+        digests: DigestSource | None = None,
+        knowledge: Knowledge | None = None,
+        learnings: Knowledge | None = None,
+    ) -> Team:
+        recorded.append(learnings)
+        return build_team(settings, db, digests, knowledge, learnings)
+
+    monkeypatch.setattr(app_module, "build_team", recording_build_team)
+    learnings = Knowledge(vector_db=None)
+    _client(tmp_path, learnings=learnings)
+    assert recorded == [learnings]

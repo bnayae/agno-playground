@@ -82,8 +82,9 @@ def build_app(
     writer: Writer | None = None,
     notes: NoteIndex | None = None,
     knowledge: Knowledge | None = None,
+    learnings: Knowledge | None = None,
 ) -> FastAPI:
-    team = build_team(settings, db, store, knowledge)
+    team = build_team(settings, db, store, knowledge, learnings)
     agent_os = AgentOS(
         id="agno-demo",
         name="Agno Demo",
