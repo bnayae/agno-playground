@@ -177,13 +177,27 @@ See [ADR 0004](adr/0004-feedback-digest-before-knowledge.md).
    Every Analyst gets the same Knowledge with `add_knowledge_to_context=True` (no search tool call). The workflow passes `knowledge_filters={"sector": <this run's sector>}` to `Team.run`; agno hands that filter to each member with knowledge. Before the Analyst's model call, agno searches with the delegated task as the query and adds up to 3 notes of that sector to the message in a `<references>` block. Notes of other sectors never match. A run with no sector filter (a chat with the Team in AgentOS) gets no notes. All dimensions of the sector match: the Feedback Digest stays the per-dimension view.
    Facts we rely on (agno 3.3.4): a search error (embedder or database down) is logged and returns no notes, so the run goes on. Filter keys are validated (and possibly dropped) only in the agentic search tool and only with a `contents_db`; we use neither. `Knowledge` creates the table at startup, so the app needs Postgres to start (true since M4).
 
+5. M8 **Learnings** (`FEEDBACK_MODE=learning`, agno `LearningMachine`): `POST /feedback` also saves each note as a learning in `ai.feedback_learnings` (both modes; the mode only decides what the Analysts read). Title `<dimension> feedback on <ticker> (<note_id>)`, text `A reviewer's note on the <dimension> analysis of <ticker>: <note>`, namespace = the dimension. In learning mode each Analyst has `learning=LearningMachine(learned_knowledge=…)` for its dimension, and no Feedback Digest; the Leader gets no feedback. Before the Analyst's model call, agno searches its namespace with the delegated task as the query and puts up to 5 matches in the system message as `<relevant_learnings>`. The store is recall-only: `LearningMode.AGENTIC` with `enable_agent_tools=False` and empty guidance (`RecallOnlyLearnings`). `make feedback-mode M=digest|learning` switches the mode (ConfigMap + restart); `make up` resets it to `digest`.
+
+   | | Feedback Digest (M4) | Learnings (M8) |
+   | --- | --- | --- |
+   | Store | our `public.feedback` table | agno learned-knowledge store on `PgVector` (`ai.feedback_learnings`) |
+   | What reaches the Analyst | average rating + 5 newest notes of its dimension, every ticker | up to 5 notes of its dimension that match the task text by meaning |
+   | Ratings without a note | counted in the average | not stored (no text to learn) |
+   | Leader | every digest | nothing |
+   | Where in the prompt | an instruction line `Feedback Digest (market): …` | a `<relevant_learnings>` block in the system message |
+   | Cost per Analyst run | one SQL query | one embedding call + one vector search |
+   | Trace evidence | `scripts/verify-m4.sh digest_in_trace` | `scripts/verify-m8.sh learning_in_trace` |
+
+   Facts we rely on (agno 3.3.4): `LearningMode.ALWAYS` runs an extraction model call after every run; on qwen3:1.7b it took 130 s and saved invented learnings, so we never use it. AGENTIC's default guidance tells the model to call `search_learnings`/`save_learning`, so a tool-less store must return empty `instructions()`. A save whose title exists returns `True` and writes nothing, so every title holds a note id. Agent learning is silently off without `db`. A recall error is logged and swallowed: only the trace proves delivery.
+
 The digest text appears in each span's prompt in the traces. That makes the loop visible.
 
 ### Control (M6)
 
 - **Review**: the store step has `HumanReview(requires_confirmation=True, confirmation_message="Save this evaluation?")`. Every run pauses after the Scorecard. `POST /evaluate/{ticker}` returns the Scorecard with `status: "paused"` and `review_url`. `GET /review/{run_id}` shows it with **Approve** and **Reject** (plain HTML form). `POST /review/{run_id}` (`decision=approve|reject`) loads the paused run from the workflow db and calls `workflow.continue_run`. Approve saves the Evaluation Run; Reject skips the store step and nothing is saved. Only saved runs can be rated. A second decision gets 409, an unknown run 404.
 - **Guarded Analyst** (chat only, in AgentOS): `get_current_stock_price` has `requires_confirmation`, so the run pauses until a person confirms the call (os.agno.com, or `POST /agents/guarded-analyst/runs/{run_id}/continue` with the confirmed tools). It also has `ReasoningTools` (`think`, `analyze`) and `PromptInjectionGuardrail`. It is not a Team member: a member that pauses inside the workflow is a different flow.
-- **Guardrail on the Team**: `PromptInjectionGuardrail` in `pre_hooks`. It checks only the Team's input: the prompt with the ticker, company name and Company Profile, or a chat message. It does not see instructions (so not the Feedback Digests), the Yahoo business summary (only the Classifier reads it, without a guardrail), or tool results. A match ends the run before any model call and the evaluation fails as `team` (502).
+- **Guardrail on the Team**: `PromptInjectionGuardrail` in `pre_hooks`. It checks only the Team's input: the prompt with the ticker, company name and Company Profile, or a chat message. It does not see instructions (so not the Feedback Digests), the M8 learnings in an Analyst's system message, the Yahoo business summary (only the Classifier reads it, without a guardrail), or tool results. A match ends the run before any model call and the evaluation fails as `team` (502).
 - **ReasoningTools stay off the Leader**: its `tool_call_limit` (3 in coordinate mode) is for delegations.
 - **`OS_SECURITY_KEY`** is opt-in ([ADR 0007](adr/0007-agentos-auth-off-locally.md)). `make auth-on` stores a random key in Secret `os-security` (an optional `secretRef` of the app) and restarts the app; `make auth-off` removes it. With the key, AgentOS answers 401 on every route but `/health`, `/`, `/info` and the docs, including ours. The scripts and make targets send the bearer through `scripts/auth.sh`; a browser cannot, so the review and feedback forms stop working while auth is on.
 
@@ -249,6 +263,7 @@ src/agno_demo/
   recall.py           # Recall: feedback notes in Knowledge (PgVector)
   app.py              # AgentOS app; /profile, /evaluate, /feedback routes
   evals/              # M7 evals: cases, Classifier accuracy, team check, perf, report
+  learning.py         # M8 feedback learnings: recall-only LearningMachine, note index
 deploy/
   base/               # Kustomize base
 Makefile

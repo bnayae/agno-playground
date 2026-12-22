@@ -1,5 +1,13 @@
 # Changelog
 
+## M8: Feedback as learnings (2026-12-22)
+
+- New setting `FEEDBACK_MODE` (`digest`, the default, or `learning`); the app refuses to start on any other value. New ConfigMap key `FEEDBACK_MODE: digest`.
+- `POST /feedback` also saves each note as a learning in the new table `ai.feedback_learnings`. If that fails, the ratings stay saved and the page says "Saved, but recall indexing failed.".
+- New optional `learnings` parameter on `build_app`, `build_team`, `build_members` and every `build_<x>_analyst`. In `learning` mode the Analysts and the Leader get no Feedback Digest.
+- New `make feedback-mode M=digest|learning` and `scripts/verify-m8.sh`; `make verify` runs M0–M8.
+- Not breaking: new parameters have defaults, and `digest` mode keeps today's prompts.
+
 ## M7: Evals (2026-12-22)
 
 - Added `agno_demo.evals` (`python -m agno_demo.evals`) and `make evals`: Classifier accuracy, confidence vs correctness, team reliability and performance in one report. Results also go to agno's `agno_eval_runs` table.

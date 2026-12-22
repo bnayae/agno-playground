@@ -55,6 +55,10 @@ After a code change, run `make app`: it builds, pushes, and restarts the app.
 
 The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.4 GB of models. On a slow network this takes 20+ minutes. Follow it with `make status` and `make logs C=ollama-pull`.
 
+### Feedback as learnings (M8)
+
+`make feedback-mode M=learning` (restarts the app) makes the Analysts read feedback notes from agno's `LearningMachine` instead of the Feedback Digest: each Analyst gets the notes of its dimension that match its task, as `<relevant_learnings>` in its system message (see it in the trace). Notes are saved as learnings in both modes. `make feedback-mode M=digest` (or `make up`) goes back. `scripts/verify-m8.sh` proves it end to end (~10 min).
+
 ### Evals (M7)
 
 `make evals` (~10 min; run `make app` first after code changes) prints one report: Classifier sector accuracy on 8 frozen snapshots (gemma3:270m against qwen3:1.7b, with a local judge score), confidence vs correctness, one team run checked for the right Analysts and the Trend Window, and timings. The scores do not fail the target: it measures. AgentOS also lists the runs (`GET /eval-runs`).
@@ -77,13 +81,14 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | Target | What it does |
 | --- | --- |
 | `make up` | Deploy everything and wait. Safe to run again. |
-| `make verify` | M0–M7 checks (slow: real model runs). |
+| `make verify` | M0–M8 checks (slow: real model runs). |
 | `make app` | Build and push the app image, restart the app. |
 | `make smoke` | One real Market Analyst run through the cluster. |
 | `make profile T=NVDA` | Company Profile for one ticker. |
 | `make evaluate T=NVDA` | Scorecard for one ticker from the Evaluation Workflow (2–8 min). |
 | `make review R=<run_id> D=approve` | Save a paused evaluation (`D=reject` discards it). |
 | `make feedback R=<run_id>` | Port-forward the app and print the feedback form URL. |
+| `make feedback-mode M=learning` | Analysts read feedback as LearningMachine learnings (M8); `M=digest` goes back. Restarts the app. |
 | `make evals` | M7 eval report: Classifier accuracy, team reliability, performance (~10 min). |
 | `make auth-on` / `make auth-off` | Turn `OS_SECURITY_KEY` on or off (lesson, ADR 0007). With it on, browser forms get 401. |
 | `make check` | Lint, type check, unit tests. No cluster needed. |

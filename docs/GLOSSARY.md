@@ -103,3 +103,7 @@ _Avoid_: memory, retrieval, RAG
 **Feedback Digest**:
 The short summary of past Feedback that an Analyst receives before it works: its average rating and its latest notes.
 _Avoid_: memory, history, context
+
+**Learning**:
+A feedback note saved in agno's LearningMachine store for one dimension, recalled by meaning when `FEEDBACK_MODE=learning` (M8).
+_Avoid_: memory

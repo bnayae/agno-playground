@@ -7,7 +7,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -24,7 +24,7 @@ help: ## List targets
 preflight: ## Refuse any cluster but docker-desktop; warn on low Docker RAM
 	@scripts/preflight.sh $(KUBE_CONTEXT) $(NS)
 
-verify: preflight ## Run all M0-M7 checks (includes slow model runs)
+verify: preflight ## Run all M0-M8 checks (includes slow model runs)
 	@scripts/verify-m0.sh all
 	@scripts/verify-m1.sh all
 	@scripts/verify-m2.sh all
@@ -33,6 +33,7 @@ verify: preflight ## Run all M0-M7 checks (includes slow model runs)
 	@scripts/verify-m5.sh all
 	@scripts/verify-m6.sh all
 	@scripts/verify-m7.sh all
+	@scripts/verify-m8.sh all
 
 image: preflight ## Build the app image and push it to the local registry
 	@scripts/registry.sh
@@ -73,6 +74,12 @@ review: preflight ## Approve or reject an evaluation: make review R=<run_id> D=a
 
 evals: preflight ## Run the M7 evals in the app pod and print the report (~12 min; make app first after code changes)
 	@$(KUBECTL) exec deploy/app -- python -m agno_demo.evals
+
+feedback-mode: preflight ## How feedback reaches the Analysts: make feedback-mode M=digest|learning (restarts the app)
+	@case "$(M)" in digest|learning) ;; *) echo "usage: make feedback-mode M=digest|learning"; exit 1 ;; esac
+	$(KUBECTL) patch configmap app-config --type merge -p '{"data":{"FEEDBACK_MODE":"$(M)"}}'
+	$(KUBECTL) rollout restart deploy/app && $(KUBECTL) rollout status deploy/app --timeout=3m
+	@echo "FEEDBACK_MODE=$(M). make up resets it to deploy/base/app.yaml (digest)."
 
 feedback: preflight ## Open the feedback form for one run: make feedback R=<run_id> (Ctrl-C stops)
 	@test -n "$(R)" || { echo "usage: make feedback R=<run_id>  (run_id from make evaluate)"; exit 1; }
