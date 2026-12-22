@@ -11,6 +11,8 @@ data:
   EMBED_MODEL: nomic-embed-text
   # Evaluation Team mode: coordinate, broadcast or tasks (design.md "Team").
   TEAM_MODE: coordinate
+  # How feedback reaches the Analysts (M8): digest or learning. make feedback-mode M=...
+  FEEDBACK_MODE: digest
   OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
   OTEL_SERVICE_NAME: agno-demo-app
   # Backstop for any agent, team or workflow built without telemetry=False.

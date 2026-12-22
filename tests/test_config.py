@@ -51,3 +51,17 @@ def test_team_mode_rejects_unknown() -> None:
     message = str(error.value)
     assert "collaborate" in message
     assert all(mode in message for mode in ("coordinate", "broadcast", "tasks"))
+
+
+def test_feedback_mode_default() -> None:
+    assert Settings.from_env({}).feedback_mode == "digest"
+
+
+def test_feedback_mode_from_env() -> None:
+    assert Settings.from_env({"FEEDBACK_MODE": "learning"}).feedback_mode == "learning"
+
+
+def test_feedback_mode_rejects_unknown() -> None:
+    expected = "FEEDBACK_MODE must be one of digest, learning; got 'lerning'"
+    with pytest.raises(ValueError, match=expected):
+        Settings.from_env({"FEEDBACK_MODE": "lerning"})

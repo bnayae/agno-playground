@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from agno.team.mode import TeamMode
 
@@ -17,6 +18,18 @@ def parse_team_mode(value: str) -> TeamMode:
     raise ValueError(f"TEAM_MODE must be one of {valid}; got '{value}'")
 
 
+# How feedback reaches the Analysts (M8): our Feedback Digest, or agno's LearningMachine.
+FeedbackMode = Literal["digest", "learning"]
+FEEDBACK_MODES: tuple[FeedbackMode, ...] = ("digest", "learning")
+
+
+def parse_feedback_mode(value: str) -> FeedbackMode:
+    for mode in FEEDBACK_MODES:
+        if mode == value:
+            return mode
+    raise ValueError(f"FEEDBACK_MODE must be one of {', '.join(FEEDBACK_MODES)}; got '{value}'")
+
+
 @dataclass(frozen=True)
 class Settings:
     ollama_host: str
@@ -26,6 +39,7 @@ class Settings:
     otlp_endpoint: str
     team_mode: TeamMode
     embed_model: str
+    feedback_mode: FeedbackMode = "digest"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -44,4 +58,5 @@ class Settings:
             otlp_endpoint=env.get("OTEL_EXPORTER_OTLP_ENDPOINT", "http://aspire-dashboard:18889"),
             team_mode=parse_team_mode(env.get("TEAM_MODE", TeamMode.coordinate.value)),
             embed_model=env.get("EMBED_MODEL", "nomic-embed-text"),
+            feedback_mode=parse_feedback_mode(env.get("FEEDBACK_MODE", "digest")),
         )
