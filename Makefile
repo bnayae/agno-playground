@@ -7,7 +7,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -24,7 +24,7 @@ help: ## List targets
 preflight: ## Refuse any cluster but docker-desktop; warn on low Docker RAM
 	@scripts/preflight.sh $(KUBE_CONTEXT) $(NS)
 
-verify: preflight ## Run all M0-M6 checks (includes slow model runs)
+verify: preflight ## Run all M0-M7 checks (includes slow model runs)
 	@scripts/verify-m0.sh all
 	@scripts/verify-m1.sh all
 	@scripts/verify-m2.sh all
@@ -32,6 +32,7 @@ verify: preflight ## Run all M0-M6 checks (includes slow model runs)
 	@scripts/verify-m4.sh all
 	@scripts/verify-m5.sh all
 	@scripts/verify-m6.sh all
+	@scripts/verify-m7.sh all
 
 image: preflight ## Build the app image and push it to the local registry
 	@scripts/registry.sh
@@ -69,6 +70,9 @@ review: preflight ## Approve or reject an evaluation: make review R=<run_id> D=a
 	trap 'kill $$pf 2>/dev/null' EXIT; \
 	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
 	scripts/app-curl.sh -sS -m 60 -X POST "localhost:27777/review/$(R)" --data-urlencode "decision=$(D)"; echo
+
+evals: preflight ## Run the M7 evals in the app pod and print the report (~12 min; make app first after code changes)
+	@$(KUBECTL) exec deploy/app -- python -m agno_demo.evals
 
 feedback: preflight ## Open the feedback form for one run: make feedback R=<run_id> (Ctrl-C stops)
 	@test -n "$(R)" || { echo "usage: make feedback R=<run_id>  (run_id from make evaluate)"; exit 1; }

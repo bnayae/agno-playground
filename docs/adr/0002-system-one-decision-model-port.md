@@ -9,6 +9,8 @@ The Classifier answers typed Decision Questions (Choice, Score) and returns Deci
 
 Result (2026-12-17, M2): the gemma adapter asks one question per Agno agent call. Ollama enforces the label enum (every answer was a valid label), but not numeric bounds, so confidences and scores are normalised in code. Answers are often wrong (NVDA came back as sector "other"). That is the expected quality of a 270M-parameter model, and the reason to compare adapters in M7.
 
+Result (2026-12-22, M7): on 8 frozen Yahoo snapshots, sector exact match was gemma3:270m 4/8 and qwen3:1.7b 8/8 through the same adapter. Both reported confidence 1.00 on every case, so the self-reported confidence is no signal at all. qwen3:1.7b was also faster per question (2.5 s vs 4.3 s on CPU). The port held: swapping the model was one constructor argument.
+
 ## Consequences
 
 - A Jev client or a zero-shot classifier can later replace gemma behind the same port, and we can compare them in traces and evals.

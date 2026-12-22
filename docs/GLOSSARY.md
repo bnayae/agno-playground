@@ -86,6 +86,10 @@ _Avoid_: approval step, check
 A chat-only agent that shows agent controls: its price tool waits for a person's confirmation, it can reason step by step, and a guardrail blocks prompt injection.
 _Avoid_: safe agent, secure agent
 
+**Eval**:
+A measurement of the system against known answers (M7): Classifier accuracy, team reliability, performance. It is not an Evaluation, which scores a company.
+_Avoid_: test, benchmark
+
 ## Feedback
 
 **Feedback**:

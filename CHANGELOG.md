@@ -1,5 +1,11 @@
 # Changelog
 
+## M7: Evals (2026-12-22)
+
+- Added `agno_demo.evals` (`python -m agno_demo.evals`) and `make evals`: Classifier accuracy, confidence vs correctness, team reliability and performance in one report. Results also go to agno's `agno_eval_runs` table.
+- Added `scripts/verify-m7.sh`; `make verify` now runs M0–M7.
+- No breaking change.
+
 ## M6: Review before save (2026-12-21)
 
 - `POST /evaluate/{ticker}` no longer saves the evaluation. It pauses before the store step and the reply adds `status: "paused"` and `review_url: "/review/{run_id}"`. To save, POST the form field `decision=approve` to `/review/{run_id}` (`decision=reject` discards the run). Then `/feedback/{run_id}` works.

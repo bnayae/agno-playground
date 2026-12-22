@@ -187,6 +187,17 @@ The digest text appears in each span's prompt in the traces. That makes the loop
 - **ReasoningTools stay off the Leader**: its `tool_call_limit` (3 in coordinate mode) is for delegations.
 - **`OS_SECURITY_KEY`** is opt-in ([ADR 0007](adr/0007-agentos-auth-off-locally.md)). `make auth-on` stores a random key in Secret `os-security` (an optional `secretRef` of the app) and restarts the app; `make auth-off` removes it. With the key, AgentOS answers 401 on every route but `/health`, `/`, `/info` and the docs, including ours. The scripts and make targets send the bearer through `scripts/auth.sh`; a browser cannot, so the review and feedback forms stop working while auth is on.
 
+### Evals (M7)
+
+`make evals` runs `python -m agno_demo.evals` in the app pod and prints one report. An **Eval** measures the system against known answers; it is not an Evaluation. Exit 0 whenever the report prints; exit 1 only when no Classifier case got an answer (Ollama down) or an exception escaped. Each agno eval also writes to `agno_eval_runs`, so AgentOS lists it (`GET /eval-runs`).
+
+- **Classifier accuracy**: the sector question on 8 frozen Yahoo snapshots (`src/agno_demo/evals/cases.json`, one ticker per sector; re-record with `python -m agno_demo.evals.record`). The label is Yahoo's own sector, lower case: the only Profile answer with an objective truth. Exact match is the score; errors count as wrong. The same adapter runs on gemma3:270m and qwen3:1.7b (ADR 0002). `AccuracyEval` with a local qwen3:1.7b judge adds a 1-10 score next to it, never as the headline.
+- **Confidence vs correctness**: answered cases in buckets 0.0-0.5, 0.5-0.8, 0.8-1.0. When every case has the same confidence, the report says it carries no signal.
+- **Team reliability** (coordinate mode only): one live team run on NVDA with a fixed profile whose Trend Window is `year` (not the Market Analyst's default `quarter`). `ReliabilityEval` checks that the Leader called `delegate_task_to_member` with `member_id="market-analyst"` and that `price_trend` ran. Our own checks add: known member ids, 1-3 delegations, each asked Analyst ran a tool cleanly, and `price_trend` got the profile's window.
+- **Performance**: `PerformanceEval` times a 4-question gemma profile (1 warm-up, 3 runs, no memory: memory would measure the client, not Ollama). Classifier and team times come from the runs above, to save CPU.
+
+First live result (2026-12-22, 514 s): gemma3:270m 4/8 (answered "technology" for JNJ, JPM and XOM), qwen3:1.7b 8/8; judge average 5.5 and 10.0. Both said confidence 1.00 on every case, so self-reported confidence carried no signal. Team: FAILED in 191 s: the Leader asked news, market and sentiment, but the Market Analyst ran `price_trend` with `quarter`: the Leader does not pass the Trend Window on (same in the plan spike). Performance: gemma 4.3 s per question (one 21 s outlier), qwen 2.5 s, profile 6.6 s.
+
 ### Tracing
 
 See [ADR 0005](adr/0005-dual-trace-export.md).
@@ -237,6 +248,7 @@ src/agno_demo/
   feedback_page.py    # feedback form HTML and form parsing
   recall.py           # Recall: feedback notes in Knowledge (PgVector)
   app.py              # AgentOS app; /profile, /evaluate, /feedback routes
+  evals/              # M7 evals: cases, Classifier accuracy, team check, perf, report
 deploy/
   base/               # Kustomize base
 Makefile
@@ -271,3 +283,7 @@ Checked against the agno 3.3.4 source and docs on 2026-12-16. Recheck when upgra
 - `Knowledge.insert()` replaces the removed `add_content*` methods.
 - `DuckDuckGoTools` methods are `web_search` and `search_news`.
 - "Culture" was removed in v3.
+- `AccuracyEval`'s default judge is OpenAI; pass `model=` for a local judge. Ollama does not enforce the judge's 1-10 bounds.
+- `AccuracyEval`, `ReliabilityEval` and `PerformanceEval` default to `telemetry=True` and do not read `AGNO_TELEMETRY`: pass `telemetry=False`.
+- `ReliabilityEval(team_response=...)` adds every member's tool calls to the Leader's. All delegations are named `delegate_task_to_member`; the Analyst is in `member_id`. A delegation to an unknown id answers "not found" as text and still counts as a clean call.
+- `PerformanceEval` defaults to 10 warm-ups and 50 runs with memory tracking.
