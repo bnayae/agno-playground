@@ -367,7 +367,7 @@ You should see one line `pulling <source> as <alias>` for each model, the progre
    kubectl --context docker-desktop -n agno-demo exec deploy/ollama -- ollama list
    ```
 
-   You should see the same models with the same IDs. In our run, each table in Postgres also kept its number of rows. The Traces page of the Aspire dashboard was empty: the earlier traces were gone from it.
+   You should see the same models with the same IDs. In our run, each table in the schema `ai`, where Agno keeps its data, also kept its number of rows. The Traces page of the Aspire dashboard was empty. The earlier traces were gone.
 
 </Steps>
 
@@ -382,7 +382,7 @@ This takes about a minute when everything is on disk. You should see eight lines
 If `make ports` was running, stop it and start it again after this script.
 
 <Aside type="caution">
-One thing on this page was not run as written on the test machine. `make ports` was replaced by `kubectl port-forward` commands, so no step that uses its terminal was run. The dashboard steps were checked on screen on 2026-12-23.
+One thing on this page was not run as written on the test machine. `make ports` was replaced by `kubectl port-forward` commands. So we also did not run the steps that stop `make ports` or start it again. The dashboard steps were checked on screen on 2026-12-23.
 </Aside>
 
 <Tested date="2026-12-23" model="qwen3:0.6b" />
