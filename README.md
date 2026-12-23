@@ -119,5 +119,5 @@ Not yet tested here: the pull from Hugging Face, and whether Ollama accepts `thi
 
 ## Commands
 
-Take dowwn the demo when not in used
+Take down the demo when not in use
 `kubectl scale deploy --all -n agno-demo --replicas=0`
