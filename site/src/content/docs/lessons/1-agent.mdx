@@ -1,8 +1,323 @@
 ---
 title: "An agent, its tools and its model"
-description: "Build an agent with tools and a model."
+description: "What an Agno agent is, how it gets its model and its tools, and what happens in one run."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Steps, Aside } from '@astrojs/starlight/components';
+import Tested from '../../../components/Tested.astro';
+
+## What Agno gives you
+
+An Agno `Agent` joins a model, instructions and tools. On each run it builds the message for the model, runs the tools that the model asks for, and returns the answer. AgentOS serves your agents over HTTP and records what each run did. The Agno docs say more in [What are Agents?](https://docs.agno.com/agents/overview).
+
+This lesson uses the [Market Analyst](/agno-playground/reference/glossary/) as the sample. It answers questions about share prices, but the path of the run is the same for any agent with a tool.
+
+## Before you start
+
+- You did [lesson 0](/agno-playground/lessons/0-local-kubernetes/), and `make up` finished without an error.
+- You are in the `agno-playground` folder, on the branch `main`.
+
+## Run it
+
+### From the terminal
+
+These steps need no account.
+
+<Steps>
+
+1. Open the ports in a second terminal, and leave the command running.
+
+   ```bash
+   make ports
+   ```
+
+   You should see the addresses of the app, the Aspire dashboard, Postgres and Ollama.
+
+2. Send one test question to the agent.
+
+   ```bash
+   make smoke
+   ```
+
+   The script says that one run on CPU takes 20 seconds to 3 minutes. Then you should see `PASS smoke`. This means that the model called a tool and gave an answer that is not empty.
+
+3. Ask the agent yourself, and print the parts of the reply that matter here.
+
+   ```bash
+   curl -sS -m 600 http://localhost:7777/agents/market-analyst/runs \
+     -F 'message=What is the NVDA price trend over the last year?' \
+     -F stream=false | python3 -c '
+   import json, sys
+   run = json.load(sys.stdin)
+   print("run_id:", run["run_id"])
+   print("model: ", run["model"])
+   for tool in run["tools"]:
+       print("tool:  ", tool["tool_name"], tool["tool_args"])
+       print("result:", tool["result"])
+   print("answer:", run["content"])'
+   ```
+
+   This takes about as long as `make smoke`. You should see the id of the run, the model, one or more tool calls with their arguments and results, and the answer. The numbers and the words change from run to run. Sample output, with the result cut short:
+
+   ```text
+   run_id: 0c6ab23e-f0a7-4564-b380-f2bd04cb26a1
+   model:  qwen3:0.6b
+   tool:   price_trend {'symbol': 'NVDA', 'window': 'year'}
+   result: {"symbol": "NVDA", "window": "year", "start": 189.78, "end": 134.93, "change_pct": -28.9, "min": 125.33, "max": 233.58, ...}
+   answer: The NVDA stock price trend over the last year showed a decrease of 28.9% over the period. The highest price was $134.93, and the lowest was $125.33. The trend is classified as flat.
+   ```
+
+   Compare the answer with the result. The tool gave the right numbers, but this very small model misread them: the highest price was 233.58, and a fall of 28.9% is not flat. A trace lets you find such mistakes.
+
+4. Open the Aspire dashboard at `http://localhost:18888`, go to **Traces**, and open the newest trace with the name `Market_Analyst.arun`.
+
+   You should see four spans: the agent, a model call, the tool, and a second model call. A span is one timed step of a run. If the model asked for more tools, there are more spans.
+
+</Steps>
+
+### From the control plane
+
+The control plane is Agno's web page for AgentOS. Your browser connects directly to the app on your machine. This part needs an Agno account. You can skip it: the rest of the lesson does not use it.
+
+<Aside type="caution">
+These control plane steps were checked against Agno's documentation on 2026-12-23. They were not run.
+</Aside>
+
+<Steps>
+
+1. Open [os.agno.com](https://os.agno.com) and sign in with an Agno account. Keep `make ports` running.
+
+2. Choose **Connect OS**. If you connected an app before, open the AgentOS selector and choose **New AgentOS → Connect**.
+
+3. Select **Local** and enter `http://localhost:7777` as the endpoint.
+
+4. Name the connection **Local AgentOS** and choose **Connect**.
+
+   You should see the name of the connection in the top bar.
+
+5. Open **Chat**, start a new chat, select **Market Analyst** and ask: "What is the NVDA price trend over the last year?"
+
+   Your message starts a run on your own cluster.
+
+6. Open **Traces**, choose a time range that includes your question, and open the run.
+
+   You should see the spans of the run. **Tree** shows which agent called each model and tool. **Timeline** shows how long each call took.
+
+</Steps>
+
+## Follow the path
+
+This is the path of the run in step 3, read from its trace. Open each span in Aspire and compare.
+
+```text
+Market_Analyst.arun        the agent
+├── Ollama.ainvoke         first model call: "call price_trend"
+├── price_trend            the tool, run by Agno
+└── Ollama.ainvoke         second model call: the answer
+```
+
+The `a` in `arun` and `ainvoke` stands for async. AgentOS runs the agent this way. In later lessons, code that calls the agent with `run` gives spans with the names `Market_Analyst.run` and `Ollama.invoke`.
+
+<Steps>
+
+1. **The request arrives.** You sent `POST /agents/market-analyst/runs`. AgentOS finds the agent by its id, `market-analyst`, and starts it. The span `Market_Analyst.arun` holds your question in `input.value` and the final answer in `output.value`.
+
+2. **Agno calls the model for the first time.** Open the first `Ollama.ainvoke` span. `llm.model_name` is the model, `qwen3:0.6b`. Agno sent three things:
+
+   - A **system message**. Agno built it from the settings of the agent: its role, its instructions, and a line about markdown.
+   - A **user message**: your question, unchanged.
+   - The **tool definitions**, in `llm.tools.0.tool.json_schema`: the name `price_trend`, what it does, and its two parameters, `symbol` and `window`.
+
+3. **The model asks for a tool.** The output of this span has no answer text. It is a request: call `price_trend` with `{"symbol": "NVDA", "window": "year"}`. The model only asks. It cannot run anything itself.
+
+4. **Agno runs the tool.** The `price_trend` span shows the arguments in `input.value` and the result in `output.value`. This is a Python function in the app's pod, and it reads Yahoo Finance.
+
+5. **Agno calls the model again.** The input of the second `Ollama.ainvoke` span has four messages: the same two, then the tool request, then the tool result. The model remembers nothing between calls, so Agno sends everything again. This time the model gives text, and the run ends.
+
+6. **Agno stores the run.** The run goes to the table `ai.agno_runs` in Postgres, and its session (the conversation it belongs to) to `ai.agno_sessions`. The spans go to two places: Postgres, where AgentOS reads them, and the Aspire dashboard.
+
+</Steps>
+
+On `main` the tool is `price_trend`, which gives the model a short summary of the prices. [Lesson 3](/agno-playground/lessons/3-team/) brought it in, together with the role and the Trend Window line that you see in the system message. The code from `m1` below does not have them yet: it uses a ready-made toolkit.
+
+## The technique
+
+### The agent is a list of settings
+
+{/* sample: m1:src/agno_demo/analysts/market.py#L12-L32 */}
+```python title="src/agno_demo/analysts/market.py (as of m1)"
+INSTRUCTIONS = [
+    "Always call the price tools before you answer.",
+    "State the trend (up, down or flat) and the period it covers.",
+    "Give numbers from the tools. Do not give investment advice.",
+]
+
+
+def market_tools() -> list[YFinanceTools]:
+    return [YFinanceTools(enable_stock_price=True, enable_historical_prices=True)]
+
+
+def build_market_analyst(settings: Settings, db: BaseDb | None) -> Agent:
+    return Agent(
+        id=MARKET_ANALYST_ID,
+        name="Market Analyst",
+        model=system2_model(settings, think=False),
+        tools=list(market_tools()),
+        instructions=INSTRUCTIONS,
+        db=db,
+        markdown=True,
+    )
+```
+
+Lessons 2, 3, 4, 5 and 8 changed this file: see [market.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/analysts/market.py).
+
+- `id` becomes part of the address: `/agents/market-analyst/runs`.
+- `tools` takes toolkits, plain Python functions, or both. `YFinanceTools` is a toolkit that comes with Agno. The two `enable_` flags choose which of its functions become tools. Fewer tools mean a shorter prompt and an easier choice for a small model.
+- `instructions` tell the model to use the tool first. Without a tool call, the model could only guess the prices.
+- `db` is where Agno saves the runs and sessions.
+
+### The model is one argument
+
+The function `system2_model` returns Agno's `Ollama` model class. It sets four things:
+
+| Argument | Value in this demo | Why |
+| --- | --- | --- |
+| `id` | `SYSTEM2_MODEL` from `deploy/base/app.yaml`, now `qwen3:0.6b` | You can change the model without a change in the code. |
+| `host` | `OLLAMA_HOST`, now `http://ollama:11434` | The model server is a service in the same cluster. |
+| `timeout` | 300 seconds | A model on CPU is slow. |
+| `request_params` | `{"think": False}` | Thinking is off, to save CPU. |
+
+Agno passes everything in `request_params` on to Ollama. You can see it in the trace: `llm.invocation_parameters` is `{"think": false}`.
+
+The next section, "Thinking stays outside Agno", says what you miss if you leave thinking on. [The model inside Agno](/agno-playground/concepts/the-model/) says more about the model, and [Switch a model](/agno-playground/how-to/switch-a-model/) shows how to use another one.
+
+### Thinking stays outside Agno
+
+`qwen3` can write its thoughts before it answers. Ollama returns them in a field of their own, `thinking`. Agno does not read this field. It only finds thoughts that are inside `<think>` tags in the answer text. So with thinking on, you pay the CPU time, but the thoughts do not reach your run.
+
+### AgentOS serves the agent
+
+{/* sample: m1:src/agno_demo/app.py#L11-L19 */}
+```python title="src/agno_demo/app.py (as of m1)"
+def build_app(settings: Settings, db: BaseDb) -> FastAPI:
+    agent_os = AgentOS(
+        id="agno-demo",
+        name="Agno Demo",
+        db=db,
+        agents=[build_market_analyst(settings, db)],
+        tracing=True,
+    )
+    return agent_os.get_app()
+```
+
+Lessons 2, 3, 4, 5, 6 and 8 changed this file: see [app.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/app.py).
+
+You give AgentOS a list of agents, and `get_app()` returns a normal FastAPI app with the routes for them. The app runs in the `app` pod like any other Python web app: for Kubernetes it is a plain Deployment and Service, in `deploy/base/app.yaml`.
+
+`tracing=True` turns on the record of each run in the database. The demo also sends the same spans to Aspire: it lets Agno set up tracing first, and then adds a second exporter. The order matters, and [design decision (ADR) 0005](/agno-playground/reference/decisions/0005-dual-trace-export/) says why.
+
+## Use it yourself
+
+Here is the same pattern with another topic: one model, one function as a tool, served by AgentOS.
+
+```python title="support_agent.py"
+from agno.agent import Agent
+from agno.db.sqlite import SqliteDb
+from agno.models.ollama import Ollama
+from agno.os import AgentOS
+
+
+def ticket_status(ticket_id: str) -> str:
+    """Look up the status of a support ticket.
+
+    Args:
+        ticket_id: The ticket number, for example T-100.
+    """
+    return f"{ticket_id} is open and waits for the customer."
+
+
+db = SqliteDb(db_file="agno.db")
+
+agent = Agent(
+    id="support-agent",
+    name="Support Agent",
+    model=Ollama(
+        id="qwen3:0.6b",
+        host="http://localhost:11434",
+        timeout=300,
+        request_params={"think": False},
+    ),
+    tools=[ticket_status],
+    instructions=["Always call ticket_status before you answer."],
+    db=db,
+    telemetry=False,
+)
+
+agent_os = AgentOS(agents=[agent], db=db, tracing=True, telemetry=False)
+app = agent_os.get_app()
+```
+
+You do not need to run it now. [Deploy your own agent to the cluster](/agno-playground/how-to/deploy-your-own-agent/) shows how to bring your own agent to Kubernetes.
+
+Things to watch:
+
+- **The docstring is part of the prompt.** Agno builds the tool definition from the function name, the type hints and the docstring. Write them for the model.
+- **Keep tool results short.** The result goes back into the prompt. In this demo, a full price history was too long for the model's context of 8192 tokens. That is why `price_trend` returns a summary.
+- **Return a clear text when a tool finds nothing.** The model reads it like any other result.
+- **Turn telemetry off if you want no calls to Agno's servers.** The demo sets `telemetry=False` in the code and `AGNO_TELEMETRY=false` in the ConfigMap.
+
+## Try it
+
+Both changes need only another question. Nothing in the cluster changes.
+
+### Another ticker and another period
+
+Run the command of step 3 again with this message:
+
+```bash
+curl -sS -m 600 http://localhost:7777/agents/market-analyst/runs \
+  -F 'message=What is the JNJ price trend over the last 5 days?' \
+  -F stream=false | python3 -c '
+import json, sys
+run = json.load(sys.stdin)
+for tool in run["tools"]:
+    print(tool["tool_name"], tool["tool_args"])
+    print(tool["result"])
+print(run["content"])'
+```
+
+You should see other arguments: `JNJ`, and `week` for the period. Your text did not name a tool or a parameter. The model filled in `symbol` and `window` from your question and the tool definition. If the result is `No price data for JNJ (week)`, see the section "If it fails" below. Now find the same arguments in Aspire, in the `price_trend` span of the new trace.
+
+### A ticker that does not exist
+
+Change the question to `What is the ZZZZQQ price trend over the last year?` and run the command again. You should see the tool result `No price data for ZZZZQQ (year)`. Agno sends this text to the model like any other result. The run does not fail, so check the tool result before you trust an answer.
+
+## Check
+
+```bash
+scripts/verify-m1.sh all
+```
+
+You should see eight lines that start with `PASS`. The script makes a model run of its own, so it takes as long as `make smoke` and a little more.
+
+<Tested date="2026-12-23" model="qwen3:0.6b" />
+
+## If it fails
+
+- **`make ports` warns that port 18888 is in use.** Press Ctrl-C, run `make ports ASPIRE_UI_PORT=18898`, and open `http://localhost:18898`.
+- **`make ports` warns that port 7777 is in use.** Press Ctrl-C, run `make ports APP_PORT=7778`, and use port 7778 in the commands of this lesson.
+- **The tool result is `No price data for NVDA`.** The app could not reach Yahoo Finance, or Yahoo sent a day without a price: `price_trend` then drops the whole period. Check your network, or ask about the last year. The lesson still works: the path of the run is the same.
+- **`FAIL smoke` says "empty answer or no tool call".** `qwen3` can return an empty answer ([Agno issue 12421](https://github.com/agno-agi/agno/issues/12421)). Run `make smoke` again. If it keeps failing, [switch the model](/agno-playground/how-to/switch-a-model/).
+- **A run times out.** The machine is busy. Close heavy programs and try again.
+- **`FAIL app_code`.** The pod runs older code than your `src/` folder. Run `make app`.
+- **The trace is not in Aspire yet.** The app sends spans to Aspire every 5 seconds. Wait a moment and look again.
+
+[Troubleshooting](/agno-playground/reference/troubleshooting/) has more.
+
+## Go deeper
+
+- Concepts: [Agents and tools](/agno-playground/concepts/agents-and-tools/), [The model inside Agno](/agno-playground/concepts/the-model/), [The path of a run](/agno-playground/concepts/path-of-a-run/), [Tracing](/agno-playground/concepts/tracing/).
+- Decisions: [ADR 0001, local models](/agno-playground/reference/decisions/0001-local-models-cpu-ollama-in-kubernetes/), [ADR 0005, two trace exports](/agno-playground/reference/decisions/0005-dual-trace-export/).
+- Agno docs: [Building agents](https://docs.agno.com/agents/building-agents), [Tools](https://docs.agno.com/tools/overview), [Ollama](https://docs.agno.com/models/providers/local/ollama/overview), [Run AgentOS locally](https://docs.agno.com/agent-os/run-your-os).
+
+Next: [Lesson 2, Typed answers from a model](/agno-playground/lessons/2-typed-answers/).

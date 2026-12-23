@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "list": "capabilities",
+    "match": "Agent + toolkits",
+    "page": "lessons/1-agent",
+    "section": "The agent is a list of settings"
+  },
+  {
+    "list": "capabilities",
+    "match": "AgentOS",
+    "page": "lessons/1-agent",
+    "section": "AgentOS serves the agent"
+  },
+  {
+    "list": "facts",
+    "match": "Ollama's `thinking` field",
+    "page": "lessons/1-agent",
+    "section": "Thinking stays outside Agno"
+  }
+]
