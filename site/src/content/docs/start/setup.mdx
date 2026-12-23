@@ -7,7 +7,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 You need no account for this setup. The models, the database and the app all run on your machine, and no part asks you to log in. The agents read free web sources, such as Yahoo Finance, that need no API key.
 
-One optional part of [lesson 1](/agno-playground/lessons/1-agent/) needs a sign-in: the AgentOS control plane, a web page at `os.agno.com`. The lesson teaches it as its own step.
+Some lessons also use the AgentOS control plane, a web page at `os.agno.com`, which needs an Agno account. [Lesson 1](/agno-playground/lessons/1-agent/) teaches the sign-in as its own step. You can still finish every lesson from the terminal.
 
 Tested on macOS on Apple silicon with Docker Desktop Kubernetes.
 
@@ -16,7 +16,7 @@ Tested on a clean checkout: not yet.
 ## What you need
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Kubernetes turned on. The Kubernetes context must be `docker-desktop`. The demo was built on the `kind` mode of Docker Desktop Kubernetes.
-- More than 8 GB of memory for Docker. The pods reserve about 8.3 GB together. The machine the demo was built on gives Docker about 11.7 GB.
+- Enough memory for Docker: 8 GB is not enough. The demo's pods reserve about 8.3 GB, and the pods of Kubernetes itself need some too. About 11.7 GB is known to work.
 - `git`, `kubectl` and `make`. Some `make` targets also use `curl` and `python3`.
 - [`uv`](https://docs.astral.sh/uv/), only if you want to run `make check` (the lint and unit tests).
 
@@ -53,15 +53,7 @@ Every `make` target that uses the cluster refuses any Kubernetes context except 
 
    At the end you should see four pods with the status `Running`: `app`, `ollama`, `postgres` and `aspire-dashboard`. The `ollama-pull` pod should be `Completed`.
 
-4. Ask one agent one question. This shows that the app, the model and the tools work together. [Lesson 1](/agno-playground/lessons/1-agent/) explains what happens in this run.
-
-   ```bash
-   make smoke
-   ```
-
-   You should see `PASS smoke`. The script says that one run takes 20 seconds to 3 minutes on CPU. If you see `FAIL smoke`, the model may have given an empty answer: run the command again.
-
-5. Open the parts to your machine. Leave this command running, and stop it with Ctrl-C.
+4. Open the parts to your machine. Leave this command running, and stop it with Ctrl-C.
 
    ```bash
    make ports
@@ -84,7 +76,7 @@ These addresses work while `make ports` runs.
 
 If another program uses port 18888, `make ports` warns you. Press Ctrl-C and run `make ports ASPIRE_UI_PORT=18898`. If port 7777 is the problem, run `make ports APP_PORT=7778`.
 
-The app has no login because only your machine can reach it. Do not open it to a network as it is. [ADR 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says why.
+The app has no login because only your machine can reach it. Do not open it to a network as it is. [Design decision (ADR) 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says why.
 
 ## Stop the demo
 

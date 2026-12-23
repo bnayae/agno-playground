@@ -29,7 +29,7 @@ Short on time? Read the first section and do **Run it** and **Follow the path**.
 
 ## The code you run and the code you read
 
-You run on `main`, the samples show the code as it was at each step.
+You run on `main`. The samples show the code as it was at each step.
 
 The demo was built in nine steps, and the git tags `m0` to `m8` mark them. Lesson 1 shows code from `m1`, lesson 2 from `m2`, and so on. A sample from an early step can be shorter than the file on `main`, because it does not have the later parts yet. Its title tells you the step, for example "(as of m1)".
 
@@ -42,10 +42,9 @@ The models run on CPU, so most of your time goes into waiting for them.
 | What you run | Lessons | Time |
 | --- | --- | --- |
 | One question to one agent | 1 | 20 seconds to 2 minutes |
-| One Company Profile | 2 | about 7 seconds, when the model is already loaded |
-| One evaluation of a company | 3, 4, 5, 6, 8 | 2 to 8 minutes, about 3 in the default mode |
+| The four model answers of one Company Profile | 2 | about 7 seconds when the model is loaded, plus the time to get the web data |
+| One evaluation of a company | 3, 4, 5, 6, 8 | 2 to 8 minutes, about 3 in the default [team mode](/agno-playground/concepts/team-modes/) (`coordinate`) |
 | The evals report | 7 | 10 to 12 minutes |
-| The check script of lesson 8 | 8 | about 10 minutes |
 
 These times come from the project's README, `Makefile` and design notes. Except for the Company Profile, the agents used the model `qwen3:1.7b` in those runs. The demo now starts with the smaller `qwen3:0.6b`, so your times can be different. A busy machine makes every run slower. In the worst case a run times out, so close heavy programs first.
 

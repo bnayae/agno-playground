@@ -28,7 +28,7 @@ The demo has its own names for its parts. Each name links to the [glossary](/agn
    Feedback form  ──►  feedback table  ──►  Feedback Digest on next run
 ```
 
-The demo uses two Agno styles together. The workflow outside is fixed: the same steps run in the same order. The team inside is free: a model decides which agents work. [ADR 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/) explains this choice.
+The demo uses two Agno styles together. The workflow outside is fixed: the same steps run in the same order. The team inside is free: a model decides which agents work. [Design decision (ADR) 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/) explains this choice.
 
 ## The path of one evaluation
 
@@ -38,7 +38,7 @@ The demo uses two Agno styles together. The workflow outside is fixed: the same 
 
 2. **Classify** ([lesson 2](/agno-playground/lessons/2-typed-answers/)). The code gets facts about the company from Yahoo Finance, and the [Classifier](/agno-playground/reference/glossary/), a fast [System 1](/agno-playground/reference/glossary/) agent, answers four typed [Decision Questions](/agno-playground/reference/glossary/) about them. The answers are the [Company Profile](/agno-playground/reference/glossary/): sector, stage, risk tier and [Trend Window](/agno-playground/reference/glossary/), the period of price history that matters.
 
-3. **Delegate** ([lesson 3](/agno-playground/lessons/3-team/)). The [Leader](/agno-playground/reference/glossary/) of the [Evaluation Team](/agno-playground/reference/glossary/), a slower [System 2](/agno-playground/reference/glossary/) agent, reads the Company Profile and chooses which [Analysts](/agno-playground/reference/glossary/) to ask. There are six, and in the default mode it can ask at most three.
+3. **Delegate** ([lesson 3](/agno-playground/lessons/3-team/)). The [Leader](/agno-playground/reference/glossary/) of the [Evaluation Team](/agno-playground/reference/glossary/), a slower [System 2](/agno-playground/reference/glossary/) agent, reads the Company Profile and chooses which [Analysts](/agno-playground/reference/glossary/) to ask. There are six, and in the default [team mode](/agno-playground/concepts/team-modes/) (`coordinate`) it can ask at most three.
 
 4. **Study** ([lesson 1](/agno-playground/lessons/1-agent/)). Each chosen Analyst studies one [Dimension](/agno-playground/reference/glossary/) of the company, such as news or market, with its own tools. If people rated earlier runs, it also reads what they said (see step 9).
 
@@ -50,7 +50,7 @@ The demo uses two Agno styles together. The workflow outside is fixed: the same 
 
 8. **Rate** ([lesson 4](/agno-playground/lessons/4-workflow/)). `make feedback R=<run_id>` prints the address of a web form. There you give [Feedback](/agno-playground/reference/glossary/): a rating from 1 to 5 and an optional note for each Dimension you want to rate.
 
-9. **Use the ratings next time** ([lesson 4](/agno-playground/lessons/4-workflow/) and [lesson 5](/agno-playground/lessons/5-knowledge/)). On the next run, each Analyst gets a [Feedback Digest](/agno-playground/reference/glossary/): the average rating and the newest notes for its Dimension. It also gets [Recall](/agno-playground/reference/glossary/): up to three notes on companies in the same sector, found by a search by meaning.
+9. **Use the ratings next time** ([lesson 4](/agno-playground/lessons/4-workflow/) and [lesson 5](/agno-playground/lessons/5-knowledge/)). On the next run, of any company, each Analyst gets a [Feedback Digest](/agno-playground/reference/glossary/): the average rating and the newest notes for its Dimension. It also gets [Recall](/agno-playground/reference/glossary/): up to three notes on companies in the same sector, found by a search by meaning.
 
 </Steps>
 
@@ -77,7 +77,7 @@ If `members_called` is empty, no Analyst ran. The scores then come only from the
 
 ## What runs in the cluster
 
-Five parts run in Kubernetes. [Lesson 0](/agno-playground/lessons/0-local-kubernetes/) starts them.
+Five parts run in Kubernetes. You start them on the [next page](/agno-playground/start/setup/), and [lesson 0](/agno-playground/lessons/0-local-kubernetes/) explains them.
 
 | Part | What it does |
 | --- | --- |
