@@ -82,3 +82,14 @@ test('an extra or repeated ## section is a problem, a deeper heading is not', ()
   assert.deepEqual(lessonProblems(`${page}\n## Check\n`), ['section "Check" appears twice']);
   assert.deepEqual(lessonProblems(`${page}\n## Check\n\n## Check\n`), ['section "Check" appears twice']);
 });
+
+test('the Tested line may be indented or appear twice', () => {
+  const tested = '<Tested date="2026-12-24" model="qwen3:0.6b" />';
+  assert.deepEqual(lessonProblems(lesson(LESSON_SECTIONS, `  ${tested}`)), []);
+  assert.deepEqual(lessonProblems(lesson(LESSON_SECTIONS, `${tested}\n${tested}`)), []);
+});
+
+test('closing #s on a heading fail the lesson instead of passing it', () => {
+  const page = lesson(LESSON_SECTIONS).replace('## Check\n', '## Check ##\n');
+  assert.deepEqual(lessonProblems(page), ['missing section "Check"', 'unknown section "Check ##"']);
+});

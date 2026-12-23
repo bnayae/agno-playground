@@ -6,7 +6,7 @@ import { textLines } from './check-map.ts';
 export const STUB_MARKER = 'This page is not written yet.';
 
 /** The `##` headings of every lesson, in order. */
-export const LESSON_SECTIONS = [
+export const LESSON_SECTIONS: readonly string[] = [
   'What Agno gives you',
   'Before you start',
   'Run it',
@@ -17,7 +17,7 @@ export const LESSON_SECTIONS = [
   'Check',
   'If it fails',
   'Go deeper',
-] as const;
+];
 
 const SECTION_HEADING = /^[ \t]*##[ \t]+(.*)$/;
 const TESTED_LINE = /^<Tested date="\d{4}-\d{2}-\d{2}" model="[^"]*[^" \t][^"]*" \/>$/;
@@ -31,11 +31,10 @@ export function isStub(mdx: string): boolean {
 export function lessonProblems(mdx: string): string[] {
   const lines = textLines(mdx);
   const found = lines.flatMap((line) => SECTION_HEADING.exec(line)?.[1]?.trim() ?? []);
-  const known: readonly string[] = LESSON_SECTIONS;
   const problems: string[] = [];
-  for (const [index, section] of known.entries()) {
+  for (const [index, section] of LESSON_SECTIONS.entries()) {
     const at = found.indexOf(section);
-    const previous = known[index - 1];
+    const previous = LESSON_SECTIONS[index - 1];
     if (at === -1) {
       problems.push(`missing section "${section}"`);
     } else if (previous !== undefined && at < found.indexOf(previous)) {
@@ -43,7 +42,7 @@ export function lessonProblems(mdx: string): string[] {
     }
   }
   for (const name of new Set(found)) {
-    if (!known.includes(name)) {
+    if (!LESSON_SECTIONS.includes(name)) {
       problems.push(`unknown section "${name}"`);
     } else if (found.indexOf(name) !== found.lastIndexOf(name)) {
       problems.push(`section "${name}" appears twice`);
