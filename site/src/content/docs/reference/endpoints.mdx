@@ -1,8 +1,85 @@
 ---
 title: "Endpoints"
-description: "The HTTP endpoints of the demo app."
+description: "The addresses of the demo: on your machine, in the app and inside the cluster."
 ---
 
-:::caution
-This page is not written yet.
-:::
+An endpoint is an address where a part of the demo answers. This page was written from the `Makefile`, the files in `deploy/base/` and the routes of the app.
+
+## On your machine
+
+These addresses work while `make ports` runs. It uses `kubectl port-forward`, which connects a port on your machine to a part in the cluster.
+
+| Part | Address | Notes |
+| --- | --- | --- |
+| App (AgentOS) | `http://localhost:7777` | Agno's HTTP API for the agents and the team, and the demo's own routes. No login. |
+| Aspire dashboard | `http://localhost:18888` | Shows the traces, the records of what each run did. No login. |
+| Postgres | `localhost:5432` | User `agno`, password `agno`, database `agno`. The `pgvector` extension is on. |
+| Ollama | `http://localhost:11434` | The model server. `deploy/base/models.env` lists its models. |
+
+**Auth is off** in this local deployment, so the app asks for no key. Port-forward listens only on your own machine. Do not open these ports to a network: [ADR 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says why.
+
+### When a port is taken
+
+`make ports` warns you when port 7777 or 18888 is in use. Press Ctrl-C and choose another port:
+
+```bash
+make ports APP_PORT=7778
+make ports ASPIRE_UI_PORT=18898
+```
+
+It does not warn for ports 5432 and 11434, and these two cannot be changed with a setting. Stop your own Postgres or Ollama before you run `make ports`.
+
+## Routes of the app
+
+### The demo's own routes
+
+The demo adds these routes to the app that AgentOS builds. Put `http://localhost:7777` in front.
+
+| Route | What it does |
+| --- | --- |
+| `GET /profile/{ticker}` | Returns the [Company Profile](/agno-playground/reference/glossary/) as JSON. |
+| `POST /evaluate/{ticker}` | Runs the [Evaluation Workflow](/agno-playground/reference/glossary/) (2 to 8 minutes). Returns the Scorecard and a `run_id`. The run then waits for a review. |
+| `GET /review/{run_id}` | A page with the Scorecard and the buttons Approve and Reject. |
+| `POST /review/{run_id}` | Takes the form field `decision`, with the value `approve` or `reject`. |
+| `GET /feedback/{run_id}` | The feedback form of a run that was approved. |
+| `POST /feedback/{run_id}` | Saves the ratings and notes of the form. |
+
+The review routes give the status 409 for a run that is not waiting for a review, and 404 for an unknown run. The feedback routes give 404 for a run that was not saved.
+
+### Routes from AgentOS
+
+You write no code for these. The app has many more: `/docs` lists all of them.
+
+| Route | What it does |
+| --- | --- |
+| `GET /health` | Says that the app is up. Kubernetes uses it to see if the app is ready. |
+| `GET /docs` | A page that lists every route of the app. |
+| `GET /agents`, `GET /teams` | The agents and the team of the demo. |
+| `POST /agents/{agent_id}/runs` | Starts a run of one agent, for example `market-analyst`. [Lesson 1](/agno-playground/lessons/1-agent/) uses it. |
+| `POST /teams/{team_id}/runs` | Starts a run of a team. The demo's team is `evaluation-team`. |
+| `POST /agents/{agent_id}/runs/{run_id}/continue` | Continues a run that waits for a person. |
+| `GET /traces` | The traces that are stored in Postgres. |
+| `GET /eval-runs` | The results of `make evals`. |
+
+`GET /workflows` returns an empty list here. The demo does not register its workflow in AgentOS, and [Agno facts we rely on](/agno-playground/reference/agno-facts/#workflow) says why.
+
+### With auth on
+
+After `make auth-on`, a request needs the header `Authorization: Bearer <key>`. Without it, the app answers with the status 401, also on the demo's own routes. `/health`, `/`, `/info` and `/docs` stay open. The `make` targets and the scripts send the key for you. A browser form cannot send it, so the review and feedback pages stop working until `make auth-off`. See [Turn on auth](/agno-playground/how-to/turn-on-auth/).
+
+## Inside the cluster
+
+A pod in the namespace `agno-demo` reaches the other parts by the name of their Service:
+
+| Part | Address | Used for |
+| --- | --- | --- |
+| App | `http://app:7777` | The same routes as above. |
+| Ollama | `http://ollama:11434` | Model calls. This is the value of `OLLAMA_HOST`. |
+| Postgres | `postgres:5432` | Sessions, runs, traces, vectors and the demo's own tables. |
+| Aspire, OTLP over gRPC | `aspire-dashboard:18889` | The app sends its traces here. |
+| Aspire, OTLP over HTTP | `aspire-dashboard:18890` | Open, but the app does not use it. |
+| Aspire dashboard page | `http://aspire-dashboard:18888` | The page that you open through `make ports`. |
+
+OTLP is the protocol of OpenTelemetry, a common standard for traces. gRPC and HTTP are two ways to send it.
+
+One more address is not in the cluster: `localhost:5001` is the registry, the store for the image of the app. It runs as a Docker container on your machine, and only your machine can reach it.

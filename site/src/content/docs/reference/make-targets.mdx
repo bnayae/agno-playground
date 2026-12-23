@@ -1,8 +1,73 @@
 ---
 title: "Make targets"
-description: "The make targets of this repo."
+description: "Every make target in the repo and what it does."
 ---
 
-:::caution
-This page is not written yet.
-:::
+A make target is a short name for a longer command, for example `make up`. Run the targets in the `agno-playground` folder. `make help`, or `make` alone, prints this list.
+
+The text in each "What it does" column is the help text from the `Makefile`. The times in it are estimates: a busy machine needs longer.
+
+Every target that uses the cluster first checks the Kubernetes context and the namespace. It stops if they are not `docker-desktop` and `agno-demo`. The targets `help`, `check`, `docs`, `docs-dev` and `docs-check` do not use the cluster.
+
+## Start, stop and look
+
+| Target | What it does |
+| --- | --- |
+| `make up` | Build the app image, deploy everything, wait until ready |
+| `make app` | Build, push, and restart the app on the new image |
+| `make image` | Build the app image and push it to the local registry |
+| `make pull-models` | Re-run the model pull after editing deploy/base/models.env |
+| `make ports` | Port-forward the app, Aspire, Postgres, Ollama to localhost (Ctrl-C stops) |
+| `make status` | Show pods, PVCs, services |
+| `make logs` | Follow logs: `make logs C=<deployment-or-job>` |
+| `make down` | Remove workloads; keep PVCs (models and data survive) |
+| `make nuke` | Delete the namespace and ALL data (asks first) |
+
+- A PVC (persistent volume claim) is disk space that stays when a pod goes away.
+- `make up` is safe to run again. It also sets the app's settings, such as the feedback mode, back to the values in `deploy/base/app.yaml`. It does not turn auth off: use `make auth-off` for that.
+- `make ports` can use other ports for two parts: `make ports APP_PORT=7778` and `make ports ASPIRE_UI_PORT=18898`. [Endpoints](/agno-playground/reference/endpoints/) lists all the addresses.
+
+[Lesson 0](/agno-playground/lessons/0-local-kubernetes/) uses these targets.
+
+## Use the demo
+
+| Target | What it does | Lesson |
+| --- | --- | --- |
+| `make smoke` | One real Market Analyst run through the cluster | [1](/agno-playground/lessons/1-agent/) |
+| `make profile` | Company Profile for one ticker: `make profile T=NVDA` | [2](/agno-playground/lessons/2-typed-answers/) |
+| `make evaluate` | Evaluate one company with the workflow (2-8 min): `make evaluate T=NVDA` | [3](/agno-playground/lessons/3-team/), [4](/agno-playground/lessons/4-workflow/) |
+| `make review` | Approve or reject an evaluation: `make review R=<run_id> D=approve\|reject` | [6](/agno-playground/lessons/6-control/) |
+| `make feedback` | Open the feedback form for one run: `make feedback R=<run_id>` (Ctrl-C stops) | [4](/agno-playground/lessons/4-workflow/) |
+| `make feedback-mode` | How feedback reaches the Analysts: `make feedback-mode M=digest\|learning` (restarts the app) | [8](/agno-playground/lessons/8-learnings/) |
+| `make auth-on` | Turn on OS_SECURITY_KEY (lesson, ADR 0007): scripts send it; browser forms get 401 | [6](/agno-playground/lessons/6-control/) |
+| `make auth-off` | Turn OS_SECURITY_KEY off again (the default) | [6](/agno-playground/lessons/6-control/) |
+| `make evals` | Run the M7 evals in the app pod and print the report (~12 min; make app first after code changes) | [7](/agno-playground/lessons/7-evals/) |
+
+- A ticker is the short name of a share, such as `NVDA`. The `<run_id>` is in the reply of `make evaluate`.
+- `make evaluate` does not save its result. The run waits until you approve or reject it with `make review`.
+- `make feedback` works only for a run that you approved. It opens the port of the app and prints the address of the form, and you open that address in your browser. If `make ports` already runs, port 7777 is taken: open `http://localhost:7777/feedback/<run_id>` yourself instead.
+- M7 in the help text is the milestone of lesson 7. The milestones M0 to M8 match the lessons 0 to 8.
+
+## Check the demo and the code
+
+| Target | What it does |
+| --- | --- |
+| `make verify` | Run all M0-M8 checks (includes slow model runs) |
+| `make check` | Lint, type check and unit tests (no cluster needed) |
+| `make preflight` | Refuse any cluster but docker-desktop; warn on low Docker RAM |
+| `make image-check` | Find out how local images reach the kind node |
+
+- `make preflight` warns when Docker has less than 8 GB. No warning does not mean that you have enough: the demo's pods reserve about 8.3 GB. [Set up your machine](/agno-playground/start/setup/) says more.
+- The kind node is the container in which Docker Desktop runs Kubernetes. `make image-check` starts a small test pod on it. You do not need this target to use the demo.
+
+## Work on this site
+
+| Target | What it does |
+| --- | --- |
+| `make docs` | Build the learning site into site/dist |
+| `make docs-dev` | Serve the learning site locally (Ctrl-C stops) |
+| `make docs-check` | Check the site: types, tests, samples, capability map, pages, links |
+| `make help` | List targets |
+
+- `make docs-check` also fails while a page of the site is not written yet.
+- Ctrl-C stops `make docs-dev` when you start it in your own terminal. When an AI coding agent starts it, Astro, the tool that builds this site, can run the server in the background. To stop that server, run `npx astro dev stop` in the `site` folder.

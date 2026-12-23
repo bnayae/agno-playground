@@ -1,8 +1,91 @@
 ---
 title: "Agno facts we rely on"
-description: "The facts about Agno that this site depends on."
+description: "How Agno behaves in the places where this demo depends on it, with the lesson for each fact."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { agnoVersion } from '../../../facts.ts';
+
+The demo depends on the behavior of Agno described here. Some of it is easy to miss. We checked these facts for Agno {agnoVersion}, in the code of the installed package or with a small test. Check them again when you upgrade.
+
+## Model
+
+Shown in [lesson 1](/agno-playground/lessons/1-agent/).
+
+- **Agno does not read Ollama's `thinking` field.** Ollama returns the thoughts of a model in this field. Agno only finds thoughts that are inside `<think>` tags in the text of the answer.
+
+## Toolkits
+
+A toolkit is a ready-made group of tools. The News Analyst in [lesson 3](/agno-playground/lessons/3-team/) uses this one.
+
+- **`DuckDuckGoTools` has two methods: `web_search` and `search_news`.** These are the tool names that the model sees. `enable_search` and `enable_news` turn them on or off.
+
+## Structured output
+
+Shown in [lesson 2](/agno-playground/lessons/2-typed-answers/).
+
+- **`output_schema` works with Ollama directly.** Agno sends the schema in the `format` field of the request.
+- **It does not work on an agent or team that also has tools.** The Ollama of this demo refuses such a request with the error 400.
+
+## Team
+
+Shown in [lesson 3](/agno-playground/lessons/3-team/).
+
+- **`Team(mode=...)` takes one of four modes:** `TeamMode.coordinate`, `route`, `broadcast` or `tasks`. The old mode `collaborate` no longer exists. The demo does not use `route`.
+
+## Workflow
+
+Shown in [lesson 4](/agno-playground/lessons/4-workflow/).
+
+- **`Workflow(...)` takes keyword arguments only.** A `Step` can wrap an agent, a team or a Python function.
+- **By default, an exception in a step does not stop the workflow.** Agno records the failed step, runs the next one and reports the run as `completed`. With `human_review=HumanReview(on_error="fail")` on the step, the run stops and `run` raises the error.
+- **A step can stop the run itself.** The demo's steps catch every exception and return `StepOutput(success=False, stop=True)`. No later step runs, but Agno still stores the run as `completed`. So a failed evaluation looks finished in AgentOS. Trust the HTTP reply instead.
+- **`Step.max_retries` is 3 by default.** A step that raises an exception every time runs four times. The demo sets it to 0.
+- **The AgentOS endpoint for workflows can block the whole app.** It runs a normal Python function step on the event loop, the one thread that answers all requests. Until the step ends, even `/health` waits. So the demo does not register its workflow in AgentOS: its own route, `POST /evaluate/{ticker}`, runs the workflow in another thread.
+- **`workflow.run(..., run_id=...)` keeps the `run_id` that you give.** `additional_data=` passes extra values to the steps. The team and agent runs inside the steps are part of the workflow's trace, and that trace has the `run_id` of the workflow.
+
+## Knowledge
+
+Shown in [lesson 5](/agno-playground/lessons/5-knowledge/).
+
+- **`Knowledge.insert()` replaces the older `add_content` methods.** Those are gone. The async version is `ainsert()`.
+
+## Human in the loop
+
+Human in the loop means that a run pauses and waits for a person. Shown in [lesson 6](/agno-playground/lessons/6-control/).
+
+- **In a workflow, the pause is a setting of the step:** `Step(human_review=HumanReview(...))`. After the decision, `workflow.continue_run(...)` goes on with the run.
+- **In an agent, the pause is about a tool call.** When `run_output.is_paused` is true, call `confirm()` or `reject()` on each `RunRequirement` of the run. Then call `continue_run(requirements=...)`.
+- **A paused workflow run is stored in the database with the status `paused`.** `get_run_output(run_id, session_id)` loads it, also from a new `Workflow` object with the same database.
+- **After `continue_run`, the results of earlier steps are still there, but `additional_data` is `None`.** If a later step needs a value, put it in the result of an earlier step.
+- **By default, a rejected step is skipped.** The run becomes `completed`, and the step is missing from `step_results`.
+- **You can continue a paused run only once.** When it is finished, another `continue_run` raises a `ValueError`.
+- **The continued step gets a trace of its own.** This trace has no `run_id`, so you do not find the step in the trace of the run. In the demo, this is the `store` step.
+
+## Guardrails
+
+A guardrail is a check that can stop a run. Shown in [lesson 6](/agno-playground/lessons/6-control/).
+
+- **`PromptInjectionGuardrail` does not raise an error in your code.** The `run` of the agent or team returns with the status `RunStatus.error` and the text `Potential jailbreaking or prompt injection detected.` Check the status before you use the answer.
+
+## Auth in AgentOS
+
+Shown in [lesson 6](/agno-playground/lessons/6-control/). Auth is off in the demo by default.
+
+- **`OS_SECURITY_KEY` needs the Python package `pyjwt`.** Without it, every request fails with `ModuleNotFoundError`.
+- **The key also protects your own routes** that you add to the app with `add_api_route`.
+
+## Evals
+
+An eval measures your agents against known answers. Shown in [lesson 7](/agno-playground/lessons/7-evals/).
+
+- **The judge of `AccuracyEval` is an OpenAI model by default.** The judge is the model that gives the score. Pass `model=` to use a local one.
+- **The judge's range of 1 to 10 is only text.** It is in the description of the field, not a limit in the schema. So neither Ollama nor Pydantic, the library that checks the answer, refuses a score outside it. The demo checks the score in its own code.
+- **Evals send usage data by default.** `AccuracyEval`, `ReliabilityEval` and `PerformanceEval` have `telemetry=True`, and they do not read the setting `AGNO_TELEMETRY`. Pass `telemetry=False` to each one.
+- **The judge is an agent with its own `telemetry=True`.** The `telemetry=False` of the eval does not reach it, but `AGNO_TELEMETRY=false` does. To turn it off in code, get the agent with `get_evaluator_agent()`, set `telemetry = False` on it, and give it back as `evaluator_agent`.
+- **`ReliabilityEval(team_response=...)` looks at the tool calls of the leader and of all members together.** In the modes `coordinate` and `route`, each call to a member has the name `delegate_task_to_member`, and the argument `member_id` says which member.
+- **A call to a member that does not exist still counts as a clean call.** Agno answers the leader with a "not found" text, not with an error. So check the `member_id` too.
+- **`PerformanceEval` runs your function many times.** The defaults are 10 warm-up runs and 50 measured runs. Memory is measured too, in 50 more runs. That takes very long with a model on CPU, so the demo uses 1 warm-up run, 3 measured runs and no memory measurement.
+
+## Culture
+
+- **Agno no longer has the Culture feature.** It was an experiment for knowledge that agents share, and [version 3.0 removed it](https://docs.agno.com/other/v3-migration). Agno's docs say to use Knowledge instead, which [lesson 5](/agno-playground/lessons/5-knowledge/) shows. No lesson uses Culture.

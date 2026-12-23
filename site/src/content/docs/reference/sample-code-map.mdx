@@ -1,8 +1,50 @@
 ---
 title: "Map of the sample code"
-description: "Where to find each part of the sample code."
+description: "Which Agno capability each module of the demo shows, and its lesson."
 ---
 
-:::caution
-This page is not written yet.
-:::
+The modules in `src/agno_demo/` are samples. Each one shows how to use something from Agno, or supports a module that does. This is the only page that lists them. To learn a capability, start with its lesson, not with the module.
+
+"None" means that the module is plain Python and uses no Agno capability itself. The files with the name `__init__.py` are not in the table: they only mark the packages, and the one in `decision/` also passes on the names from `port.py`.
+
+| Module | Sample of | Lesson |
+| --- | --- | --- |
+| `main.py` | AgentOS: the start of the app, with the `PostgresDb` database and tracing set up first | [1](/agno-playground/lessons/1-agent/) |
+| `app.py` | AgentOS: serves two agents and a team, and gets the demo's own routes added | [1](/agno-playground/lessons/1-agent/) |
+| `config.py` | None: reads the settings, such as the model names, from the environment | [0](/agno-playground/lessons/0-local-kubernetes/) |
+| `models.py` | The model of an agent: Agno's `Ollama` class with two sets of values | [1](/agno-playground/lessons/1-agent/), [2](/agno-playground/lessons/2-typed-answers/) |
+| `tracing.py` | Tracing: `setup_tracing`, plus a second exporter for Aspire | [1](/agno-playground/lessons/1-agent/) |
+| `runner.py` | Agent and Team runs: calls `run` and reads the status, the content and the members' replies | [2](/agno-playground/lessons/2-typed-answers/), [3](/agno-playground/lessons/3-team/) |
+| `profile.py` | A toolkit called from plain code: `YFinanceTools` brings the facts for four questions | [2](/agno-playground/lessons/2-typed-answers/) |
+| `decision/port.py` | None: the types for questions and answers, with no link to a model | [2](/agno-playground/lessons/2-typed-answers/) |
+| `decision/gemma.py` | Structured output: an agent with an `output_schema` for each question | [2](/agno-playground/lessons/2-typed-answers/) |
+| `team.py` | Team: a leader with six members, a team mode and limits on the leader's calls | [3](/agno-playground/lessons/3-team/) |
+| `scorecard.py` | Structured output after a team run: an agent without tools writes the typed result | [3](/agno-playground/lessons/3-team/) |
+| `evaluate.py` | None: writes the message for the team | [3](/agno-playground/lessons/3-team/) |
+| `analysts/market.py` | Agent with a Python function as its tool | [1](/agno-playground/lessons/1-agent/) |
+| `analysts/news.py` | Team member with a toolkit (`DuckDuckGoTools`) and a function as tools | [3](/agno-playground/lessons/3-team/) |
+| `analysts/sentiment.py` | Team member with the same kinds of tools, for public opinion | [3](/agno-playground/lessons/3-team/) |
+| `analysts/common.py` | Your own data in the prompt: instructions as a function, which Agno calls on every run | [4](/agno-playground/lessons/4-workflow/) |
+| `analysts/fundamentals.py` | Knowledge in the prompt of an agent, here one with `YFinanceTools` | [5](/agno-playground/lessons/5-knowledge/) |
+| `analysts/risk.py` | Knowledge in the prompt of an agent, here one with `DuckDuckGoTools` | [5](/agno-playground/lessons/5-knowledge/) |
+| `analysts/peer.py` | Knowledge in the prompt of an agent, here one with a function as its tool | [5](/agno-playground/lessons/5-knowledge/) |
+| `analysts/guarded.py` | Tool confirmation, a guardrail and `ReasoningTools` on one agent | [6](/agno-playground/lessons/6-control/) |
+| `tools/prices.py` | A function as a tool: a short price summary, or a clear text when there is no data | [1](/agno-playground/lessons/1-agent/) |
+| `tools/hn.py` | Functions as tools: search in Hacker News stories and comments | [3](/agno-playground/lessons/3-team/) |
+| `tools/peers.py` | A function as a tool that calls an Agno toolkit itself | [5](/agno-playground/lessons/5-knowledge/) |
+| `workflow.py` | Workflow: three function steps, and a pause for a person before the last one | [4](/agno-playground/lessons/4-workflow/), [6](/agno-playground/lessons/6-control/) |
+| `digest.py` | None: writes the Feedback Digest, the text that `analysts/common.py` adds to a prompt | [4](/agno-playground/lessons/4-workflow/) |
+| `store.py` | None: the demo's own tables, next to Agno's tables in the same database | [4](/agno-playground/lessons/4-workflow/) |
+| `feedback_page.py` | None: the HTML of the feedback form | [4](/agno-playground/lessons/4-workflow/) |
+| `recall.py` | Knowledge with `PgVector`: stores notes and finds them by meaning, for one sector | [5](/agno-playground/lessons/5-knowledge/) |
+| `review_page.py` | None: the HTML of the review page | [6](/agno-playground/lessons/6-control/) |
+| `evals/__main__.py` | None: runs all evals and prints the report | [7](/agno-playground/lessons/7-evals/) |
+| `evals/cases.py` | None: loads the test cases from `cases.json` | [7](/agno-playground/lessons/7-evals/) |
+| `evals/record.py` | None: records the test cases from Yahoo Finance | [7](/agno-playground/lessons/7-evals/) |
+| `evals/classifier.py` | Evals: `AccuracyEval` with a local model as the judge | [7](/agno-playground/lessons/7-evals/) |
+| `evals/team_check.py` | Evals: `ReliabilityEval` on the tool calls of a team run | [7](/agno-playground/lessons/7-evals/) |
+| `evals/perf.py` | Evals: `PerformanceEval` with few runs | [7](/agno-playground/lessons/7-evals/) |
+| `evals/report.py` | None: writes the text of the report | [7](/agno-playground/lessons/7-evals/) |
+| `learning.py` | `LearningMachine`: saves notes as learnings, and lets an agent read them | [8](/agno-playground/lessons/8-learnings/) |
+
+Read the code in [src/agno_demo on main](https://github.com/bnayae/agno-playground/tree/main/src/agno_demo). The [glossary](/agno-playground/reference/glossary/) explains the demo's own terms, such as Feedback Digest.
