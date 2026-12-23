@@ -1,8 +1,93 @@
 ---
 title: "Set up your machine"
-description: "The tools you need before you start the lessons."
+description: "What to install, how to start the demo with make up, and where to open each part."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+You need no account for this setup. The models, the database and the app all run on your machine, and no part asks you to log in. The agents read free web sources, such as Yahoo Finance, that need no API key.
+
+One optional part of [lesson 1](/agno-playground/lessons/1-agent/) needs a sign-in: the AgentOS control plane, a web page at `os.agno.com`. The lesson teaches it as its own step.
+
+Tested on macOS on Apple silicon with Docker Desktop Kubernetes.
+
+Tested on a clean checkout: not yet.
+
+## What you need
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Kubernetes turned on. The Kubernetes context must be `docker-desktop`. The demo was built on the `kind` mode of Docker Desktop Kubernetes.
+- More than 8 GB of memory for Docker. The pods reserve about 8.3 GB together. The machine the demo was built on gives Docker about 11.7 GB.
+- `git`, `kubectl` and `make`. Some `make` targets also use `curl` and `python3`.
+- [`uv`](https://docs.astral.sh/uv/), only if you want to run `make check` (the lint and unit tests).
+
+If your machine has less memory, read [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/).
+
+<Aside type="note" title="Your other clusters are safe">
+Every `make` target that uses the cluster refuses any Kubernetes context except `docker-desktop`, and any namespace except `agno-demo`.
+</Aside>
+
+## Start the demo
+
+<Steps>
+
+1. Get the code and go into the folder.
+
+   ```bash
+   git clone https://github.com/bnayae/agno-playground.git
+   cd agno-playground
+   ```
+
+2. Build and start everything. This command waits until all parts are ready.
+
+   ```bash
+   make up
+   ```
+
+   The first run downloads about 4 GB or more: 2.5 GB for the Ollama image, at least 1.4 GB of models, and the other images. The README says that this can take more than 20 minutes on a slow network. Later runs find the models on disk.
+
+3. Look at the parts. You can do this in a second terminal while `make up` still works.
+
+   ```bash
+   make status
+   ```
+
+   At the end you should see four pods with the status `Running`: `app`, `ollama`, `postgres` and `aspire-dashboard`. The `ollama-pull` pod should be `Completed`.
+
+4. Ask one agent one question. This shows that the app, the model and the tools work together. [Lesson 1](/agno-playground/lessons/1-agent/) explains what happens in this run.
+
+   ```bash
+   make smoke
+   ```
+
+   You should see `PASS smoke`. The script says that one run takes 20 seconds to 3 minutes on CPU. If you see `FAIL smoke`, the model may have given an empty answer: run the command again.
+
+5. Open the parts to your machine. Leave this command running, and stop it with Ctrl-C.
+
+   ```bash
+   make ports
+   ```
+
+</Steps>
+
+If `make up` stops because a download took too long, run it again: this is safe. If it says that the job `ollama-pull` failed, run `make pull-models`. To follow the model download, run `make logs C=ollama-pull`. For other problems, see [Troubleshooting](/agno-playground/reference/troubleshooting/).
+
+## Where to open each part
+
+These addresses work while `make ports` runs.
+
+| Part | Address | What it is |
+| --- | --- | --- |
+| App (AgentOS) | `http://localhost:7777` | The HTTP API of the agents. No login. |
+| Aspire dashboard | `http://localhost:18888` | The web page with the traces. No login. |
+| Postgres | `localhost:5432` | User `agno`, password `agno`, database `agno`. |
+| Ollama | `http://localhost:11434` | The API of the model server. |
+
+If another program uses port 18888, `make ports` warns you. Press Ctrl-C and run `make ports ASPIRE_UI_PORT=18898`. If port 7777 is the problem, run `make ports APP_PORT=7778`.
+
+The app has no login because only your machine can reach it. Do not open it to a network as it is. [ADR 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says why.
+
+## Stop the demo
+
+`make down` removes the running parts and keeps the models and your data. `make up` brings them back. [Take the demo down](/agno-playground/how-to/take-the-demo-down/) shows the other ways.
+
+Next: [How to use this site](/agno-playground/start/how-to-use-this-site/).

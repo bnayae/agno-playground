@@ -1,8 +1,102 @@
 ---
 title: "The whole run in one picture"
-description: "One picture of a full run, from request to answer."
+description: "One evaluation from start to end, and the lesson that teaches each step."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Steps } from '@astrojs/starlight/components';
+
+This page follows one evaluation of one company, from start to end. You do not need to remember it all: the lessons explain each step.
+
+The demo has its own names for its parts. Each name links to the [glossary](/agno-playground/reference/glossary/) the first time you meet it in the text.
+
+## The picture
+
+```text
+            ticker
+              │
+   ┌──────────▼───────────┐
+   │  Evaluation Workflow │  (fixed steps)
+   └──────────┬───────────┘
+   step 1     │  Classifier (System 1)
+              │  → Company Profile
+   step 2     │  Evaluation Team (System 2)
+              │    Leader ── delegates ──► News / Market / Sentiment /
+              │                            Fundamentals / Risk / Peer
+              │  → Scorecard
+   step 3     │  Review: a person approves, then save the Evaluation Run
+              ▼
+   Feedback form  ──►  feedback table  ──►  Feedback Digest on next run
+```
+
+The demo uses two Agno styles together. The workflow outside is fixed: the same steps run in the same order. The team inside is free: a model decides which agents work. [ADR 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/) explains this choice.
+
+## The path of one evaluation
+
+<Steps>
+
+1. **Start** ([lesson 4](/agno-playground/lessons/4-workflow/)). You run `make evaluate T=NVDA`, where `NVDA` is the [Ticker](/agno-playground/reference/glossary/). This starts an [Evaluation Run](/agno-playground/reference/glossary/): one pass through the [Evaluation Workflow](/agno-playground/reference/glossary/).
+
+2. **Classify** ([lesson 2](/agno-playground/lessons/2-typed-answers/)). The code gets facts about the company from Yahoo Finance, and the [Classifier](/agno-playground/reference/glossary/), a fast [System 1](/agno-playground/reference/glossary/) agent, answers four typed [Decision Questions](/agno-playground/reference/glossary/) about them. The answers are the [Company Profile](/agno-playground/reference/glossary/): sector, stage, risk tier and [Trend Window](/agno-playground/reference/glossary/), the period of price history that matters.
+
+3. **Delegate** ([lesson 3](/agno-playground/lessons/3-team/)). The [Leader](/agno-playground/reference/glossary/) of the [Evaluation Team](/agno-playground/reference/glossary/), a slower [System 2](/agno-playground/reference/glossary/) agent, reads the Company Profile and chooses which [Analysts](/agno-playground/reference/glossary/) to ask. There are six, and in the default mode it can ask at most three.
+
+4. **Study** ([lesson 1](/agno-playground/lessons/1-agent/)). Each chosen Analyst studies one [Dimension](/agno-playground/reference/glossary/) of the company, such as news or market, with its own tools. If people rated earlier runs, it also reads what they said (see step 9).
+
+5. **Score** ([lesson 3](/agno-playground/lessons/3-team/)). The Leader sums up, and the [Scorecard Writer](/agno-playground/reference/glossary/) turns that summary and the Analysts' replies into a typed [Scorecard](/agno-playground/reference/glossary/). It holds a score from 1 to 5 for each Dimension that was studied, and a [Verdict](/agno-playground/reference/glossary/): Attractive, Neutral or Concerning.
+
+6. **Wait for a person** ([lesson 6](/agno-playground/lessons/6-control/)). The run pauses before the Scorecard is saved. In the [Review](/agno-playground/reference/glossary/) you run `make review R=<run_id> D=approve`, or `D=reject`.
+
+7. **Store** ([lesson 4](/agno-playground/lessons/4-workflow/)). If you approve, the last step saves the Scorecard in Postgres. If you reject, that step is skipped, and the run cannot be rated.
+
+8. **Rate** ([lesson 4](/agno-playground/lessons/4-workflow/)). `make feedback R=<run_id>` prints the address of a web form. There you give [Feedback](/agno-playground/reference/glossary/): a rating from 1 to 5 and an optional note for each Dimension you want to rate.
+
+9. **Use the ratings next time** ([lesson 4](/agno-playground/lessons/4-workflow/) and [lesson 5](/agno-playground/lessons/5-knowledge/)). On the next run, each Analyst gets a [Feedback Digest](/agno-playground/reference/glossary/): the average rating and the newest notes for its Dimension. It also gets [Recall](/agno-playground/reference/glossary/): up to three notes on companies in the same sector, found by a search by meaning.
+
+</Steps>
+
+## What you get back
+
+`make evaluate` prints JSON with this shape (some fields are left out):
+
+```json
+{
+  "run_id": "<id for the review and the feedback>",
+  "status": "paused",
+  "scorecard": {
+    "dimensions": [
+      { "dimension": "market", "score": "<1 to 5>", "rationale": "<short reason>" }
+    ],
+    "verdict": "<Attractive, Neutral or Concerning>",
+    "confidence": "<0 to 1>"
+  },
+  "members_called": ["<the Analysts that worked>"]
+}
+```
+
+If `members_called` is empty, no Analyst ran. The scores then come only from the Leader's text, not from tool data.
+
+## What runs in the cluster
+
+Five parts run in Kubernetes. [Lesson 0](/agno-playground/lessons/0-local-kubernetes/) starts them.
+
+| Part | What it does |
+| --- | --- |
+| `app` | The demo itself: AgentOS with the agents, plus the routes for evaluation, review and feedback. |
+| `ollama` | Runs the models, on CPU only. |
+| `ollama-pull` | A Job that downloads the models once. |
+| `postgres` | Holds sessions, traces, saved Scorecards, Feedback and the vectors for Recall. |
+| `aspire-dashboard` | A web page that shows traces. |
+
+A trace is the record of a run: which agent ran, what the model got, which tools it called. The lessons use traces to show you what Agno did. The demo sends them to two places, the Aspire dashboard and Postgres, where AgentOS reads them. [Tracing](/agno-playground/concepts/tracing/) says more.
+
+## Names you meet later
+
+These names are not steps of the run above, but the lessons use them.
+
+- [Decision Model](/agno-playground/reference/glossary/): a System 1 model, seen as a part that takes facts and Decision Questions and gives back Decisions (lesson 2).
+- [Decision](/agno-playground/reference/glossary/): the answer to one Decision Question, with a confidence between 0 and 1 (lesson 2).
+- [Guarded Analyst](/agno-playground/reference/glossary/): an agent you only chat with. It waits for your yes before it gets a price (lesson 6).
+- [Eval](/agno-playground/reference/glossary/): a measurement of the demo against known answers. It does not score a company (lesson 7).
+- [Learning](/agno-playground/reference/glossary/): a feedback note kept in Agno's `LearningMachine` store. It is another way to bring Feedback to the Analysts (lesson 8).
+
+Next: [Set up your machine](/agno-playground/start/setup/).

@@ -1,8 +1,52 @@
 ---
 title: "How to use this site"
-description: "How the lessons, concepts, how-to and reference pages fit together."
+description: "The four kinds of page, the ten sections of a lesson, and how long the runs take."
 ---
 
-:::caution
-This page is not written yet.
-:::
+## Four kinds of page
+
+- **Lessons** teach you by doing. Take them in order, from [lesson 0](/agno-playground/lessons/0-local-kubernetes/) to [lesson 8](/agno-playground/lessons/8-learnings/): each one builds on the one before.
+- **Concepts** explain one idea, such as [the path of a run](/agno-playground/concepts/path-of-a-run/). Read them when a lesson makes you curious.
+- **How-to** pages give the steps for one job, such as [switching a model](/agno-playground/how-to/switch-a-model/). Use them when you know what you want to do.
+- **Reference** pages are for looking things up: the [glossary](/agno-playground/reference/glossary/), the [make targets](/agno-playground/reference/make-targets/) and more.
+
+## The ten sections of a lesson
+
+Every lesson has the same ten sections, in this order:
+
+1. **What Agno gives you**: the Agno capability of this lesson.
+2. **Before you start**: what must be ready first.
+3. **Run it**: commands to run, and what you should see.
+4. **Follow the path**: what Agno did in that run, read from its trace.
+5. **The technique**: how the demo uses the capability, and why, with short code samples.
+6. **Use it yourself**: the same pattern without the demo's topic, and the common mistakes.
+7. **Try it**: one or two small changes with an effect you can see.
+8. **Check**: a script that tells you whether your setup works.
+9. **If it fails**: known problems and what to do.
+10. **Go deeper**: links to concepts, decisions and the Agno docs.
+
+Short on time? Read the first section and do **Run it** and **Follow the path**.
+
+## The code you run and the code you read
+
+You run on `main`, the samples show the code as it was at each step.
+
+The demo was built in nine steps, and the git tags `m0` to `m8` mark them. Lesson 1 shows code from `m1`, lesson 2 from `m2`, and so on. A sample from an early step can be shorter than the file on `main`, because it does not have the later parts yet. Its title tells you the step, for example "(as of m1)".
+
+You do not need to check out a tag. Stay on `main`: it holds all nine steps. This also means that a command can show you something from a later lesson. The lesson then says so and links to that lesson.
+
+## How long it takes
+
+The models run on CPU, so most of your time goes into waiting for them.
+
+| What you run | Lessons | Time |
+| --- | --- | --- |
+| One question to one agent | 1 | 20 seconds to 2 minutes |
+| One Company Profile | 2 | about 7 seconds, when the model is already loaded |
+| One evaluation of a company | 3, 4, 5, 6, 8 | 2 to 8 minutes, about 3 in the default mode |
+| The evals report | 7 | 10 to 12 minutes |
+| The check script of lesson 8 | 8 | about 10 minutes |
+
+These times come from the project's README, `Makefile` and design notes. Except for the Company Profile, the agents used the model `qwen3:1.7b` in those runs. The demo now starts with the smaller `qwen3:0.6b`, so your times can be different. A busy machine makes every run slower. In the worst case a run times out, so close heavy programs first.
+
+Next: [Lesson 0, Agno on local Kubernetes](/agno-playground/lessons/0-local-kubernetes/).

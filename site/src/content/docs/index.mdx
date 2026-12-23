@@ -3,11 +3,28 @@ title: "Learn Agno by running it"
 description: "A step-by-step site that teaches the Agno agent framework with a demo you run yourself."
 template: splash
 hero:
+  tagline: "This site teaches the Agno agent framework with a demo that runs on Kubernetes on your own machine."
   actions:
     - text: Start here
       link: /agno-playground/start/what-agno-gives-you/
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <LinkCard
+    title="Start here"
+    description="Four short pages: what Agno gives you, what the demo runs, and how to start it."
+    href="/agno-playground/start/what-agno-gives-you/"
+  />
+  <LinkCard
+    title="Lessons"
+    description="Nine lessons, in order. Each one runs a part of the demo and explains the Agno part behind it."
+    href="/agno-playground/lessons/0-local-kubernetes/"
+  />
+  <LinkCard
+    title="Reference"
+    description="The terms, the design decisions, the make targets and the endpoints, to look things up."
+    href="/agno-playground/reference/glossary/"
+  />
+</CardGrid>

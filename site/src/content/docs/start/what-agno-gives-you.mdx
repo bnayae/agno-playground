@@ -1,8 +1,48 @@
 ---
 title: "What Agno gives you"
-description: "An overview of what the Agno framework provides."
+description: "What Agno is, the twelve capabilities this site teaches, and the lesson for each one."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { agnoVersion } from '../../../facts.ts';
+
+[Agno](https://docs.agno.com/sdk/introduction) is a Python SDK for building agents, teams of agents and workflows. Its server part, [AgentOS](https://docs.agno.com/agent-os/introduction), puts them behind an HTTP API that you run yourself. This site uses Agno {agnoVersion}.
+
+## Where the model fits
+
+An agent is a model with instructions and, if you want, tools. A tool is a function the model can ask for, such as "get the price history of this stock".
+
+Agno sits between your code and the model. On each run it does this work for you:
+
+1. It builds the message for the model from your instructions, your data and the list of tools.
+2. It calls the model.
+3. If the model asks for a tool, Agno runs the tool and sends the result back to the model.
+4. It repeats this until the model gives a final answer, and returns that answer to your code.
+
+The model itself is one argument of the agent. This demo passes Agno's `Ollama` model class, so every model runs in your own cluster. [The model inside Agno](/agno-playground/concepts/the-model/) says more.
+
+## What you will learn to use
+
+Each row is one thing Agno gives you, and the lesson that teaches it.
+
+| Agno capability | What it gives you | Lesson |
+| --- | --- | --- |
+| [Agent and toolkits](/agno-playground/lessons/1-agent/) | A model that can call your functions. A toolkit is a ready-made group of related tools. | 1 |
+| [AgentOS](/agno-playground/lessons/1-agent/) | A server with an HTTP API for your agents and teams, and a record of what each run did. | 1 |
+| [Structured output](/agno-playground/lessons/2-typed-answers/) | An answer as a typed Python object, not as free text. | 2 |
+| [Team](/agno-playground/lessons/3-team/) | A leader that shares work between several agents and joins their answers. | 3 |
+| [Session storage](/agno-playground/lessons/3-team/) | Runs and conversations saved in your own database. Here it is Postgres. | 3 |
+| [Workflow](/agno-playground/lessons/4-workflow/) | Steps in a fixed order. A step can be an agent, a team or a plain Python function. | 4 |
+| [Your own data in the prompt](/agno-playground/lessons/4-workflow/) | Instructions built by your code on every run, so the model reads your latest data. | 4 |
+| [Knowledge with PgVector](/agno-playground/lessons/5-knowledge/) | A search over your own texts by meaning. Agno adds the best matches to the prompt. | 5 |
+| [Human in the loop](/agno-playground/lessons/6-control/) | A run that pauses, waits for a person to say yes or no, and then goes on. | 6 |
+| [Guardrails, hooks and reasoning tools](/agno-playground/lessons/6-control/) | Hooks run your code before or after a run. A guardrail is a check before the run that can stop it. Reasoning tools let the model write down its plan. | 6 |
+| [Evals](/agno-playground/lessons/7-evals/) | Checks you can repeat: is the answer right, were the right tools called, how long did it take? | 7 |
+| [LearningMachine](/agno-playground/lessons/8-learnings/) | It keeps what was learned in earlier runs, so that later runs can read it. | 8 |
+
+[Lesson 0](/agno-playground/lessons/0-local-kubernetes/) comes before all of them. It puts the whole demo on Kubernetes on your machine.
+
+## The demo is a sample
+
+The demo evaluates a public company from its stock ticker. That task is only a sample that lets you see Agno work, and you could swap any module for your own. For example, an agent that reads share prices could read support tickets instead: you change its tools and instructions, and it is still an Agno agent. The models are very small and can be wrong, so do not use the results as financial advice.
+
+Next: [The whole run in one picture](/agno-playground/start/the-whole-run/).
