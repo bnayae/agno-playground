@@ -152,3 +152,15 @@ test('findSamples reads a marker that is indented or has trailing spaces', () =>
 test('findSamples fails on a malformed marker instead of skipping it', () => {
   assert.throws(() => findSamples('p', '{/* sample: m9:src/f.py#L1-L1 */}\n```py\nx\n```\n'), /p:1: sample marker is malformed/);
 });
+
+for (const marker of [
+  '{/*sample: m1:src/f.py#L1-L1 */}',
+  '{/*  sample: m1:src/f.py#L1-L1 */}',
+  '{/* Sample: m1:src/f.py#L1-L1 */}',
+  '- {/* sample: m1:src/f.py#L1-L1 */}',
+  '> {/* sample: m1:src/f.py#L1-L1 */}',
+]) {
+  test(`findSamples fails on the near-miss marker ${marker}`, () => {
+    assert.throws(() => findSamples('p', `a\n${marker}\n\`\`\`py\nwrong\n\`\`\`\n`), /p:2: sample marker is malformed/);
+  });
+}

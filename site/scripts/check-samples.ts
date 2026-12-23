@@ -6,8 +6,8 @@ export type SampleRef = { tag: string; path: string; start: number; end: number 
 export type Sample = { ref: SampleRef; title: string | null; code: string; page: string; line: number };
 
 const MARKER = /^\{\/\* sample: (m[0-8]):(\S+)#L(\d+)-L(\d+) \*\/\}$/;
-/** A line that means to be a marker. It must match MARKER, or the sample would go unchecked. */
-const MARKER_START = '{/* sample:';
+/** Finds a line that means to be a marker, typos too. It must match MARKER, or the sample would go unchecked. */
+const MARKER_INTENT = /\{\/\*\s*sample\b/i;
 const FENCE = /^([ \t]*)(`{3,}|~{3,})(.*)$/;
 const TITLE = /\btitle="([^"]*)"/;
 
@@ -15,7 +15,7 @@ export function findSamples(page: string, mdx: string): Sample[] {
   const lines = mdx.split(/\r?\n/);
   return lines.flatMap((text, index) => {
     const marker = text.trim();
-    if (!marker.startsWith(MARKER_START)) {
+    if (!MARKER_INTENT.test(marker)) {
       return [];
     }
     const line = index + 1;
