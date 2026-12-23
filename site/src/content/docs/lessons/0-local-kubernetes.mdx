@@ -27,7 +27,7 @@ These Kubernetes words are used below:
 | Image | An app packed with all it needs to run. |
 | Registry | A store for images. |
 | Pod | One running copy of a part. |
-| Deployment | Keeps the pod of a part running. It starts a new pod when the old one is lost, when the Deployment itself changes, or when you restart it. |
+| Deployment | Keeps the pod of a part running. It starts a new pod when the old one is lost, when its pod settings change in the Deployment, or when you restart it. |
 | Service | A fixed name and port for a part, such as `ollama:11434`. |
 | Job | A task that runs once and ends. |
 | PVC (persistent volume claim) | Disk space that stays when the pod goes away. |
@@ -62,7 +62,7 @@ No step here needs a login.
 
    `app` is AgentOS with the demo's agents. [Lesson 1](/agno-playground/lessons/1-agent/) explains it.
 
-3. Open the ports in a second terminal, and leave the command running. If `make ports` still runs from the setup page, skip this step. This lesson needs only the Aspire address, but start `make ports` again before lesson 1, because step 1 restarted the app.
+3. Open the ports in a second terminal, and leave the command running. If `make ports` still runs from the setup page, skip this step. This lesson needs only the Aspire address, but stop `make ports` and start it again before lesson 1, because step 1 restarted the app.
 
    ```bash
    make ports
@@ -72,7 +72,7 @@ No step here needs a login.
 
 4. Open the Aspire dashboard at `http://localhost:18888`.
 
-   You should see the dashboard, with no login page. It shows traces, the records of agent runs. Your first trace comes in [lesson 1](/agno-playground/lessons/1-agent/).
+   You should see the dashboard, with no login page. It opens on **Structured logs**, which is empty. Traces, the records of agent runs, are on the **Traces** page. Your first trace comes in [lesson 1](/agno-playground/lessons/1-agent/).
 
 5. In the first terminal, list the models inside the `ollama` pod.
 
@@ -386,7 +386,7 @@ This takes about a minute when everything is on disk. You should see eight lines
 If `make ports` was running, stop it and start it again after this script.
 
 <Aside type="caution">
-Three things on this page were not run as written on the test machine. `make ports` was replaced by `kubectl port-forward` commands. The Aspire dashboard was checked with `curl`, not in a browser. The steps of "Take the demo down and bring it back" were not run.
+Two things on this page were not run as written on the test machine. `make ports` was replaced by `kubectl port-forward` commands. The steps of "Take the demo down and bring it back" were not run. The dashboard steps were checked on screen on 2026-12-23.
 </Aside>
 
 <Tested date="2026-12-23" model="qwen3:0.6b" />

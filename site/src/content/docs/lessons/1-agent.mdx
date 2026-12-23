@@ -8,9 +8,7 @@ import Tested from '../../../components/Tested.astro';
 
 ## What Agno gives you
 
-An Agno `Agent` joins a model, instructions and tools. On each run it builds the message for the model, runs the tools that the model asks for, and returns the answer. AgentOS serves your agents over HTTP and records what each run did. The Agno docs say more in [What are Agents?](https://docs.agno.com/agents/overview).
-
-This lesson uses the Market Analyst, one of the demo's [Analysts](/agno-playground/reference/glossary/), as the sample. It answers questions about share prices, but the path of the run is the same for any agent with a tool.
+An Agno `Agent` joins a model, instructions and tools. On each run it builds the message for the model, runs the tools that the model asks for, and returns the answer. The Agno docs say more in [What are Agents?](https://docs.agno.com/agents/overview).
 
 ## Before you start
 
@@ -71,9 +69,13 @@ These steps need no account.
 
 4. Open the Aspire dashboard at `http://localhost:18888`.
 
-5. Go to **Traces**.
+   You should see the page **Structured logs**, with no login page before it. The page is empty, and this is normal here. An orange banner warns that other apps can send data to the dashboard and read it.
 
-6. Open the newest trace with the name `Market_Analyst.arun`.
+5. Click the second icon in the bar on the left.
+
+   You should see the page **Traces**, with one row for each trace. The oldest trace is at the top.
+
+6. Open the last row with the name `agno-demo-app: Market_Analyst.arun`, followed by a short id. It is the newest trace of this agent.
 
    You should see four spans: the agent, a model call, the tool, and a second model call. A span is one timed step of a run. If the model asked for more tools, there are more spans.
 
@@ -142,6 +144,8 @@ The `a` in `arun` and `ainvoke` stands for async. AgentOS runs the agent this wa
 
 1. **The request arrives.** You sent `POST /agents/market-analyst/runs`. AgentOS finds the agent by its id, `market-analyst`, and starts it. The span `Market_Analyst.arun` holds your question in `input.value` and the final answer in `output.value`.
 
+   Aspire cuts long values on screen with "…". To read the whole value, move the mouse over its row and click the icon that appears at its right end.
+
 2. **Agno calls the model for the first time.** Open the first `Ollama.ainvoke` span. `llm.model_name` is the model, `qwen3:0.6b`. Agno sent three things:
 
    - A **system message**. Agno built it from the settings of the agent: its role, its instructions, and a line about markdown.
@@ -161,6 +165,10 @@ The `a` in `arun` and `ainvoke` stands for async. AgentOS runs the agent this wa
 On `main` the tool is `price_trend`, which gives the model a short summary of the prices. [Lesson 3](/agno-playground/lessons/3-team/) brought it in, together with the role and the line about the [Trend Window](/agno-playground/reference/glossary/) that you see in the system message. The Trend Window is the period of price history that matters: week, quarter or year. The code from `m1` below does not have them yet: it uses a ready-made toolkit.
 
 ## The technique
+
+AgentOS serves your agents over HTTP and records what each run did.
+
+This lesson uses the Market Analyst, one of the demo's [Analysts](/agno-playground/reference/glossary/), as the sample. It answers questions about share prices, but the path of the run is the same for any agent with a tool.
 
 ### The agent is a list of settings
 
@@ -328,7 +336,7 @@ You should see eight lines that start with `PASS`. The script makes a model run 
 - **`make ports` warns that port 7777 is in use.** Press Ctrl-C, run `make ports APP_PORT=7778`, and use port 7778 in the commands of this lesson.
 - **Another Postgres or Ollama runs on your machine.** `make ports` also opens ports 5432 (Postgres) and 11434 (Ollama), and it does not warn you when another program already uses them. Stop the other program first. If you do not, its local clients can reach the demo's Postgres or Ollama while `make ports` runs.
 - **The tool result is `No price data for <ticker>`.** The app could not reach Yahoo Finance, or Yahoo sent a day without a price: `price_trend` then drops the whole period. Check your network, or ask about another period or another ticker. The lesson still works: the path of the run is the same.
-- **`FAIL smoke` says "empty answer or no tool call".** Read the text after the colon: it is the start of the app's reply. If that text holds no `run_id`, the request itself failed, so read the app's log with `make logs C=app`. If it holds a `run_id`, the model called no tool, or the answer came back empty. One known cause of an empty answer: Agno drops the text before a `<think>` block in the answer ([Agno issue 12421](https://github.com/agno-agi/agno/issues/12421)). Run `make smoke` again. If it keeps failing, [switch the model](/agno-playground/how-to/switch-a-model/).
+- **`FAIL smoke` says "empty answer or no tool call".** Read the text after the colon. It is the start of what came back: the app's reply, or an error from `curl`. If that text holds no `run_id`, the request itself failed, so read the app's log with `make logs C=app`. If it holds a `run_id`, the model called no tool, the answer came back empty, or the run failed. For a failed run, the `content` in that text is the start of the model's error. One known cause of an empty answer: Agno drops the text before a `<think>` block in the answer ([Agno issue 12421](https://github.com/agno-agi/agno/issues/12421)). Run `make smoke` again. If it keeps failing, [switch the model](/agno-playground/how-to/switch-a-model/).
 - **A run times out.** The machine is busy. Close heavy programs and try again.
 - **`FAIL app_code`.** The pod runs older code than your `src/` folder. Run `make app`.
 - **The trace is not in Aspire yet.** The app sends spans to Aspire every 5 seconds. Wait a moment and look again.

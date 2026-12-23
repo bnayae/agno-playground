@@ -73,7 +73,7 @@ Give an Agno `Agent` an `output_schema`, and its answer comes back as a typed Py
 
 4. Open the Aspire dashboard at `http://localhost:18888`.
 
-   You should see the page **Structured logs**, with no login page before it. The page is empty, and this is normal here. An orange banner says that the endpoint is unsecured: the dashboard has no login, because it is only for your own machine.
+   You should see the page **Structured logs**, with no login page before it. The page is empty, and this is normal here. An orange banner warns that other apps can send data to the dashboard and read it. This is accepted here, because the dashboard is only for your own machine.
 
 5. Click the second icon in the bar on the left.
 
@@ -81,7 +81,7 @@ Give an Agno `Agent` an `output_schema`, and its answer comes back as a typed Py
 
 6. Open the last row, the newest trace. Its name is `agno-demo-app: Classifier.run`, with a short id.
 
-   You should see two spans: the agent and one model call. Your command made four of these traces, one for each question: the last four rows. If the model gave an answer that did not fit, the demo asked again, and there are more.
+   You should see two spans: the agent and one model call. Your command made four of these traces, one for each question: the last four rows. If the model gave an answer that did not become a typed object, the demo asked again, and there are more.
 
 </Steps>
 
@@ -346,7 +346,7 @@ One command on this page was not run as typed on the test machine: `make ports`.
 ## If it fails
 
 - **`classifier failed: … timed out`.** The model did not answer in 15 seconds. This can happen on the first call after `make up`, when the model is not in memory yet, or when the machine is busy. Run the command again.
-- **`classifier failed: no valid answer for <question>`.** The model gave two answers that did not fit the schema, or the model call failed. The end of the message shows what came back.
+- **`classifier failed: no valid answer for <question>`.** The model gave two answers that did not become a typed object, or the model call failed. The end of the message shows what came back.
 - **`unknown ticker, or Yahoo returned no data`.** Check the ticker. Use the symbol from Yahoo Finance, for example `BRK-B`.
 - **`Yahoo Finance unavailable`.** The app could not reach Yahoo Finance. Check your network and try again.
 - **The answers are wrong.** This is normal for a model of this size. The lesson is about the type of the answer, not about its quality.
