@@ -6,7 +6,7 @@
 
 **Architecture:** An Astro Starlight project lives in `site/`. Hand-written pages are `.mdx` files in `site/src/content/docs/`. Glossary and ADR pages are generated from `docs/` before every build, so `docs/` stays the single source. Small TypeScript scripts, run by Node directly, prove three things: a code sample equals the code at its tag, every Agno capability has a page, and every lesson has the agreed shape. A Starlight plugin fails the build on a broken link.
 
-**Tech Stack:** Node 22.23.4+ (26 here; the floor is `engines.node` of `astro` 7.5.3), Astro, `@astrojs/starlight` 0.43.x, `starlight-links-validator`, `zod`, TypeScript run through Node's type stripping, `node:test`, bash, make, GitHub Actions.
+**Tech Stack:** Node `^22.23.4 || >=24.2.0` (26 here): `astro` 7.5.3 needs 22.23.4, and the scripts use `import.meta.main`, which Node 23 and Node 24.0 to 24.1 lack, Astro, `@astrojs/starlight` 0.43.x, `starlight-links-validator`, `zod`, TypeScript run through Node's type stripping, `node:test`, bash, make, GitHub Actions.
 
 **Spec:** `docs/superpowers/specs/2026-12-23-learning-site-design.md`. This plan covers its delivery 1 only. Deliveries 2 and 3 (videos) get their own plans.
 
@@ -221,7 +221,7 @@ Expected: `site/package.json` lists `astro` and `@astrojs/starlight`. If the wiz
 
 - [ ] **Step 2: Pin versions**
 
-Create `site/.npmrc` with `save-exact=true`. In `site/package.json` replace each version range with the exact installed version (`npm ls --depth=0`), and add `"engines": { "node": ">=22.23.4" }` (the floor `astro` 7.5.3 declares). In `site/tsconfig.json` add `"compilerOptions": { "noUncheckedIndexedAccess": true, "erasableSyntaxOnly": true }`. Then, in `site/`: `npm install --save-dev starlight-links-validator zod typescript @types/node @astrojs/check`.
+Create `site/.npmrc` with `save-exact=true`. In `site/package.json` replace each version range with the exact installed version (`npm ls --depth=0`), and add `"engines": { "node": "^22.23.4 || >=24.2.0" }` (`astro` 7.5.3 needs 22.23.4; the scripts need `import.meta.main`). In `site/tsconfig.json` add `"compilerOptions": { "noUncheckedIndexedAccess": true, "erasableSyntaxOnly": true }`. Then, in `site/`: `npm install --save-dev starlight-links-validator zod typescript @types/node @astrojs/check`.
 Expected: no `^` or `~` in `site/package.json`.
 
 - [ ] **Step 3: Write `site/astro.config.mjs`**
