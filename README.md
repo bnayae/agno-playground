@@ -65,12 +65,12 @@ The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.
 
 ## Endpoints (after `make ports`)
 
-| Service | URL | Notes |
-| --- | --- | --- |
-| App (AgentOS) | <http://localhost:7777> | Agent API. Connect os.agno.com to it. No auth (local only). `GET /profile/{ticker}` returns a Company Profile. `POST /evaluate/{ticker}` runs the Evaluation Workflow and returns a Scorecard and `run_id` (2–8 min); the run waits for review. `GET /review/{run_id}` approves or rejects it. `GET /feedback/{run_id}` is the feedback form for a saved run. |
-| Aspire dashboard | <http://localhost:18888> | Traces UI. No login. |
-| Postgres | `localhost:5432` | user `agno`, password `agno`, db `agno`. pgvector on. |
-| Ollama | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`. |
+| Service          | URL                      | Notes                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App (AgentOS)    | <http://localhost:7777>  | Agent API. Connect os.agno.com to it. No auth (local only). `GET /profile/{ticker}` returns a Company Profile. `POST /evaluate/{ticker}` runs the Evaluation Workflow and returns a Scorecard and `run_id` (2–8 min); the run waits for review. `GET /review/{run_id}` approves or rejects it. `GET /feedback/{run_id}` is the feedback form for a saved run. |
+| Aspire dashboard | <http://localhost:18888> | Traces UI. No login.                                                                                                                                                                                                                                                                                                                                          |
+| Postgres         | `localhost:5432`         | user `agno`, password `agno`, db `agno`. pgvector on.                                                                                                                                                                                                                                                                                                         |
+| Ollama           | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`.                                                                                                                                                                                                                                                                                                                           |
 
 If port 18888 is taken (for example by another Aspire container), `make ports` warns you. Then run `make ports ASPIRE_UI_PORT=18898`. Port 7777 works the same way with `APP_PORT`.
 
@@ -78,25 +78,25 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 
 ## Targets
 
-| Target | What it does |
-| --- | --- |
-| `make up` | Deploy everything and wait. Safe to run again. |
-| `make verify` | M0–M8 checks (slow: real model runs). |
-| `make app` | Build and push the app image, restart the app. |
-| `make smoke` | One real Market Analyst run through the cluster. |
-| `make profile T=NVDA` | Company Profile for one ticker. |
-| `make evaluate T=NVDA` | Scorecard for one ticker from the Evaluation Workflow (2–8 min). |
-| `make review R=<run_id> D=approve` | Save a paused evaluation (`D=reject` discards it). |
-| `make feedback R=<run_id>` | Port-forward the app and print the feedback form URL. |
-| `make feedback-mode M=learning` | Analysts read feedback as LearningMachine learnings (M8); `M=digest` goes back. Restarts the app. |
-| `make evals` | M7 eval report: Classifier accuracy, team reliability, performance (~10 min). |
-| `make auth-on` / `make auth-off` | Turn `OS_SECURITY_KEY` on or off (lesson, ADR 0007). With it on, browser forms get 401. |
-| `make check` | Lint, type check, unit tests. No cluster needed. |
-| `make status` | Pods, PVCs, services. |
-| `make logs C=<name>` | Follow logs of a deployment or job. |
-| `make pull-models` | Re-pull after editing `deploy/base/models.env`. |
-| `make down` | Remove workloads. **Keeps** models and database data. |
-| `make nuke` | Delete the namespace and **all** data. Asks first. |
+| Target                             | What it does                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `make up`                          | Deploy everything and wait. Safe to run again.                                                    |
+| `make verify`                      | M0–M8 checks (slow: real model runs).                                                             |
+| `make app`                         | Build and push the app image, restart the app.                                                    |
+| `make smoke`                       | One real Market Analyst run through the cluster.                                                  |
+| `make profile T=NVDA`              | Company Profile for one ticker.                                                                   |
+| `make evaluate T=NVDA`             | Scorecard for one ticker from the Evaluation Workflow (2–8 min).                                  |
+| `make review R=<run_id> D=approve` | Save a paused evaluation (`D=reject` discards it).                                                |
+| `make feedback R=<run_id>`         | Port-forward the app and print the feedback form URL.                                             |
+| `make feedback-mode M=learning`    | Analysts read feedback as LearningMachine learnings (M8); `M=digest` goes back. Restarts the app. |
+| `make evals`                       | M7 eval report: Classifier accuracy, team reliability, performance (~10 min).                     |
+| `make auth-on` / `make auth-off`   | Turn `OS_SECURITY_KEY` on or off (lesson, ADR 0007). With it on, browser forms get 401.           |
+| `make check`                       | Lint, type check, unit tests. No cluster needed.                                                  |
+| `make status`                      | Pods, PVCs, services.                                                                             |
+| `make logs C=<name>`               | Follow logs of a deployment or job.                                                               |
+| `make pull-models`                 | Re-pull after editing `deploy/base/models.env`.                                                   |
+| `make down`                        | Remove workloads. **Keeps** models and database data.                                             |
+| `make nuke`                        | Delete the namespace and **all** data. Asks first.                                                |
 
 ## Telemetry
 
@@ -116,3 +116,8 @@ qwen3 can return empty answers (agno bug [#12421](https://github.com/agno-agi/ag
 4. Run `make up`, then `make smoke`.
 
 Not yet tested here: the pull from Hugging Face, and whether Ollama accepts `think: false` for this model.
+
+## Commands
+
+Take dowwn the demo when not in used
+`kubectl scale deploy --all -n agno-demo --replicas=0`
