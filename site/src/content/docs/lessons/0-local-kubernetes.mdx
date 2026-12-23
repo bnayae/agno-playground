@@ -333,10 +333,6 @@ You should see one line `pulling <source> as <alias>` for each model, the progre
 
 ### Take the demo down and bring it back
 
-<Aside type="caution">
-These five steps were written from the `Makefile` and the deploy files on 2026-12-23. They were not run on that day.
-</Aside>
-
 <Steps>
 
 1. Press Ctrl-C in the terminal where `make ports` runs.
@@ -355,7 +351,7 @@ These five steps were written from the `Makefile` and the deploy files on 2026-1
    make status
    ```
 
-   You should see the two PVCs, `ollama-data` and `postgres-data`, and no Services. Some pods can still show `Terminating` for a short time.
+   You should see the two PVCs, `ollama-data` and `postgres-data`, and no Services. Right after `make down`, pods can still show `Terminating` or `Completed` for a short time.
 
 4. Bring everything back. The pull Job runs again, so you need the network.
 
@@ -363,7 +359,7 @@ These five steps were written from the `Makefile` and the deploy files on 2026-1
    make up
    ```
 
-   You should see the same two lines as in the first step of "Run it".
+   You should see the same two lines as in the first step of "Run it". In our run, this took under half a minute.
 
 5. List the models again.
 
@@ -371,7 +367,7 @@ These five steps were written from the `Makefile` and the deploy files on 2026-1
    kubectl --context docker-desktop -n agno-demo exec deploy/ollama -- ollama list
    ```
 
-   You should see the same models with the same IDs. The data in Postgres is still there too. Only the traces in the Aspire dashboard are gone.
+   You should see the same models with the same IDs. In our run, each table in Postgres also kept its number of rows. The Traces page of the Aspire dashboard was empty: the earlier traces were gone from it.
 
 </Steps>
 
@@ -386,7 +382,7 @@ This takes about a minute when everything is on disk. You should see eight lines
 If `make ports` was running, stop it and start it again after this script.
 
 <Aside type="caution">
-Two things on this page were not run as written on the test machine. `make ports` was replaced by `kubectl port-forward` commands. The steps of "Take the demo down and bring it back" were not run. The dashboard steps were checked on screen on 2026-12-23.
+One thing on this page was not run as written on the test machine. `make ports` was replaced by `kubectl port-forward` commands, so no step that uses its terminal was run. The dashboard steps were checked on screen on 2026-12-23.
 </Aside>
 
 <Tested date="2026-12-23" model="qwen3:0.6b" />
