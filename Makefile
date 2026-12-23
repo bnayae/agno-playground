@@ -7,7 +7,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode docs docs-dev docs-check
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -17,6 +17,12 @@ check: ## Lint, type check and unit tests (no cluster needed)
 	uv run ruff format --check .
 	uv run pyright
 	uv run pytest -q
+
+docs: ## Build the learning site into site/dist
+	@cd site && { test -d node_modules || npm ci; } && npm run build
+
+docs-dev: ## Serve the learning site locally (Ctrl-C stops)
+	@cd site && { test -d node_modules || npm ci; } && npm run dev
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
