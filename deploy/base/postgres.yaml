@@ -37,7 +37,8 @@ spec:
               command: [pg_isready, -U, agno, -d, agno]
             periodSeconds: 5
           resources:
-            requests: {cpu: 100m, memory: 256Mi}
+            # memory request = limit: a lower OOM score than pods without requests (see ollama.yaml).
+            requests: {cpu: 100m, memory: 1Gi}
             limits: {memory: 1Gi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/postgresql/data}

@@ -6,7 +6,9 @@ metadata:
 data:
   OLLAMA_HOST: http://ollama:11434
   SYSTEM1_MODEL: gemma3:270m
-  SYSTEM2_MODEL: qwen3:1.7b
+  # qwen3:0.6b, not the code default qwen3:1.7b: the shared Docker VM ran out of memory
+  # (design.md "Known limit"). Set qwen3:1.7b here for better answers when the VM has room.
+  SYSTEM2_MODEL: qwen3:0.6b
   # Recall embeddings (M5): 768 dimensions, table ai.feedback_notes.
   EMBED_MODEL: nomic-embed-text
   # Evaluation Team mode: coordinate, broadcast or tasks (design.md "Team").
@@ -51,7 +53,8 @@ spec:
             timeoutSeconds: 5
           # No liveness probe: a CPU-bound run can block for minutes, and a kill would cut it off.
           resources:
-            requests: {cpu: 250m, memory: 384Mi}
+            # memory request = limit: a lower OOM score than pods without requests (see ollama.yaml).
+            requests: {cpu: 250m, memory: 1Gi}
             limits: {memory: 1Gi}
 ---
 apiVersion: v1

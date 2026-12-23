@@ -66,7 +66,11 @@ The os.agno.com control plane connects from the browser to `http://localhost:777
 Images: host builds are not visible to the kind node (`imagePullPolicy: Never` fails; tested in M0 with `make image-check`).
 A `registry:2` container `agno-registry` on `localhost:5001` serves our images, and the node pulls `localhost:5001/<image>`. It runs in Docker, not Kubernetes. It is plumbing only.
 
-Docker Desktop has about 11.7 GB RAM, which is enough. Ollama uses about 2.5 GB with the settings below.
+Docker Desktop has about 11.7 GB RAM, shared with other work (see the known limit below). Ollama uses about 2.5 GB with the settings below and qwen3:1.7b.
+
+**Known limit: a shared Docker VM.** The Docker Desktop VM is shared with other work (other namespaces and plain Docker containers). On 2026-12-22 pods in other namespaces with no memory requests or limits filled the VM: free memory fell by about 5 GB in 2 minutes and swap ran out. The kernel's OOM killer then picks the process with the highest `oom_score` (resident memory plus `oom_score_adj`). Ollama was the biggest process, so it was killed 3 times at about 4.7 GB, below its own 6Gi limit (`OOMKilled`, exit 137). The evaluation then fails with `Server disconnected` (502), a Classifier timeout, or a 600 s timeout, and the kube API itself can time out.
+
+Bypass: Ollama, app and Postgres have memory request = limit. The kubelet sets `oom_score_adj` from the request: Ollama 486 (was 872), app and Postgres 915 (were 968 and 979). Pods without requests get 1000, so the kernel kills them first. CPU stays without a limit, so speed does not change. This does not add memory: if the VM is still short, other work is killed or slows down. Check `kubectl get pods -A` for restart loops elsewhere before you blame agno. That was not enough: integration tests in plain Docker (testcontainers: mysql, postgres, localstack, started every few minutes) still filled the VM and Ollama was killed at 2.7 GB. So the deployed `SYSTEM2_MODEL` is `qwen3:0.6b` (about 0.5 GB loaded, against 2.0 GB for qwen3:1.7b; set in `deploy/base/app.yaml`). Accuracy is lower, which is acceptable for a demo. The code default stays `qwen3:1.7b`: set it back in the ConfigMap when the VM has room. Other options: a bigger Docker VM, or stopping the other work while you use the demo. CPU is the second limit: with the Mac at load average 180 (many parallel sessions) and the VM swapping, even a gemma3:270m call took 10 to 33 s (about 1 s normally), so the Classifier timed out. No pod setting fixes that: run the demo when the machine is quiet.
 
 ### Models
 
@@ -78,6 +82,8 @@ See [ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md) and [ADR 0002]
 | **System 2**, **Analysts** | `qwen3:1.7b` | `request_params={"think": False}` to save CPU. Fall back to `qwen2.5:1.5b` (not pulled by default) if bug [#12421](https://github.com/agno-agi/agno/issues/12421) empties answers. |
 | **System 1**, Classifier | `gemma3:270m` | No tools. Answers typed **Decision Questions** through an `output_schema`. |
 | Embeddings (M5) | `nomic-embed-text` | **Recall** over feedback notes. 768 dimensions. Alias of `hf.co/nomic-ai/nomic-embed-text-v1.5-GGUF:Q8_0` (146 MB). Measured: 4.6 s cold, 0.35 s warm per embedding. `OLLAMA_MAX_LOADED_MODELS=3` keeps it loaded next to qwen3 and gemma3. |
+
+Deployed today: `SYSTEM2_MODEL=qwen3:0.6b` (Leader and Analysts) because of the shared-VM memory limit above. `qwen3:1.7b` stays the code default and is still pulled.
 
 Why these models: they are the smallest that keep each feature. `qwen3:1.7b` has tool calls and a thinking mode. `gemma3:270m` has no tool support, but Ollama forces its output into our JSON schema, so it can still give typed answers. Quality is low, and that is fine: the goal is to see the features work.
 
