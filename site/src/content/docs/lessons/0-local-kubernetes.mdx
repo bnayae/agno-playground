@@ -8,13 +8,12 @@ import Tested from '../../../components/Tested.astro';
 
 ## What Agno gives you
 
-[AgentOS](https://docs.agno.com/agent-os/overview), the server part of Agno, is a FastAPI app that runs in your own infrastructure. Your agents call the model server that you choose, and Agno keeps sessions, runs and traces in a database that you control. Agno also has a template for Kubernetes, a Helm chart.
-
-This lesson shows what runs around an Agno app, and how to put it on a cluster on your own machine. The demo does not use that Helm chart. It uses plain Kubernetes files, so that you can read every part.
+[AgentOS](https://docs.agno.com/agent-os/overview), the server part of Agno, is a web app that you run in your own infrastructure. It is built with FastAPI, a Python framework for web APIs. Your agents call a model server that you choose, and Agno keeps their sessions, runs and traces (records of what each run did) in your own database.
 
 ## Before you start
 
-- This is the first lesson. [Set up your machine](/agno-playground/start/setup/) lists what to install and how much memory Docker needs.
+- This is the first lesson. It shows what runs around an Agno app, and how to put it on a Kubernetes cluster on your own machine.
+- [Set up your machine](/agno-playground/start/setup/) lists what to install and how much memory Docker needs.
 - You are in the `agno-playground` folder, on the branch `main`.
 - `make up` is step 1 of this lesson. If you already ran it on the setup page, run it again: this is safe.
 
@@ -22,8 +21,13 @@ These Kubernetes words are used below:
 
 | Word | Meaning here |
 | --- | --- |
+| Cluster | The machines that Kubernetes runs your apps on. Here it is inside Docker Desktop. |
+| Context | The entry in the settings of `kubectl` that says which cluster to use. |
+| Namespace | A named area in a cluster. The demo uses `agno-demo`. |
+| Image | An app packed with all it needs to run. |
+| Registry | A store for images. |
 | Pod | One running copy of a part. |
-| Deployment | Keeps the pod of a part running, and replaces it when you deploy again. |
+| Deployment | Keeps the pod of a part running. It starts a new pod when the old one is lost, when the Deployment itself changes, or when you restart it. |
 | Service | A fixed name and port for a part, such as `ollama:11434`. |
 | Job | A task that runs once and ends. |
 | PVC (persistent volume claim) | Disk space that stays when the pod goes away. |
@@ -56,7 +60,9 @@ No step here needs a login.
 
    You should see four pods with the status `Running`: `app`, `aspire-dashboard`, `ollama` and `postgres`. The `ollama-pull` pod is `Completed`. Below the pods you should see two PVCs, `ollama-data` and `postgres-data`, and four Services.
 
-3. Open the ports in a second terminal, and leave the command running.
+   `app` is AgentOS with the demo's agents. [Lesson 1](/agno-playground/lessons/1-agent/) explains it.
+
+3. Open the ports in a second terminal, and leave the command running. If `make ports` still runs from the setup page, skip this step. This lesson needs only the Aspire address, but start `make ports` again before lesson 1, because step 1 restarted the app.
 
    ```bash
    make ports
@@ -88,6 +94,8 @@ No step here needs a login.
    hf.co/unsloth/Qwen3-0.6B-GGUF:Q4_K_M              2c90981467c2    396 MB    24 hours ago
    ```
 
+   Later lessons use two of these models for special work: `gemma3:270m` gives typed answers in [lesson 2](/agno-playground/lessons/2-typed-answers/), and `nomic-embed-text` helps to search texts by meaning in [lesson 5](/agno-playground/lessons/5-knowledge/).
+
 </Steps>
 
 ## Follow the path
@@ -116,7 +124,7 @@ docker build ─► local registry ─────► app
 
 5. **The models arrive.** The Job `ollama-pull` waits until the model server answers. Then it asks the server to download each model. The server saves them on its own PVC.
 
-6. **`make up` waits.** It ends when the four Deployments are available, the Job is complete and the new `app` pod is ready. Each part has a check that says when it is ready. For the app, this is AgentOS's address `/health`.
+6. **`make up` waits.** It ends when the four Deployments are available, the Job is complete and the new `app` pod is ready. Each Deployment has a check that says when it is ready. For the app, this is AgentOS's address `/health`.
 
 </Steps>
 
@@ -191,7 +199,7 @@ The fifth part is your Agno code: AgentOS with the agents, in the image that `ma
 | Setting | Value | What it is for |
 | --- | --- | --- |
 | `OLLAMA_HOST` | `http://ollama:11434` | The address for Agno's `Ollama` model. |
-| `SYSTEM2_MODEL` | `qwen3:0.6b` | The alias of the model for the agents that use tools. |
+| `SYSTEM2_MODEL` | `qwen3:0.6b` | The alias of the model for the [System 2](/agno-playground/reference/glossary/) agents, which do the slow, deliberate work. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://aspire-dashboard:18889` | Where the traces go. |
 | `AGNO_TELEMETRY` | `false` | No usage events from agents, teams and workflows to Agno. |
 
@@ -201,9 +209,11 @@ The code reads these values when it starts. So you can change a model or an addr
 
 ### One list of all the parts
 
+Agno has a [Helm chart for Kubernetes](https://docs.agno.com/deploy/templates/helm/local). A Helm chart is a package of Kubernetes files. The demo uses plain files instead, so that you can read every part.
+
 `kubectl apply -k` uses Kustomize, a tool inside `kubectl`. It reads one file that lists the others:
 
-{/* sample: m0:deploy/base/kustomization.yaml#L3-L27 */}
+{/* sample: m0:deploy/base/kustomization.yaml#L3-L32 */}
 ```yaml title="deploy/base/kustomization.yaml (as of m0)"
 namespace: agno-demo
 
@@ -230,7 +240,14 @@ configMapGenerator:
   - name: ollama-models
     envs:
       - models.env
+  - name: postgres-init
+    files:
+      - init-pgvector.sql
+    options:
+      disableNameSuffixHash: true
 ```
+
+The last entry, `postgres-init`, holds one line of SQL. It turns on `pgvector` when the database starts for the first time.
 
 Lesson 1 changed this file: it added `app.yaml` to the list. See [kustomization.yaml on main](https://github.com/bnayae/agno-playground/blob/main/deploy/base/kustomization.yaml).
 
@@ -263,6 +280,7 @@ from agno.db.postgres import PostgresDb
 from agno.models.ollama import Ollama
 from agno.os import AgentOS
 
+# DB_URL looks like postgresql+psycopg://ai:ai@localhost:5532/ai
 db = PostgresDb(db_url=os.environ["DB_URL"])
 
 agent = Agent(
@@ -299,7 +317,7 @@ data:
 Things to watch:
 
 - **Put the models and the database on a PVC.** If you do not, a new pod starts empty.
-- **Do not name a setting `POSTGRES_PORT` or `OLLAMA_PORT`.** For a Service with the name `postgres`, Kubernetes sets `POSTGRES_PORT` itself, to a value such as `tcp://<ip>:5432`. The demo turns this off with `enableServiceLinks: false`.
+- **Do not name a setting `POSTGRES_PORT` or `OLLAMA_PORT`.** For a Service with the name `postgres`, Kubernetes sets `POSTGRES_PORT` itself, to a value such as `tcp://<ip>:5432`. The demo turns this off for the app with `enableServiceLinks: false`.
 - **Use `imagePullPolicy: Always` if you use the same image tag again.** Then a restart brings the new image.
 - **Be careful with a liveness probe.** Kubernetes restarts a container that fails this check. A run on CPU can block the app for minutes, so the demo has only a readiness probe.
 
@@ -363,9 +381,13 @@ These five steps were written from the `Makefile` and the deploy files on 2026-1
 scripts/verify-m0.sh all
 ```
 
-You should see eight lines that start with `PASS`. The script runs `make up` once more, so the app restarts. It also starts a small Job that fails on purpose, to test that a failed download is reported quickly.
+This takes about a minute when everything is on disk. You should see eight lines that start with `PASS`. The script runs `make up` once more, so the app restarts. It also starts a small Job that fails on purpose, to test that a failed download is reported quickly.
 
 If `make ports` was running, stop it and start it again after this script.
+
+<Aside type="caution">
+Three things on this page were not run as written on the test machine. `make ports` was replaced by `kubectl port-forward` commands. The Aspire dashboard was checked with `curl`, not in a browser. The steps of "Take the demo down and bring it back" were not run.
+</Aside>
 
 <Tested date="2026-12-23" model="qwen3:0.6b" />
 
