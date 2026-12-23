@@ -6,7 +6,7 @@
 
 **Architecture:** An Astro Starlight project lives in `site/`. Hand-written pages are `.mdx` files in `site/src/content/docs/`. Glossary and ADR pages are generated from `docs/` before every build, so `docs/` stays the single source. Small TypeScript scripts, run by Node directly, prove three things: a code sample equals the code at its tag, every Agno capability has a page, and every lesson has the agreed shape. A Starlight plugin fails the build on a broken link.
 
-**Tech Stack:** Node 22.19+ (26 here), Astro, `@astrojs/starlight` 0.43.x, `starlight-links-validator`, `zod`, TypeScript run through Node's type stripping, `node:test`, bash, make, GitHub Actions.
+**Tech Stack:** Node 22.23.4+ (26 here; the floor is `engines.node` of `astro` 7.5.3), Astro, `@astrojs/starlight` 0.43.x, `starlight-links-validator`, `zod`, TypeScript run through Node's type stripping, `node:test`, bash, make, GitHub Actions.
 
 **Spec:** `docs/superpowers/specs/2026-12-23-learning-site-design.md`. This plan covers its delivery 1 only. Deliveries 2 and 3 (videos) get their own plans.
 
@@ -27,6 +27,7 @@
 - **Model:** lessons use the System 2 model that `deploy/base/app.yaml` deploys (`qwen3:0.6b` today). If a lesson's verify script does not pass on it, stop and ask the owner.
 - **Owner gates:** the review after Task 7; any `make nuke` (the owner runs it: it prompts); pushing a branch or tags; turning on GitHub Pages. Approval of this plan does not cover them.
 - **Installs:** approval of this plan covers the site's npm packages, installed into `site/node_modules` only: `astro`, `@astrojs/starlight` and what the Starlight scaffold adds, `starlight-links-validator`, `zod`, `typescript`, `@types/node`, `@astrojs/check`. Any other install needs the owner's yes first.
+- **Astro telemetry stays off.** Every npm script in `site/package.json` that runs the `astro` CLI starts with `ASTRO_TELEMETRY_DISABLED=1 `. The repo keeps telemetry off on purpose (README "Telemetry").
 - **No linter is added** for the site. `astro check` and `tsc --noEmit` are the gate there. `make check` must stay green.
 - **No video elements yet.** Delivery 3 adds them.
 
@@ -220,7 +221,7 @@ Expected: `site/package.json` lists `astro` and `@astrojs/starlight`. If the wiz
 
 - [ ] **Step 2: Pin versions**
 
-Create `site/.npmrc` with `save-exact=true`. In `site/package.json` replace each version range with the exact installed version (`npm ls --depth=0`), and add `"engines": { "node": ">=22.19" }`. Then, in `site/`: `npm install --save-dev starlight-links-validator zod typescript @types/node @astrojs/check`.
+Create `site/.npmrc` with `save-exact=true`. In `site/package.json` replace each version range with the exact installed version (`npm ls --depth=0`), and add `"engines": { "node": ">=22.23.4" }` (the floor `astro` 7.5.3 declares). In `site/tsconfig.json` add `"compilerOptions": { "noUncheckedIndexedAccess": true, "erasableSyntaxOnly": true }`. Then, in `site/`: `npm install --save-dev starlight-links-validator zod typescript @types/node @astrojs/check`.
 Expected: no `^` or `~` in `site/package.json`.
 
 - [ ] **Step 3: Write `site/astro.config.mjs`**
@@ -242,7 +243,7 @@ export default defineConfig({
         { label: 'Start here', items: ['start/what-agno-gives-you', 'start/the-whole-run', 'start/setup', 'start/how-to-use-this-site'] },
         { label: 'Lessons', items: [{ autogenerate: { directory: 'lessons' } }] },
         { label: 'Concepts', items: ['concepts/the-model', 'concepts/path-of-a-run', 'concepts/agents-and-tools', 'concepts/structured-output', 'concepts/team-modes', 'concepts/workflows', 'concepts/knowledge-and-recall', 'concepts/human-in-the-loop', 'concepts/guardrails', 'concepts/evals', 'concepts/tracing', 'concepts/system-1-and-2', 'concepts/why-local-models'] },
-        { label: 'How-to', items: [{ autogenerate: { directory: 'how-to' } }] },
+        { label: 'How-to', items: ['how-to/deploy-your-own-agent', 'how-to/switch-a-model', 'how-to/compare-team-modes', 'how-to/connect-the-control-plane', 'how-to/turn-on-auth', 'how-to/switch-feedback-mode', 'how-to/run-on-a-small-machine', 'how-to/take-the-demo-down'] },
         { label: 'Reference', items: ['reference/make-targets', 'reference/endpoints', 'reference/agno-facts', 'reference/sample-code-map', 'reference/troubleshooting'] },
       ],
     }),
@@ -321,7 +322,7 @@ git commit -m "build: scaffold the learning site with Starlight"
 - Produces:
   - `glossaryPage(source: string): string`
   - `adrPage(fileName: string, source: string): { slug: string; content: string }`
-  - npm scripts: `sync` (`node scripts/sync-reference.ts`), `prebuild` and `predev` (both run `sync`), `test` (`node --test "scripts/*.test.ts"`), `typecheck` (`astro check && tsc --noEmit -p scripts`).
+  - npm scripts: `sync` (`node scripts/sync-reference.ts`), `prebuild` and `predev` (both run `sync`), `test` (`node --test "scripts/*.test.ts"`), `typecheck` (`ASTRO_TELEMETRY_DISABLED=1 astro check && tsc --noEmit -p scripts`).
   - Generated pages: `reference/glossary`, `reference/decisions/<NNNN-slug>`.
 
 - [ ] **Step 1: Write the failing tests** in `site/scripts/sync-reference.test.ts`
@@ -941,6 +942,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ASTRO_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v7
       - uses: withastro/action@v6
@@ -957,11 +960,11 @@ jobs:
         uses: actions/deploy-pages@v5
 ```
 
-The build runs `prebuild`, so the glossary and ADR pages are generated in CI, and the links validator runs there too. The sample check needs the tags and stays a local check.
+Check that the Node version the action installs meets `engines.node` in `site/package.json`; if it does not, set `node-version` under `with:`. The build runs `prebuild`, so the glossary and ADR pages are generated in CI, and the links validator runs there too. The sample check needs the tags and stays a local check.
 
 - [ ] **Step 2: Fix the README**
 
-Line 19 becomes `make verify   # run the M0 to M8 checks: all lines should say PASS (slow: real model runs)`. Add `make docs`, `make docs-dev` and `make docs-check` to the "Targets" table. Do not add the site's URL yet: it does not exist before Step 5.
+Line 19 becomes `make verify   # run the M0 to M8 checks: all lines should say PASS (slow: real model runs)`. Add `make docs`, `make docs-dev` and `make docs-check` to the "Targets" table. In the "Telemetry" section, add one line: the site's npm scripts turn Astro telemetry off with `ASTRO_TELEMETRY_DISABLED=1`. Do not add the site's URL yet: it does not exist before Step 5.
 
 - [ ] **Step 3: Run the full gate**
 
