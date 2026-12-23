@@ -1,8 +1,392 @@
 ---
 title: "Agno on local Kubernetes"
-description: "Run Agno on a local Kubernetes cluster."
+description: "What an Agno app needs around it, and how one command puts it all on a local Kubernetes cluster."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Tested from '../../../components/Tested.astro';
+
+## What Agno gives you
+
+[AgentOS](https://docs.agno.com/agent-os/overview), the server part of Agno, is a FastAPI app that runs in your own infrastructure. Your agents call the model server that you choose, and Agno keeps sessions, runs and traces in a database that you control. Agno also has a template for Kubernetes, a Helm chart.
+
+This lesson shows what runs around an Agno app, and how to put it on a cluster on your own machine. The demo does not use that Helm chart. It uses plain Kubernetes files, so that you can read every part.
+
+## Before you start
+
+- This is the first lesson. [Set up your machine](/agno-playground/start/setup/) lists what to install and how much memory Docker needs.
+- You are in the `agno-playground` folder, on the branch `main`.
+- `make up` is step 1 of this lesson. If you already ran it on the setup page, run it again: this is safe.
+
+These Kubernetes words are used below:
+
+| Word | Meaning here |
+| --- | --- |
+| Pod | One running copy of a part. |
+| Deployment | Keeps the pod of a part running, and replaces it when you deploy again. |
+| Service | A fixed name and port for a part, such as `ollama:11434`. |
+| Job | A task that runs once and ends. |
+| PVC (persistent volume claim) | Disk space that stays when the pod goes away. |
+| ConfigMap and Secret | Settings that a pod reads. A Secret is for values such as passwords. |
+
+## Run it
+
+No step here needs a login.
+
+<Steps>
+
+1. Build and start everything.
+
+   ```bash
+   make up
+   ```
+
+   The first run downloads several GB, so it can take more than 20 minutes on a slow network. With everything on disk, it took about 40 seconds on the busy machine where we tested this page. You should see these two lines near the end:
+
+   ```text
+   job/ollama-pull complete
+   deployment "app" successfully rolled out
+   ```
+
+2. Look at the parts.
+
+   ```bash
+   make status
+   ```
+
+   You should see four pods with the status `Running`: `app`, `aspire-dashboard`, `ollama` and `postgres`. The `ollama-pull` pod is `Completed`. Below the pods you should see two PVCs, `ollama-data` and `postgres-data`, and four Services.
+
+3. Open the ports in a second terminal, and leave the command running.
+
+   ```bash
+   make ports
+   ```
+
+   You should see the addresses of the app, the Aspire dashboard, Postgres and Ollama.
+
+4. Open the Aspire dashboard at `http://localhost:18888`.
+
+   You should see the dashboard, with no login page. It shows traces, the records of agent runs. Your first trace comes in [lesson 1](/agno-playground/lessons/1-agent/).
+
+5. In the first terminal, list the models inside the `ollama` pod.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/ollama -- ollama list
+   ```
+
+   You should see each model twice: under a short name, and under the long name of its source. Both lines have the same ID. Sample output:
+
+   ```text
+   NAME                                              ID              SIZE      MODIFIED
+   nomic-embed-text:latest                           ced193b3c104    146 MB    24 hours ago
+   hf.co/nomic-ai/nomic-embed-text-v1.5-GGUF:Q8_0    ced193b3c104    146 MB    24 hours ago
+   gemma3:270m                                       82e74fb792a4    253 MB    24 hours ago
+   hf.co/unsloth/gemma-3-270m-it-GGUF:Q4_K_M         82e74fb792a4    253 MB    24 hours ago
+   qwen3:1.7b                                        75cb860e23c2    1.1 GB    24 hours ago
+   hf.co/unsloth/Qwen3-1.7B-GGUF:Q4_K_M              75cb860e23c2    1.1 GB    24 hours ago
+   qwen3:0.6b                                        2c90981467c2    396 MB    24 hours ago
+   hf.co/unsloth/Qwen3-0.6B-GGUF:Q4_K_M              2c90981467c2    396 MB    24 hours ago
+   ```
+
+</Steps>
+
+## Follow the path
+
+In this lesson the path is the deployment, from `make up` to healthy parts. The path of a run, read from its trace, starts in lesson 1.
+
+```text
+your machine                          the cluster, namespace agno-demo
+
+docker build ─► local registry ─────► app
+                localhost:5001        │
+                                      ├─► ollama ◄── ollama-pull (Job)
+                                      ├─► postgres
+                                      └─► aspire-dashboard
+```
+
+<Steps>
+
+1. **The guard.** `make up` first checks the Kubernetes context and the namespace. It stops if they are not `docker-desktop` and `agno-demo`.
+
+2. **The image is built and pushed.** Docker builds the image of the app on your machine. The cluster cannot see that image: the `kind` mode of Docker Desktop does not share it. So `make up` pushes it to a small registry on `localhost:5001`, and the cluster pulls it from there. The registry is a Docker container with the name `agno-registry`. It is the only part that does not run in Kubernetes, and only your own machine can reach it.
+
+3. **The files are applied.** `kubectl apply -k deploy/base` sends all parts to the cluster in one call. Parts that did not change stay as they are.
+
+4. **The app restarts.** The image always has the same tag, `dev`, so Kubernetes does not notice a new build. `make up` restarts the app, and the pod pulls the image again.
+
+5. **The models arrive.** The Job `ollama-pull` waits until the model server answers. Then it asks the server to download each model. The server saves them on its own PVC.
+
+6. **`make up` waits.** It ends when the four Deployments are available, the Job is complete and the new `app` pod is ready. Each part has a check that says when it is ready. For the app, this is AgentOS's address `/health`.
+
+</Steps>
+
+## The technique
+
+### The model server: ollama
+
+An Agno agent needs a model, and a local model needs a server with an address. The demo uses [Agno's `Ollama` model class](https://docs.agno.com/models/providers/local/ollama/overview) with the host `http://ollama:11434`. The name `ollama` is the Service, so the app finds the server by name.
+
+The models run on CPU only: Docker Desktop for Mac cannot give the graphics chip to a container. This is why a run takes a while. [ADR 0001](/agno-playground/reference/decisions/0001-local-models-cpu-ollama-in-kubernetes/) says why the demo accepts that.
+
+The settings in `deploy/base/ollama.yaml` keep the memory use low: one request at a time, a context of 8192 tokens, and at most three models in memory.
+
+### The model pull Job
+
+A model server starts empty. This Job fills it:
+
+{/* sample: m0:deploy/base/ollama-pull-job.yaml#L4-L31 */}
+```yaml title="deploy/base/ollama-pull-job.yaml (as of m0)"
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ollama-pull
+spec:
+  backoffLimit: 4
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: pull
+          image: ollama/ollama:0.40.22
+          envFrom:
+            - configMapRef: {name: ollama-models}
+          env:
+            - {name: OLLAMA_HOST, value: "http://ollama:11434"}
+          command: [/bin/sh, -c]
+          args:
+            - |
+              set -e
+              until ollama list >/dev/null 2>&1; do echo "waiting for ollama..."; sleep 2; done
+              for entry in $MODELS; do
+                alias="${entry%%=*}"; src="${entry#*=}"
+                echo "pulling $src as $alias"
+                ollama pull "$src"
+                ollama cp "$src" "$alias"
+              done
+              ollama list
+```
+
+- `OLLAMA_HOST` points at the Service. The Job only gives the orders, and the server does the download.
+- `$MODELS` comes from one file, `deploy/base/models.env`. Each entry has the form `<alias>=<source>`.
+- `ollama cp` gives each model its short alias. Your agents use only the alias, for example `qwen3:0.6b`.
+
+The sources are on Hugging Face, because Ollama's own registry is blocked on the network where the demo was built.
+
+### The database: postgres
+
+You give Agno a database object, here `PostgresDb`, and Agno makes its own tables in it. The demo keeps sessions, runs and traces there. The image is Postgres with `pgvector`, which can also store vectors. [Lesson 5](/agno-playground/lessons/5-knowledge/) uses them for Agno's Knowledge.
+
+The data is on the PVC `postgres-data`, so it stays when the pod is replaced.
+
+### The trace viewer: aspire-dashboard
+
+AgentOS can read the traces from Postgres, so an Agno app does not need this part. The demo adds the Aspire dashboard to show the same traces on a local page with no account. The app sends them to `http://aspire-dashboard:18889` with OpenTelemetry, a common standard for traces.
+
+The dashboard has no PVC. [It loses its traces when it stops](https://aspire.dev/dashboard/standalone/), but the copies in Postgres stay.
+
+### The app
+
+The fifth part is your Agno code: AgentOS with the agents, in the image that `make up` built. [Lesson 1](/agno-playground/lessons/1-agent/) explains it. For this lesson, only its settings matter. They are in the ConfigMap `app-config`, in `deploy/base/app.yaml`:
+
+| Setting | Value | What it is for |
+| --- | --- | --- |
+| `OLLAMA_HOST` | `http://ollama:11434` | The address for Agno's `Ollama` model. |
+| `SYSTEM2_MODEL` | `qwen3:0.6b` | The alias of the model for the agents that use tools. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://aspire-dashboard:18889` | Where the traces go. |
+| `AGNO_TELEMETRY` | `false` | No usage events from agents, teams and workflows to Agno. |
+
+The code reads these values when it starts. So you can change a model or an address without a change in the code: edit the file, then run `make up`.
+
+[Agno sends usage events by default](https://docs.agno.com/telemetry). `AGNO_TELEMETRY=false` turns them off for agents, teams and workflows. AgentOS and evals do not read this setting, so the demo's code also passes `telemetry=False` to them.
+
+### One list of all the parts
+
+`kubectl apply -k` uses Kustomize, a tool inside `kubectl`. It reads one file that lists the others:
+
+{/* sample: m0:deploy/base/kustomization.yaml#L3-L27 */}
+```yaml title="deploy/base/kustomization.yaml (as of m0)"
+namespace: agno-demo
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - ollama.yaml
+  - ollama-pull-job.yaml
+  - aspire.yaml
+
+secretGenerator:
+  # Local-only dev credentials (see docs/adr/0007). Never reuse outside this cluster.
+  - name: postgres-credentials
+    literals:
+      - POSTGRES_USER=agno
+      - POSTGRES_PASSWORD=agno
+      - POSTGRES_DB=agno
+    options:
+      disableNameSuffixHash: true
+
+configMapGenerator:
+  # Name hash ON: editing models.env renames the ConfigMap, which changes the
+  # Job spec, so `make up` reports it and `make pull-models` re-pulls.
+  - name: ollama-models
+    envs:
+      - models.env
+```
+
+Lesson 1 changed this file: it added `app.yaml` to the list. See [kustomization.yaml on main](https://github.com/bnayae/agno-playground/blob/main/deploy/base/kustomization.yaml).
+
+A Job cannot be changed after it is created. So when you edit `models.env`, `make up` stops and tells you to run `make pull-models`, which deletes the Job and starts a new one.
+
+### How you reach the parts
+
+The Services have names only inside the cluster. `make ports` opens them on your machine with `kubectl port-forward`, until you press Ctrl-C:
+
+| Part | Port on your machine | Warns when the port is in use |
+| --- | --- | --- |
+| `app` | 7777 | Yes |
+| `aspire-dashboard` | 18888 | Yes |
+| `postgres` | 5432 | No |
+| `ollama` | 11434 | No |
+
+If you run another Postgres or Ollama on your machine, stop it before `make ports`. If you do not, its local clients can reach the demo's one. [ADR 0006](/agno-playground/reference/decisions/0006-kustomize-and-port-forward/) says why the demo uses port-forward.
+
+The app and the dashboard have no login, and the database password is in the repository. This is acceptable only because nothing is open beyond your own machine. [ADR 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says more.
+
+## Use it yourself
+
+An Agno app is easy to move into a cluster when every address comes from a setting:
+
+```python title="server.py"
+import os
+
+from agno.agent import Agent
+from agno.db.postgres import PostgresDb
+from agno.models.ollama import Ollama
+from agno.os import AgentOS
+
+db = PostgresDb(db_url=os.environ["DB_URL"])
+
+agent = Agent(
+    id="my-agent",
+    name="My Agent",
+    model=Ollama(
+        id=os.environ["MODEL_ID"],
+        host=os.environ["OLLAMA_HOST"],
+        timeout=300,
+    ),
+    db=db,
+    telemetry=False,
+)
+
+agent_os = AgentOS(agents=[agent], db=db, tracing=True, telemetry=False)
+app = agent_os.get_app()
+```
+
+The cluster gives the values:
+
+```yaml title="config.yaml"
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: my-agent-config
+data:
+  OLLAMA_HOST: http://ollama:11434
+  MODEL_ID: qwen3:0.6b
+  AGNO_TELEMETRY: "false"
+```
+
+`DB_URL` holds a password, so put it in a Secret. You do not need to run this now. [Deploy your own agent to the cluster](/agno-playground/how-to/deploy-your-own-agent/) shows all the steps.
+
+Things to watch:
+
+- **Put the models and the database on a PVC.** If you do not, a new pod starts empty.
+- **Do not name a setting `POSTGRES_PORT` or `OLLAMA_PORT`.** For a Service with the name `postgres`, Kubernetes sets `POSTGRES_PORT` itself, to a value such as `tcp://<ip>:5432`. The demo turns this off with `enableServiceLinks: false`.
+- **Use `imagePullPolicy: Always` if you use the same image tag again.** Then a restart brings the new image.
+- **Be careful with a liveness probe.** Kubernetes restarts a container that fails this check. A run on CPU can block the app for minutes, so the demo has only a readiness probe.
+
+## Try it
+
+### Read how the models arrived
+
+```bash
+make logs C=ollama-pull
+```
+
+You should see one line `pulling <source> as <alias>` for each model, the progress of the downloads, and the list of models at the end. Compare the aliases with `deploy/base/models.env`.
+
+### Take the demo down and bring it back
+
+<Aside type="caution">
+These five steps were written from the `Makefile` and the deploy files on 2026-12-23. They were not run on that day.
+</Aside>
+
+<Steps>
+
+1. Press Ctrl-C in the terminal where `make ports` runs.
+
+2. Remove the running parts.
+
+   ```bash
+   make down
+   ```
+
+   This removes the Deployments, the Services and the Job. You should see a line for each of them.
+
+3. Look at what is left.
+
+   ```bash
+   make status
+   ```
+
+   You should see the two PVCs, `ollama-data` and `postgres-data`, and no Services. Some pods can still show `Terminating` for a short time.
+
+4. Bring everything back. The pull Job runs again, so you need the network.
+
+   ```bash
+   make up
+   ```
+
+   You should see the same two lines as in the first step of "Run it".
+
+5. List the models again.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/ollama -- ollama list
+   ```
+
+   You should see the same models with the same IDs. The data in Postgres is still there too. Only the traces in the Aspire dashboard are gone.
+
+</Steps>
+
+## Check
+
+```bash
+scripts/verify-m0.sh all
+```
+
+You should see eight lines that start with `PASS`. The script runs `make up` once more, so the app restarts. It also starts a small Job that fails on purpose, to test that a failed download is reported quickly.
+
+If `make ports` was running, stop it and start it again after this script.
+
+<Tested date="2026-12-23" model="qwen3:0.6b" />
+
+## If it fails
+
+- **`context 'docker-desktop' not found in kubeconfig`.** Turn on Kubernetes in Docker Desktop.
+- **`agno-registry is not answering on localhost:5001`.** The local registry did not start. Look at it with `docker logs agno-registry`, then run `make up` again.
+- **`make up` stops because a download took too long.** Run it again: this is safe.
+- **`job/ollama-pull FAILED`.** The lines below it show the end of the download log. Check your network and the sources in `deploy/base/models.env`, then run `make pull-models`.
+- **`Model list changed: run make pull-models`.** You edited `models.env`. Run that command.
+- **The `ollama` pod restarts with `OOMKilled`.** One known cause: Docker has too little memory for everything that runs in it. Stop other containers, or give Docker more memory. [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/) has more.
+- **`make ports` warns that a port is in use.** Press Ctrl-C. For port 18888, run `make ports ASPIRE_UI_PORT=18898`. For port 7777, run `make ports APP_PORT=7778`.
+- **An address stops working after `make up`.** `make up` replaces the `app` pod, and a port-forward ends when its pod ends. Stop `make ports` and start it again.
+
+[Troubleshooting](/agno-playground/reference/troubleshooting/) has more.
+
+## Go deeper
+
+- Concepts: [Why local models](/agno-playground/concepts/why-local-models/), [The model inside Agno](/agno-playground/concepts/the-model/), [Tracing](/agno-playground/concepts/tracing/).
+- How-to: [Switch a model](/agno-playground/how-to/switch-a-model/), [Take the demo down](/agno-playground/how-to/take-the-demo-down/).
+- Decisions: [ADR 0001, local models](/agno-playground/reference/decisions/0001-local-models-cpu-ollama-in-kubernetes/), [ADR 0006, Kustomize and port-forward](/agno-playground/reference/decisions/0006-kustomize-and-port-forward/), [ADR 0007, no login on the local cluster](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/).
+- Agno docs: [AgentOS Runtime](https://docs.agno.com/agent-os/overview), [PostgreSQL](https://docs.agno.com/database/providers/postgres/overview), [Agno on Kubernetes with Helm](https://docs.agno.com/deploy/templates/helm/local).
+
+Next: [Lesson 1, An agent, its tools and its model](/agno-playground/lessons/1-agent/).

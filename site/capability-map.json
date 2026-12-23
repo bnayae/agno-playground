@@ -16,5 +16,35 @@
     "match": "Ollama's `thinking` field",
     "page": "lessons/1-agent",
     "section": "Thinking stays outside Agno"
+  },
+  {
+    "list": "runtime",
+    "match": "`ollama`",
+    "page": "lessons/0-local-kubernetes",
+    "section": "The model server: ollama"
+  },
+  {
+    "list": "runtime",
+    "match": "`ollama-pull` Job",
+    "page": "lessons/0-local-kubernetes",
+    "section": "The model pull Job"
+  },
+  {
+    "list": "runtime",
+    "match": "`postgres`",
+    "page": "lessons/0-local-kubernetes",
+    "section": "The database: postgres"
+  },
+  {
+    "list": "runtime",
+    "match": "`aspire-dashboard`",
+    "page": "lessons/0-local-kubernetes",
+    "section": "The trace viewer: aspire-dashboard"
+  },
+  {
+    "list": "runtime",
+    "match": "`app`",
+    "page": "lessons/0-local-kubernetes",
+    "section": "The app"
   }
 ]
