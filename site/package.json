@@ -3,10 +3,16 @@
   "type": "module",
   "version": "0.0.1",
   "scripts": {
+    "sync": "node scripts/sync-reference.ts",
+    "predev": "npm run sync",
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "prestart": "npm run sync",
     "start": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "prebuild": "npm run sync",
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
+    "test": "node --test \"scripts/*.test.ts\"",
+    "typecheck": "ASTRO_TELEMETRY_DISABLED=1 astro check && tsc --noEmit -p scripts",
     "astro": "ASTRO_TELEMETRY_DISABLED=1 astro"
   },
   "dependencies": {
