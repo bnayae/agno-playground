@@ -8,9 +8,7 @@ import Tested from '../../../components/Tested.astro';
 
 ## What Agno gives you
 
-Give an Agno `Agent` an `output_schema`, and its answer comes back as a typed Python object, not as free text. The schema is usually a Pydantic model: a Python class that lists the fields and their types. The Agno docs say more in [Structured output for agents](https://docs.agno.com/input-output/structured-output/agent).
-
-This lesson uses the [Classifier](/agno-playground/reference/glossary/) as the sample. It answers four short questions about a company with a very small model, but any agent can use an `output_schema` the same way.
+Give an Agno `Agent` an `output_schema`, and its answer comes back as a typed Python object, not as free text: see [Structured output for agents](https://docs.agno.com/input-output/structured-output/agent) in the Agno docs. This lesson uses the [Classifier](/agno-playground/reference/glossary/) as the sample, an agent that answers four short questions about a company. With the model server of this demo, any agent without tools can use an `output_schema` the same way.
 
 ## Before you start
 
@@ -35,7 +33,7 @@ This lesson uses the [Classifier](/agno-playground/reference/glossary/) as the s
    make profile T=NVDA
    ```
 
-   This took about 15 seconds on the busy machine where we tested this page. You should see JSON with four answers, and a list `decisions` with one entry for each question. The values can change from run to run. Sample output, with two decisions left out:
+   This took about 15 seconds on the busy machine where we tested this page. You should see JSON with four answers, and a list `decisions` with one entry for each question. `risk_tier` says how risky the company is, from 1 (low) to 5 (high). The values can change from run to run. Sample output, with two decisions left out:
 
    ```json
    {
@@ -75,11 +73,15 @@ This lesson uses the [Classifier](/agno-playground/reference/glossary/) as the s
 
 4. Open the Aspire dashboard at `http://localhost:18888`.
 
-5. Go to **Traces**.
+   You should see the page **Structured logs**, with no login page before it. The page is empty, and this is normal here. An orange banner says that the endpoint is unsecured: the dashboard has no login, because it is only for your own machine.
 
-6. Open the newest trace with the name `Classifier.run`.
+5. Click the second icon in the bar on the left.
 
-   You should see two spans: the agent and one model call. Your command made four of these traces, one for each question. If the model gave an answer that did not fit, the demo asked again, and there are more.
+   You should see the page **Traces**, with one row for each trace. The oldest trace is at the top.
+
+6. Open the last row, the newest trace. Its name is `agno-demo-app: Classifier.run`, with a short id.
+
+   You should see two spans: the agent and one model call. Your command made four of these traces, one for each question: the last four rows. If the model gave an answer that did not fit, the demo asked again, and there are more.
 
 </Steps>
 
@@ -102,17 +104,19 @@ In lesson 1 the names ended in `arun` and `ainvoke`, because AgentOS started the
 
 <Steps>
 
-1. **The code collects the facts.** Before any model runs, the app reads the company's data from Yahoo Finance. The Classifier has no tools, so the facts must be in its message.
+1. **The code collects the facts.** Before any model runs, the app reads the company's data from Yahoo Finance. The Classifier has no tools, so the facts (the code calls them evidence) must be in its message.
 
-2. **The code asks one question.** Open a `Classifier.run` span. `input.value` holds the evidence, the question and the choices, for example `Question: What stage is this company in?` and `Choices: early, growth, mature`.
+2. **The code asks one question.** Open a `Classifier.run` span. `input.value` holds the evidence and the question, for example `Question: What stage is this company in?`. Three of the questions also list the choices, such as `Choices: early, growth, mature`. The risk question asks for a number from 1 to 5 instead.
+
+   Aspire cuts long values on screen. To read the whole text, move the mouse over the row of `input.value` and click the icon that appears at its right end.
 
 3. **Agno calls the model.** Open the `Ollama.invoke` span. `llm.model_name` is `gemma3:270m`. The messages are a system message with two instructions, and the user message from step 2. There are no tool definitions.
 
 4. **The schema travels next to the messages.** Agno sends it to Ollama in a field of its own, `format`. You do not see it in the trace: the span records the messages, but not this field. That is why you printed the schema in step 3 of "Run it".
 
-5. **The model answers with JSON text.** The output of the `Ollama.invoke` span is a plain string, for example `{"answer": "early", "confidence": 1}` with some line breaks.
+5. **The model answers with JSON text.** The `output.value` of the `Ollama.invoke` span is a list with one message, and the `content` of that message is JSON text. You find the same text alone in `llm.output_messages.0.message.content`, for example `{ "answer": "early", "confidence": 1 }`.
 
-6. **Agno turns the text into an object.** It checks the string against the schema and puts the result in the `content` of the run. The `output.value` of `Classifier.run` shows the object, written as JSON again: `{"answer":"early","confidence":1.0}`. The `1` became `1.0`, because the field is a `float`.
+6. **Agno turns the text into an object.** It checks the fields and their types with your class, and puts the result in the `content` of the run. The `output.value` of `Classifier.run` shows the object, written as JSON again: `{"answer":"early","confidence":1.0}`. The `1` became `1.0`, because the field is a `float`.
 
 7. **The code goes on to the next question.** After four answers it builds the [Company Profile](/agno-playground/reference/glossary/), the JSON that you saw in the terminal.
 
@@ -126,7 +130,7 @@ In the full demo, [lesson 4](/agno-playground/lessons/4-workflow/) makes the Cla
 
 ### The schema goes in, a typed object comes out
 
-There are two kinds of [Decision Question](/agno-playground/reference/glossary/) in the demo: a Choice (one label from a fixed list) and a Score (a number in a range). Each kind has a small schema:
+The schema is usually a Pydantic model: a Python class that lists the fields and their types. There are two kinds of [Decision Question](/agno-playground/reference/glossary/) in the demo: a Choice (one label from a fixed list) and a Score (a number in a range). Each kind has a small schema:
 
 {/* sample: m2:src/agno_demo/decision/gemma.py#L29-L56 */}
 ```python title="src/agno_demo/decision/gemma.py (as of m2)"
@@ -160,7 +164,9 @@ def normalise_score(raw: float, low: float, high: float) -> float:
     return min(high, max(low, raw))
 ```
 
-`choice_schema` builds a new class for each question, with the labels of that question as the `enum`. If you know your labels when you write the code, you do not need this function: use `Literal`, as in "Use it yourself" below.
+`choice_schema` builds a new class for each question, with the labels of that question as the `enum`. The demo does this because the questions, with their labels, reach this code as arguments. If you can write the labels into the class, use `Literal`, as in "Use it yourself" below.
+
+There is one difference. The `enum` in `json_schema_extra` goes to Ollama, but Pydantic does not check it: for Pydantic, `answer` can be any text. So the demo compares the label with the list once more when it builds the Company Profile.
 
 The schema then goes to the agent as one argument:
 
@@ -195,28 +201,28 @@ The schema then goes to the agent as one argument:
         raise DecisionError(f"no valid answer for {question.id}: {str(content)[:200]}")
 ```
 
-`content` is what the run returned. The code checks its type with `isinstance` before it uses a field. This check is needed: when the text does not fit the schema, Agno writes a warning to the log and leaves `content` as a string. It does not raise an error. The demo asks one more time, and then gives up with an error of its own.
+`content` is what the run returned. The code checks its type with `isinstance` before it uses a field. This check is needed: when Pydantic refuses the text, Agno writes a warning to the log and leaves `content` as a string. It does not raise an error. The demo asks one more time, and then gives up with an error of its own.
 
 ### One question per call
 
-The demo could ask for all four answers in one big schema. It makes four calls instead. So each question has its own short schema, its own retry and its own trace. A bad answer costs one more short call, not a new try for all four answers. The price is four model calls.
+The demo could ask for all four answers in one big schema. It makes four calls instead. So each question has its own short schema, its own retry and its own trace. A bad answer costs one more short call, not a new try for all four answers. If the second answer is bad too, the whole profile fails. The price is four model calls.
 
 ### How the schema reaches Ollama
 
 Agno has more than one way to ask for typed answers. Its `Ollama` class says that the model server supports schemas natively, so Agno sends the JSON schema in the `format` field of the request. It does not add the schema to the prompt. The demo's prompt lists the choices in words too.
 
-Ollama turns the schema into a grammar: rules that the text of the answer must follow. Here is what that gives you:
+Ollama turns the schema into a grammar: rules that the text of the answer must follow. We saw these results with `gemma3:270m` on Ollama 0.40.22:
 
 | In the schema | Enforced by Ollama? | What the demo does |
 | --- | --- | --- |
-| `enum`: a fixed list of labels | Yes. The answer is always one of the labels. | Uses the label as it is. |
-| Limits on a `float` (a decimal number), such as `ge=0, le=1` | No. The model can write `95`, `-1` or `954`. | Puts no limits in the schema, and corrects the number in code. |
+| `enum`: a fixed list of labels | Yes. Every answer was one of the labels. | Checks the label against the list once more. |
+| Limits on a `float` (a decimal number), such as `ge=0, le=1` | No. The model wrote numbers such as `95`, `-1` and `954`. | Puts no limits in the schema, and corrects the number in code. |
 
 The second row is a trap. Pydantic does check the limits. If you write them in the schema, a confidence of `95` fails the check, and you lose the whole answer, with the good label in it. So the demo accepts any number. Then `normalise_confidence` reads `95` as 95 percent and cuts other values to the range 0 to 1, and `normalise_score` cuts a score to the range of its question.
 
-In our tests with the Ollama of this demo, limits on an `int` (a whole number) were kept. The numbers in the Classifier's schemas are all `float`, so it cannot use this.
+With an `int` (a whole number) we saw something else. We called the same model nine times with the limits 1 to 5 on an `int`, and all nine answers stayed inside the limits. The same questions with a `float` gave nine answers outside them. So the comment in the first sample, "Ollama ignores them", is true for `float` fields, and the demo uses `float` for all its Classifier numbers.
 
-A schema works with Ollama only on an agent **without tools**. With both, Ollama refuses the request with the error 400. The team in [lesson 3](/agno-playground/lessons/3-team/) needs tools and a typed result, so it gives the last step to the [Scorecard Writer](/agno-playground/reference/glossary/), an agent with an `output_schema` and no tools.
+In this demo, a schema works only on an agent **without tools**. With both, the Ollama of this demo refuses the request with the error 400. The Agno docs say that structured output [works alongside tools](https://docs.agno.com/input-output/structured-output/agent): that is the general case, not this server. The team in [lesson 3](/agno-playground/lessons/3-team/) needs tools and a typed result, so it gives the last step to the [Scorecard Writer](/agno-playground/reference/glossary/), an agent with an `output_schema` and no tools.
 
 ### A small model for small questions
 
@@ -278,8 +284,8 @@ You do not need to run it now. The address `http://localhost:11434` reaches the 
 
 Things to watch:
 
-- **Always check the type of `content`.** It can be a string: the model's text when it does not fit the schema, or the error text when the model call failed.
-- **Use an `enum` or a `Literal` when the answer is one of a known list.** Then your code never has to handle a label it does not know.
+- **Always check the type of `content`.** It can be a string: the model's text when Pydantic refuses it, or the error text when the model call failed.
+- **Use a `Literal` when the answer is one of a known list.** Then Pydantic checks the label too, and a wrong label leaves `content` as a string. If you write the `enum` yourself, as the demo does, check the label in your code.
 - **Correct decimal numbers in code.** Do not trust the limits in the schema.
 - **Do not put tools and an `output_schema` on the same agent with Ollama.** Use two agents.
 - **Leave `use_json_mode` off.** With it on, Agno only asks the model for JSON, and [the answer may not fit the schema](https://docs.agno.com/input-output/structured-output/agent).
@@ -332,7 +338,7 @@ scripts/verify-m2.sh all
 The script asks for the profiles of three companies, so it takes longer than `make profile`: about a minute on our busy machine. You should see two lines, `PASS profile` and `PASS profile_unknown`.
 
 <Aside type="caution">
-Two things on this page were not run as written on the test machine. `make ports` was not run. The Aspire dashboard was not opened in a browser: the content of the traces was read from the copies in Postgres.
+One command on this page was not run as typed on the test machine: `make ports`. A `kubectl port-forward` command took its place. The Aspire steps were checked on screen on 2026-12-23.
 </Aside>
 
 <Tested date="2026-12-23" model="qwen3:0.6b" />
