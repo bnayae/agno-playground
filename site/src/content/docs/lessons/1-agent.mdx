@@ -234,7 +234,7 @@ Lessons 2, 3, 4, 5, 6 and 8 changed this file: see [app.py on main](https://gith
 
 You give AgentOS a list of agents, and `get_app()` returns a normal FastAPI app with the routes for them. The app runs in the `app` pod like any other Python web app: for Kubernetes it is a plain Deployment and Service, in `deploy/base/app.yaml`.
 
-`tracing=True` tells AgentOS to store the spans of each run in the database. In this demo, tracing is already on at that point, so the argument has nothing left to set up. Before `main.py` builds the app, it calls `install_tracing` from `src/agno_demo/tracing.py`. That function calls Agno's `setup_tracing` first, and then adds a second exporter that sends the same spans to Aspire. The order matters, and [design decision (ADR) 0005](/agno-playground/reference/decisions/0005-dual-trace-export/) says why.
+`tracing=True` tells AgentOS to store the spans of each run in the database. In this demo, tracing is already on at that point, so AgentOS's own `setup_tracing` call does nothing. Before `main.py` builds the app, it calls `install_tracing` from `src/agno_demo/tracing.py`. That function calls Agno's `setup_tracing` first, and then adds a second exporter that sends the same spans to Aspire. The order matters, and [design decision (ADR) 0005](/agno-playground/reference/decisions/0005-dual-trace-export/) says why.
 
 ## Use it yourself
 
@@ -328,7 +328,7 @@ You should see eight lines that start with `PASS`. The script makes a model run 
 - **`make ports` warns that port 7777 is in use.** Press Ctrl-C, run `make ports APP_PORT=7778`, and use port 7778 in the commands of this lesson.
 - **Another Postgres or Ollama runs on your machine.** `make ports` also opens ports 5432 (Postgres) and 11434 (Ollama), and it does not warn you when another program already uses them. Stop the other program first. If you do not, its local clients can reach the demo's Postgres or Ollama while `make ports` runs.
 - **The tool result is `No price data for <ticker>`.** The app could not reach Yahoo Finance, or Yahoo sent a day without a price: `price_trend` then drops the whole period. Check your network, or ask about another period or another ticker. The lesson still works: the path of the run is the same.
-- **`FAIL smoke` says "empty answer or no tool call".** The model called no tool, or the answer came back empty. One known cause of an empty answer: Agno drops the text before a `<think>` block in the answer ([Agno issue 12421](https://github.com/agno-agi/agno/issues/12421)). Run `make smoke` again. If it keeps failing, [switch the model](/agno-playground/how-to/switch-a-model/).
+- **`FAIL smoke` says "empty answer or no tool call".** Read the text after the colon: it is the start of the app's reply. If that text holds no `run_id`, the request itself failed, so read the app's log with `make logs C=app`. If it holds a `run_id`, the model called no tool, or the answer came back empty. One known cause of an empty answer: Agno drops the text before a `<think>` block in the answer ([Agno issue 12421](https://github.com/agno-agi/agno/issues/12421)). Run `make smoke` again. If it keeps failing, [switch the model](/agno-playground/how-to/switch-a-model/).
 - **A run times out.** The machine is busy. Close heavy programs and try again.
 - **`FAIL app_code`.** The pod runs older code than your `src/` folder. Run `make app`.
 - **The trace is not in Aspire yet.** The app sends spans to Aspire every 5 seconds. Wait a moment and look again.
