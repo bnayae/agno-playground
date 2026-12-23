@@ -6,6 +6,7 @@ from agno_demo.learning import (
     AllNotes,
     LearningNoteIndex,
     LearningNotSaved,
+    NotesNotIndexed,
     RecallOnlyLearnings,
     feedback_learning,
     learning_rows,
@@ -131,9 +132,15 @@ def test_learning_without_row_raises() -> None:
 
 def test_all_notes_tries_every_index() -> None:
     recorder = _Recorder()
-    with pytest.raises(RuntimeError, match="embedder down"):
-        _add(AllNotes([_FailIndex(), recorder]))
+    with pytest.raises(NotesNotIndexed):
+        _add(AllNotes({"recall": _FailIndex(), "learnings": recorder}))
     assert recorder.notes == ["check volume"]
+
+
+def test_all_notes_names_failed_stores() -> None:
+    with pytest.raises(NotesNotIndexed, match="recall") as caught:
+        _add(AllNotes({"recall": _FailIndex(), "learnings": _Recorder()}))
+    assert caught.value.stores == ["recall"]
 
 
 def test_learning_rows_need_a_vector_db() -> None:

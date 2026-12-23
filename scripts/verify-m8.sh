@@ -52,11 +52,25 @@ set_mode() {
 
 EVAL1="$(mktemp)"
 EVAL2="$(mktemp)"
+# The mode before this script ran; cleanup puts it back (digest if it cannot be read).
+PRIOR_MODE="$("${KUBECTL[@]}" get configmap app-config -o jsonpath='{.data.FEEDBACK_MODE}' 2>/dev/null)"
+[[ "$PRIOR_MODE" == "digest" || "$PRIOR_MODE" == "learning" ]] || PRIOR_MODE=digest
 cleanup() {
+  # A second Ctrl-C must not cut the restore short. Bash ignores it here, but it still
+  # reaches kubectl (same process group, and kubectl handles SIGINT), so retry.
+  trap '' INT TERM
   [[ -n "$PF" ]] && kill "$PF" 2>/dev/null
   rm -f "$EVAL1" "$EVAL2"
-  echo "  restoring FEEDBACK_MODE=digest"
-  set_mode digest || echo "  WARNING: restore failed: run make feedback-mode M=digest"
+  echo "  restoring FEEDBACK_MODE=$PRIOR_MODE"
+  local try
+  for try in 1 2 3; do
+    set_mode "$PRIOR_MODE" && break
+    if [[ $try -eq 3 ]]; then
+      echo "  WARNING: restore failed: run make feedback-mode M=$PRIOR_MODE"
+    else
+      echo "  restore attempt $try failed, retrying"
+    fi
+  done
   # Our notes would pull the market digest down and show up as learnings in later runs.
   sql "delete from public.feedback where note like 'verify-m8-%'" >/dev/null
   sql "delete from ai.feedback_notes where content like '%verify-m8-%'" >/dev/null

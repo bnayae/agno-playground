@@ -32,9 +32,11 @@ recall = build_recall(settings)
 # own namespace is unused: each save passes the note's dimension.
 learnings = build_learnings(settings)
 notes = AllNotes(
-    [
-        KnowledgeNoteIndex(recall),
-        LearningNoteIndex(learnings_store(learnings, "global"), learning_rows(learnings)),
-    ]
+    {
+        "recall": KnowledgeNoteIndex(recall),
+        "learnings": LearningNoteIndex(
+            learnings_store(learnings, "global"), learning_rows(learnings)
+        ),
+    }
 )
 app = build_app(settings, db, store=store, notes=notes, knowledge=recall, learnings=learnings)

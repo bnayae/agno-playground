@@ -1,5 +1,12 @@
 # Changelog
 
+## M8 fixes (2026-12-23)
+
+- `AllNotes` now takes named indexes (`AllNotes({"recall": ..., "learnings": ...})`, was a list) and raises `NotesNotIndexed` with the names of the stores that failed. Callers that built `AllNotes([...])` must pass a dict.
+- `POST /feedback` indexes each note on its own: a failed note no longer stops the others. The page says `Saved, but recall indexing failed for <k> of <n> notes (<stores>).`
+- `scripts/verify-m8.sh` restores the `FEEDBACK_MODE` it found (not always `digest`) and ignores a second Ctrl-C during that restore.
+- `scripts/verify-m4.sh` and `scripts/verify-m5.sh` also delete the learnings their notes create.
+
 ## M8: Feedback as learnings (2026-12-22)
 
 - New setting `FEEDBACK_MODE` (`digest`, the default, or `learning`); the app refuses to start on any other value. New ConfigMap key `FEEDBACK_MODE: digest`.

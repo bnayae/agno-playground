@@ -107,12 +107,13 @@ class FakeWriter:
 class FakeNoteIndex:
     """NoteIndex double: records notes, or raises (the embedder is down)."""
 
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(self, error: Exception | None = None, fail_dimension: str | None = None) -> None:
         self.notes: list[dict[str, str]] = []
         self.error = error
+        self.fail_dimension = fail_dimension
 
     def add_note(self, *, run_id: str, ticker: str, sector: str, dimension: str, note: str) -> None:
-        if self.error is not None:
+        if self.error is not None and self.fail_dimension in (None, dimension):
             raise self.error
         self.notes.append(
             {

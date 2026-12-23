@@ -7,7 +7,8 @@ message as <relevant_learnings>. No extraction (LearningMode.ALWAYS invented lea
 cost 130 s per run in the M8 spike) and no learning tools.
 """
 
-from collections.abc import Sequence
+import logging
+from collections.abc import Mapping
 from typing import Protocol
 from uuid import uuid4
 
@@ -21,6 +22,8 @@ from agno_demo.config import Settings
 from agno_demo.recall import EMBED_DIMENSIONS, NoteIndex
 
 LEARNINGS_TABLE = "feedback_learnings"
+
+_log = logging.getLogger(__name__)
 
 
 class RecallOnlyLearnings(LearnedKnowledgeStore):
@@ -109,23 +112,32 @@ class LearningNoteIndex:
             raise LearningNotSaved(f"learning for {dimension} on run {run_id} not saved")
 
 
-class AllNotes:
-    """Every index gets every note; one failure does not skip the others."""
+class NotesNotIndexed(Exception):
+    """One note did not reach every store; stores names the ones that failed."""
 
-    def __init__(self, indexes: Sequence[NoteIndex]) -> None:
-        self.indexes = list(indexes)
+    def __init__(self, stores: list[str]) -> None:
+        super().__init__(", ".join(stores))
+        self.stores = stores
+
+
+class AllNotes:
+    """Every index (by store name) gets every note; one failure does not skip the others."""
+
+    def __init__(self, indexes: Mapping[str, NoteIndex]) -> None:
+        self.indexes = dict(indexes)
 
     def add_note(self, *, run_id: str, ticker: str, sector: str, dimension: str, note: str) -> None:
-        errors: list[Exception] = []
-        for index in self.indexes:
+        failed: list[str] = []
+        for name, index in self.indexes.items():
             try:
                 index.add_note(
                     run_id=run_id, ticker=ticker, sector=sector, dimension=dimension, note=note
                 )
-            except Exception as e:  # tried all, then re-raised below
-                errors.append(e)
-        if errors:
-            raise errors[0]
+            except Exception:  # tried all, then raised below with the store names
+                _log.warning("%s indexing failed for run %s", name, run_id, exc_info=True)
+                failed.append(name)
+        if failed:
+            raise NotesNotIndexed(failed)
 
 
 def learning_rows(knowledge: Knowledge) -> SavedNames:

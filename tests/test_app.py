@@ -12,6 +12,7 @@ import agno_demo.app as app_module
 from agno_demo.app import build_app
 from agno_demo.config import Settings
 from agno_demo.digest import DigestSource
+from agno_demo.learning import AllNotes
 from agno_demo.profile import CompanyInfo
 from agno_demo.recall import KnowledgeNoteIndex, NoteIndex, build_recall
 from agno_demo.runner import TeamRunError
@@ -381,6 +382,26 @@ def test_feedback_reports_lost_recall_note(tmp_path: Path) -> None:
         assert resp.status_code == 200
         assert "recall indexing failed" in resp.text
     assert len(store.feedback_rows(run_id)) == 1
+
+
+def test_feedback_failed_note_does_not_stop_the_others(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    learnings = FakeNoteIndex(error=RuntimeError("embedder down"), fail_dimension="market")
+    notes = AllNotes({"recall": FakeNoteIndex(), "learnings": learnings})
+    with _client(tmp_path, store=store, notes=notes) as client:
+        run_id = _stored_two_dimensions(store)
+        resp = client.post(
+            f"/feedback/{run_id}",
+            data={
+                "rating_market": "2",
+                "note_market": "a",
+                "rating_news": "4",
+                "note_news": "b",
+            },
+        )
+        assert resp.status_code == 200
+        assert "recall indexing failed for 1 of 2 notes (learnings)" in resp.text
+    assert [n["dimension"] for n in learnings.notes] == ["news"]
 
 
 # OS_SECURITY_KEY (M6 lesson, ADR 0007): off by default; when set, AgentOS guards our routes.

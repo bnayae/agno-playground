@@ -21,6 +21,7 @@ from agno_demo.decision.gemma import GemmaDecisionModel
 from agno_demo.digest import format_digest
 from agno_demo.evaluate import TeamRunner, Writer
 from agno_demo.feedback_page import parse_feedback, render_form
+from agno_demo.learning import NotesNotIndexed
 from agno_demo.models import system1_model, system2_model
 from agno_demo.profile import (
     CompanyInfo,
@@ -206,21 +207,34 @@ def build_app(
         index = notes
         texts = {dim: note for dim, (_, note) in ratings.items() if note}
 
-        def add_all() -> None:
+        # One note per call: a failed note does not stop the others.
+        def add_all() -> tuple[int, list[str]]:
+            failed = 0
+            stores: list[str] = []
             for dim, note in texts.items():
-                index.add_note(
-                    run_id=run_id,
-                    ticker=card.ticker,
-                    sector=card.profile.sector,
-                    dimension=dim,
-                    note=note,
-                )
+                try:
+                    index.add_note(
+                        run_id=run_id,
+                        ticker=card.ticker,
+                        sector=card.profile.sector,
+                        dimension=dim,
+                        note=note,
+                    )
+                except NotesNotIndexed as e:
+                    failed += 1
+                    stores += [s for s in e.stores if s not in stores]
+                except Exception:
+                    _log.warning("recall indexing failed for run %s", run_id, exc_info=True)
+                    failed += 1
+            return failed, stores
 
-        try:
-            await run_in_threadpool(add_all)
-        except Exception:
-            _log.warning("recall indexing failed for run %s", run_id, exc_info=True)
-            return "<p>Saved, but recall indexing failed.</p>"
+        failed, stores = await run_in_threadpool(add_all)
+        if failed:
+            where = f" ({', '.join(stores)})" if stores else ""
+            return (
+                f"<p>Saved, but recall indexing failed for {failed} of {len(texts)} notes"
+                f"{escape(where)}.</p>"
+            )
         return f"<p>Recall: {len(texts)} notes indexed.</p>"
 
     # Async so it can await the form body; store calls go to the thread pool.

@@ -46,6 +46,8 @@ cleanup() {
   # Our notes would show up in later runs of this sector, and pull its digests down.
   sql "delete from public.feedback where note like 'verify-m5-%'" >/dev/null
   sql "delete from ai.feedback_notes where content like '%verify-m5-%'" >/dev/null
+  # M8: every note is also saved as a learning.
+  sql "delete from ai.feedback_learnings where content like '%verify-m5-%'" >/dev/null
 }
 trap cleanup EXIT
 for _ in $(seq 1 30); do
