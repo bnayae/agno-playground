@@ -3,7 +3,7 @@ title: "Endpoints"
 description: "The addresses of the demo: on your machine, in the app and inside the cluster."
 ---
 
-An endpoint is an address where a part of the demo answers. This page was written from the `Makefile`, the files in `deploy/base/` and the routes of the app.
+An endpoint is an address where a part of the demo answers.
 
 ## On your machine
 
@@ -11,7 +11,7 @@ These addresses work while `make ports` runs. It uses `kubectl port-forward`, wh
 
 | Part | Address | Notes |
 | --- | --- | --- |
-| App (AgentOS) | `http://localhost:7777` | Agno's HTTP API for the agents and the team, and the demo's own routes. No login. |
+| App (AgentOS) | `http://localhost:7777` | Agno's HTTP API for the agents and the team, and the demo's own routes. No login. You can [connect the control plane](/agno-playground/how-to/connect-the-control-plane/), Agno's web page at os.agno.com, to this address. |
 | Aspire dashboard | `http://localhost:18888` | Shows the traces, the records of what each run did. No login. |
 | Postgres | `localhost:5432` | User `agno`, password `agno`, database `agno`. The `pgvector` extension is on. |
 | Ollama | `http://localhost:11434` | The model server. `deploy/base/models.env` lists its models. |

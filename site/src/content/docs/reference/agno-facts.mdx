@@ -5,7 +5,7 @@ description: "How Agno behaves in the places where this demo depends on it, with
 
 import { agnoVersion } from '../../../facts.ts';
 
-The demo depends on the behavior of Agno described here. Some of it is easy to miss. We checked these facts for Agno {agnoVersion}, in the code of the installed package or with a small test. Check them again when you upgrade.
+The demo depends on the behavior of Agno described here. Some of it is easy to miss. We checked these facts for Agno {agnoVersion}: in the code of the installed package, with small tests, in the traces that the demo stored, or in Agno's docs. Check them again when you upgrade.
 
 ## Model
 
@@ -21,14 +21,14 @@ A toolkit is a ready-made group of tools. The News Analyst in [lesson 3](/agno-p
 
 ## Structured output
 
-Shown in [lesson 2](/agno-playground/lessons/2-typed-answers/).
+Structured output means that the answer is a typed object, not free text. The schema describes the fields of that object and their types. Shown in [lesson 2](/agno-playground/lessons/2-typed-answers/).
 
 - **`output_schema` works with Ollama directly.** Agno sends the schema in the `format` field of the request.
 - **It does not work on an agent or team that also has tools.** The Ollama of this demo refuses such a request with the error 400.
 
 ## Team
 
-Shown in [lesson 3](/agno-playground/lessons/3-team/).
+A team has a leader and members. The leader is a model that shares out the work. The members are the agents that do it. Shown in [lesson 3](/agno-playground/lessons/3-team/).
 
 - **`Team(mode=...)` takes one of four modes:** `TeamMode.coordinate`, `route`, `broadcast` or `tasks`. The old mode `collaborate` no longer exists. The demo does not use `route`.
 
@@ -38,10 +38,10 @@ Shown in [lesson 4](/agno-playground/lessons/4-workflow/).
 
 - **`Workflow(...)` takes keyword arguments only.** A `Step` can wrap an agent, a team or a Python function.
 - **By default, an exception in a step does not stop the workflow.** Agno records the failed step, runs the next one and reports the run as `completed`. With `human_review=HumanReview(on_error="fail")` on the step, the run stops and `run` raises the error.
-- **A step can stop the run itself.** The demo's steps catch every exception and return `StepOutput(success=False, stop=True)`. No later step runs, but Agno still stores the run as `completed`. So a failed evaluation looks finished in AgentOS. Trust the HTTP reply instead.
+- **A step can stop the run itself.** The demo's steps catch every exception and return `StepOutput(success=False, stop=True)`. No later step runs, but Agno still stores the run as `completed`. So the stored status does not show that an evaluation failed. Trust the HTTP reply instead.
 - **`Step.max_retries` is 3 by default.** A step that raises an exception every time runs four times. The demo sets it to 0.
 - **The AgentOS endpoint for workflows can block the whole app.** It runs a normal Python function step on the event loop, the one thread that answers all requests. Until the step ends, even `/health` waits. So the demo does not register its workflow in AgentOS: its own route, `POST /evaluate/{ticker}`, runs the workflow in another thread.
-- **`workflow.run(..., run_id=...)` keeps the `run_id` that you give.** `additional_data=` passes extra values to the steps. The team and agent runs inside the steps are part of the workflow's trace, and that trace has the `run_id` of the workflow.
+- **`workflow.run(..., run_id=...)` keeps the `run_id` that you give.** `additional_data=` passes extra values to the steps. The team and agent runs inside the steps are part of the workflow's trace, the record of what happened in the run. That trace has the `run_id` of the workflow.
 
 ## Knowledge
 
@@ -54,7 +54,7 @@ Shown in [lesson 5](/agno-playground/lessons/5-knowledge/).
 Human in the loop means that a run pauses and waits for a person. Shown in [lesson 6](/agno-playground/lessons/6-control/).
 
 - **In a workflow, the pause is a setting of the step:** `Step(human_review=HumanReview(...))`. After the decision, `workflow.continue_run(...)` goes on with the run.
-- **In an agent, the pause is about a tool call.** When `run_output.is_paused` is true, call `confirm()` or `reject()` on each `RunRequirement` of the run. Then call `continue_run(requirements=...)`.
+- **In an agent, the pause is about a tool call.** When `run_output.is_paused` is true, call `confirm()` or `reject()` on each `RunRequirement` of the run. Then pass the paused run and its requirements back to the agent: `agent.continue_run(run_response=run_output, requirements=run_output.requirements)`. With the requirements alone, the call raises a `ValueError`.
 - **A paused workflow run is stored in the database with the status `paused`.** `get_run_output(run_id, session_id)` loads it, also from a new `Workflow` object with the same database.
 - **After `continue_run`, the results of earlier steps are still there, but `additional_data` is `None`.** If a later step needs a value, put it in the result of an earlier step.
 - **By default, a rejected step is skipped.** The run becomes `completed`, and the step is missing from `step_results`.

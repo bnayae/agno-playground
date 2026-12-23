@@ -5,7 +5,7 @@ description: "Which Agno capability each module of the demo shows, and its lesso
 
 The modules in `src/agno_demo/` are samples. Each one shows how to use something from Agno, or supports a module that does. This is the only page that lists them. To learn a capability, start with its lesson, not with the module.
 
-"None" means that the module is plain Python and uses no Agno capability itself. The files with the name `__init__.py` are not in the table: they only mark the packages, and the one in `decision/` also passes on the names from `port.py`.
+"None" means that the module shows no Agno capability: it is plain Python that supports the other modules. The files with the name `__init__.py` are not in the table: they only mark the packages, and the one in `decision/` also passes on the names from `port.py`.
 
 | Module | Sample of | Lesson |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ The modules in `src/agno_demo/` are samples. Each one shows how to use something
 | `feedback_page.py` | None: the HTML of the feedback form | [4](/agno-playground/lessons/4-workflow/) |
 | `recall.py` | Knowledge with `PgVector`: stores notes and finds them by meaning, for one sector | [5](/agno-playground/lessons/5-knowledge/) |
 | `review_page.py` | None: the HTML of the review page | [6](/agno-playground/lessons/6-control/) |
-| `evals/__main__.py` | None: runs all evals and prints the report | [7](/agno-playground/lessons/7-evals/) |
+| `evals/__main__.py` | Evals: runs all of them, with a `PostgresDb` that stores the results, and prints the report | [7](/agno-playground/lessons/7-evals/) |
 | `evals/cases.py` | None: loads the test cases from `cases.json` | [7](/agno-playground/lessons/7-evals/) |
 | `evals/record.py` | None: records the test cases from Yahoo Finance | [7](/agno-playground/lessons/7-evals/) |
 | `evals/classifier.py` | Evals: `AccuracyEval` with a local model as the judge | [7](/agno-playground/lessons/7-evals/) |

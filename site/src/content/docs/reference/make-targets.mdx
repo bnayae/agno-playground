@@ -27,7 +27,7 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 - `make up` is safe to run again. It also sets the app's settings, such as the feedback mode, back to the values in `deploy/base/app.yaml`. It does not turn auth off: use `make auth-off` for that.
 - `make ports` can use other ports for two parts: `make ports APP_PORT=7778` and `make ports ASPIRE_UI_PORT=18898`. [Endpoints](/agno-playground/reference/endpoints/) lists all the addresses.
 
-[Lesson 0](/agno-playground/lessons/0-local-kubernetes/) uses these targets.
+[Lesson 0](/agno-playground/lessons/0-local-kubernetes/) shows `up`, `ports`, `status`, `logs`, `down` and `pull-models`.
 
 ## Use the demo
 
@@ -70,4 +70,4 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 | `make help` | List targets |
 
 - `make docs-check` also fails while a page of the site is not written yet.
-- Ctrl-C stops `make docs-dev` when you start it in your own terminal. When an AI coding agent starts it, Astro, the tool that builds this site, can run the server in the background. To stop that server, run `npx astro dev stop` in the `site` folder.
+- Ctrl-C stops `make docs-dev` when you start it in your own terminal. When an AI coding agent starts it, Astro, the tool that builds this site, can run the server in the background. To stop that server, run `npm run astro -- dev stop` in the `site` folder.
