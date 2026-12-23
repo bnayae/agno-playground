@@ -7,7 +7,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 You need no account for this setup. The models, the database and the app all run on your machine, and no part asks you to log in. The agents read free web sources, such as Yahoo Finance, that need no API key.
 
-Some lessons also use the AgentOS control plane, a web page at `os.agno.com`, which needs an Agno account. [Lesson 1](/agno-playground/lessons/1-agent/) teaches the sign-in as its own step. You can still finish every lesson from the terminal.
+Some lessons also use the AgentOS control plane, a web page at `os.agno.com` where you [sign in](https://docs.agno.com/first-agent). Agno's [Free plan](https://www.agno.com/pricing) covers it for a local AgentOS. [Lesson 1](/agno-playground/lessons/1-agent/) teaches the sign-in as its own step. You can still finish every lesson from the terminal.
 
 Tested on macOS on Apple silicon with Docker Desktop Kubernetes.
 
@@ -75,6 +75,8 @@ These addresses work while `make ports` runs.
 | Ollama | `http://localhost:11434` | The API of the model server. |
 
 If another program uses port 18888, `make ports` warns you. Press Ctrl-C and run `make ports ASPIRE_UI_PORT=18898`. If port 7777 is the problem, run `make ports APP_PORT=7778`.
+
+`make ports` also opens ports 5432 (Postgres) and 11434 (Ollama), and it does not warn you when another program already uses them. If you run another Postgres or Ollama on your machine, stop it first: its local clients can reach the demo's one while `make ports` runs.
 
 The app has no login because only your machine can reach it. Do not open it to a network as it is. [Design decision (ADR) 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says why.
 
