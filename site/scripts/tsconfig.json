@@ -7,5 +7,6 @@
     "noEmit": true,
     "module": "nodenext",
     "types": ["node"]
-  }
+  },
+  "include": ["**/*.ts", "../src/facts.ts"]
 }

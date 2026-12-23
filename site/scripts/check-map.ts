@@ -26,7 +26,7 @@ const MDX_COMMENT = /\{\/\*[\s\S]*?\*\/\}/g;
 const FIRST_CELL = /^[ \t]*\|?((?:\\.|[^\\|])*)/;
 
 /** The lines that are Markdown text: no frontmatter, code fences or MDX comments. */
-function textLines(markdown: string): string[] {
+export function textLines(markdown: string): string[] {
   const kept: string[] = [];
   let fence: string | undefined;
   for (const line of markdown.replace(FRONTMATTER, '').split(/\r?\n/)) {

@@ -1,0 +1,12 @@
+---
+import { agnoVersion } from '../facts.ts';
+
+interface Props {
+  date: string;
+  model: string;
+}
+
+const { date, model } = Astro.props;
+---
+
+<p>Tested on {date} with agno {agnoVersion} and {model}.</p>

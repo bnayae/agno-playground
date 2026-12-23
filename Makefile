@@ -24,6 +24,9 @@ docs: ## Build the learning site into site/dist
 docs-dev: ## Serve the learning site locally (Ctrl-C stops)
 	@cd site && { test -d node_modules || npm ci; } && npm run dev
 
+docs-check: ## Check the site: types, tests, samples, capability map, pages, links
+	@scripts/check-docs.sh all map_complete pages_strict
+
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
