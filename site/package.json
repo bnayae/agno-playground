@@ -14,6 +14,7 @@
     "test": "node --test \"scripts/*.test.ts\"",
     "typecheck": "ASTRO_TELEMETRY_DISABLED=1 astro check && tsc --noEmit -p scripts",
     "check:samples": "node scripts/check-samples.ts",
+    "check:map": "node scripts/check-map.ts",
     "astro": "ASTRO_TELEMETRY_DISABLED=1 astro"
   },
   "dependencies": {
