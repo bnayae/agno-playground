@@ -1,8 +1,457 @@
 ---
 title: "A workflow, and your own data in the prompt"
-description: "Run a workflow and add your own data to the prompt."
+description: "How an Agno workflow runs fixed steps, what happens when a step fails, and how your own data reaches the model on every run."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Tested from '../../../components/Tested.astro';
+
+## What Agno gives you
+
+An Agno `Workflow` runs steps in an order that you fix in code: agents, teams or Python functions. Agno also lets you build the instructions of an agent with a function, so your own data can go into the prompt, fresh on every run. The Agno docs say more in [What are Workflows?](https://docs.agno.com/workflows/overview).
+
+## Before you start
+
+- You did [lesson 3](/agno-playground/lessons/3-team/), and you approved at least one evaluation of `NVDA` there.
+- You are in the `agno-playground` folder, on the branch `main`.
+- The app uses the larger model, `qwen3:1.7b`. Check it:
+
+  ```bash
+  kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv SYSTEM2_MODEL
+  ```
+
+  If you see `qwen3:0.6b`, do the four steps of [Switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model) in lesson 3 first.
+
+## Run it
+
+You rate an old evaluation, run a new one, and then find your words in the prompt of an agent.
+
+### Rate an evaluation
+
+<Steps>
+
+1. List the newest saved evaluations.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c \
+     "select run_id, ticker, members_called_json, created_at
+        from public.evaluations
+       order by created_at desc
+       limit 3"
+   ```
+
+   You should see one row for each evaluation that you approved. Choose an `NVDA` row that has `Market Analyst` in its list, and copy its `run_id`.
+
+2. Open the feedback form for this run in a second terminal, and leave the command running. If `make ports` still runs, stop it with Ctrl-C first: both commands use port 7777.
+
+   ```bash
+   make feedback R=<run_id>
+   ```
+
+   You should see `Feedback form`, then an address that ends with your `run_id`, and then lines that start with `Forwarding from`.
+
+3. Open that address in your browser.
+
+   You should see the [Scorecard](/agno-playground/reference/glossary/) of the run, with one box for each [Dimension](/agno-playground/reference/glossary/). Each box has the score and its reason, a list **Your rating** and a field **Note**.
+
+4. Fill in the box **market**: choose the rating `2`, and type the note `Name the period that the trend covers.`
+
+   You should see your rating and your note in the box. The other boxes stay on **skip**. Nothing is saved yet.
+
+5. Click **Save feedback**.
+
+   You should see `Thanks: 1 ratings saved.` Below it is the text that the next run will read. If this is your first rating for `market`, it is:
+
+   ```text
+   Feedback Digest (market): avg 2.0 from 1 ratings. Notes: 'Name the period that the trend covers.'.
+   ```
+
+   The line `Recall: 1 notes indexed.` belongs to [lesson 5](/agno-playground/lessons/5-knowledge/), which uses this note again. So keep it.
+
+6. Go back to the second terminal and press Ctrl-C.
+
+   You should see your prompt again. The form is closed, and the rating is in the database.
+
+</Steps>
+
+### Evaluate again and find your note
+
+<Steps>
+
+1. Evaluate the same company again.
+
+   ```bash
+   make evaluate T=NVDA
+   ```
+
+   This takes a few minutes, and nothing appears until the end. Our two runs with `qwen3:1.7b` took between 2 and 3 minutes on a busy machine. Then you should see a new Scorecard with a new `run_id`. Keep this id for step 7 of this list.
+
+2. Open the ports in the second terminal, and leave the command running.
+
+   ```bash
+   make ports
+   ```
+
+   You should see the addresses of the app, the Aspire dashboard, Postgres and Ollama.
+
+3. Open the Aspire dashboard at `http://localhost:18888`.
+
+   You should see the page **Structured logs**. It is empty, and this is normal here.
+
+4. Click the second icon in the bar on the left.
+
+   You should see the page **Traces**, with the newest trace in the last row.
+
+5. Open the last row with the name `agno-demo-app: Evaluation_Workflow.run`, followed by a short id.
+
+   You should see the run as a tree of spans.
+
+6. Find `Market_Analyst.run`, and click the first `Ollama.invoke` below it. In a narrow window the names are cut off.
+
+   You should see the details of this model call on the right. Move the mouse over the row `llm.input_messages.0.message.content`, and click the icon that appears at its right end. The whole system message opens. It holds your note, in a line that starts with `Feedback Digest (market):`.
+
+7. Approve the run. Replace `<run_id>` with the `run_id` from step 1 of this list.
+
+   ```bash
+   make review R=<run_id> D=approve
+   ```
+
+   You should see one line of HTML with the word `Saved.` in it. The review is the topic of [lesson 6](/agno-playground/lessons/6-control/). You do it here so that the run does not stay paused.
+
+</Steps>
+
+If there is no `Market_Analyst.run`, the [Leader](/agno-playground/reference/glossary/) did not ask this Analyst. Then open the first `Ollama.invoke` under `Evaluation_Team.run`: the same line is there too.
+
+## Follow the path
+
+This is the path of our own run with `qwen3:1.7b`, after the rating above. Lessons 2 and 3 explain what happens inside the steps, so the tree shows only the outer spans.
+
+```text
+Evaluation_Workflow.run             the workflow, input "NVDA"
+├── classify.execute                step 1, a Python function
+│   └── Classifier.run              four times, as in lesson 2
+└── evaluate.execute                step 2, a Python function
+    ├── Evaluation_Team.run         the team of lesson 3
+    │   ├── Ollama.invoke           the Leader, with every digest line
+    │   ├── ...                     the News Analyst
+    │   ├── delegate_task_to_member
+    │   │   └── Market_Analyst.run
+    │   │       ├── Ollama.invoke   with the market digest line
+    │   │       ├── price_trend
+    │   │       └── Ollama.invoke   the same system message again
+    │   ├── ...                     the Sentiment Analyst
+    │   └── Ollama.invoke
+    └── Scorecard_Writer.run
+
+store.execute                       step 3, in a trace of its own
+```
+
+<Steps>
+
+1. **The workflow gets one input.** The `input.value` of `Evaluation_Workflow.run` is `NVDA`. No model decides what comes next: the list of steps does.
+
+2. **The first step runs.** The `input.value` of `classify.execute` is `NVDA` too. Its `output.value` is JSON text with the facts from Yahoo and the [Company Profile](/agno-playground/reference/glossary/).
+
+3. **Its result goes into the next step.** Open `evaluate.execute`. Its `input.value` is the output of `classify`. This step calls the team, then the Scorecard Writer.
+
+4. **The Leader reads the digest.** A [Feedback Digest](/agno-playground/reference/glossary/) is a short summary of all ratings for one Dimension. The Leader's system message has one line for each of the six Dimensions. In our run, only `market` had a rating. The other lines ended with `no feedback yet.`
+
+5. **The Analyst reads its own digest.** The system message of the Market Analyst has its role, then a list of instructions. The last item of this list was our digest line:
+
+   ```text
+   - Give numbers from the tools. Do not give investment advice.
+   - Feedback Digest (market): avg 2.0 from 1 ratings. Notes: 'Name the period that the trend covers.'.
+   ```
+
+   The News Analyst and the Sentiment Analyst got only the line of their own Dimension. The Classifier and the Scorecard Writer got no digest.
+
+6. **The model answers.** The trace proves that the note reached the model. It does not prove that the model used it. In our run the reply said "The trend covers a period of 1 week", but a fixed instruction already asks for the period too.
+
+7. **The run pauses, and the last step waits.** The trace ends without the third step. After your approval, `store` saves the Scorecard in the table `public.evaluations`. This is the table from step 1 of "Rate an evaluation". The step shows as a small trace of its own, `store.execute`. [Lesson 6](/agno-playground/lessons/6-control/) explains why.
+
+</Steps>
+
+## The technique
+
+### A workflow is a list of steps
+
+A team lets a model choose the next action. A workflow does not: your code fixes the order. The demo uses both. The steps that must always happen are in the workflow, and the free choice of Analysts stays inside one step, `evaluate`. [ADR 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/) explains this decision.
+
+This sample shows the last step and the workflow itself:
+
+{/* sample: m4:src/agno_demo/workflow.py#L149-L173 */}
+```python title="src/agno_demo/workflow.py (as of m4)"
+    def save(step_input: StepInput) -> StepOutput:
+        try:
+            # agno types a step executor as one-argument, so the run id comes in
+            # additional_data (run_workflow sets it to the workflow's own run_id).
+            run_id = (step_input.additional_data or {}).get(RUN_ID_KEY)
+            if not isinstance(run_id, str):
+                raise StepFailure("internal", "no run_id in additional_data")
+            content = _content(step_input, EVALUATE)
+            step = EvaluateStep.model_validate_json(content)
+            store.save_evaluation(run_id, step.scorecard, step.members_called, step.team_session_id)
+            return StepOutput(content=content)
+        except Exception as e:
+            return _failed(_kind_of(e), str(e))
+
+    return Workflow(
+        id=EVALUATION_WORKFLOW_ID,
+        name="Evaluation Workflow",
+        db=db,
+        steps=[
+            Step(name=CLASSIFY, executor=classify, max_retries=0),
+            Step(name=EVALUATE, executor=evaluate, max_retries=0),
+            Step(name=STORE, executor=save, max_retries=0),
+        ],
+        telemetry=False,  # no run telemetry to os-api.agno.com
+    )
+```
+
+Lessons 5 and 6 changed this file: see [workflow.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/workflow.py).
+
+- `Workflow` takes keyword arguments only, so you write `steps=[...]`, not only the list.
+- `Step` gives a name to one piece of work. With `executor=` it runs a Python function. With `agent=` or `team=` it runs an agent or a team directly.
+- A step function gets a `StepInput` and returns a `StepOutput`.
+- `StepInput` holds the input of the workflow and the outputs of the earlier steps, by step name. Here `_content` reads the output of `evaluate`.
+- `db` is where Agno saves the run of the workflow, with its status.
+
+In this demo all three steps are functions, also the one that runs the team. So the code can build the message for the team and check what comes back.
+
+### A failed step does not stop the run
+
+This can surprise you. By default, when a step raises an exception, Agno writes the error down, **runs the next step**, and reports the run as completed. In the demo, a failed evaluation could then go on to the step that saves it.
+
+Agno also tries again. `Step.max_retries` is 3 by default, so a step that always fails runs four times. With a team that needs minutes, this is a long wait.
+
+The demo handles both:
+
+- Each step sets `max_retries=0`.
+- Each step function catches every exception. It then returns `StepOutput(success=False, error=..., stop=True)`. That is what `_failed` in the sample does.
+
+`stop=True` is what ends the run: no later step starts. But Agno still stores the run as `COMPLETED`. So the demo does not trust the status. Its code looks for a step with `success=False` and answers the request with an HTTP error. "Try it" shows this.
+
+If you want Agno to raise the error instead, set `human_review=HumanReview(on_error="fail")` on the step.
+
+### You can choose the run id
+
+By default, Agno makes an id for each run. The demo makes it first and passes it in:
+
+```python
+workflow.run(ticker, run_id=run_id, session_id=f"wf-{run_id}", additional_data={"run_id": run_id})
+```
+
+Agno keeps the id that you give. In the demo, this one id finds everything: the trace, the review, the saved Scorecard and the feedback form. The runs of the team and its Analysts have ids of their own, but their spans are in the trace of the workflow.
+
+`additional_data` passes extra values to the steps. The sample reads the run id from there.
+
+### The workflow has its own route
+
+AgentOS can serve a workflow, like the agent of lesson 1. The demo does not use this. AgentOS runs a normal Python step on the event loop, the one thread that answers all requests. In a small test with a step of 5 seconds, even `/health` got no answer until the step was done. An evaluation takes minutes, so the health checks of Kubernetes would fail.
+
+So the demo adds a route of its own, `POST /evaluate/{ticker}`. It is a normal function, not an `async` one, and FastAPI runs such a function in another thread.
+
+### Your own data goes in through the instructions
+
+In lesson 1, `instructions` was a fixed list. It can also be a function. Agno calls the function on every run and puts the result into the system message:
+
+{/* sample: m4:src/agno_demo/analysts/common.py#L17-L37 */}
+```python title="src/agno_demo/analysts/common.py (as of m4)"
+def digest_line(source: DigestSource | None, dimension: str) -> str:
+    """The digest for one dimension. A store error must not end the run."""
+    if source is None:
+        return ""
+    try:
+        return format_digest(source.digest(dimension))
+    except Exception:
+        _log.warning("Feedback Digest for %s unavailable", dimension, exc_info=True)
+        return f"Feedback Digest ({dimension}): unavailable."
+
+
+def analyst_instructions(
+    base: Sequence[str], source: DigestSource | None, dimension: str
+) -> Callable[[], list[str]]:
+    """agno calls this on every run, so each run reads the latest digest."""
+
+    def instructions() -> list[str]:
+        line = digest_line(source, dimension)
+        return [*base, line] if line else list(base)
+
+    return instructions
+```
+
+`analyst_instructions` does not return a list. It returns the inner function, and that goes into `Agent(instructions=...)`. On each run, it reads the digest from the database and adds it as the last instruction. So a new rating works on the next run, without a restart of the app.
+
+Three details matter here:
+
+- **The text is short.** The digest has the average of all ratings and the five newest notes, each cut to 200 characters. It covers all companies, not only the one in this run.
+- **An error does not end the run.** If the database does not answer, the Analyst reads `unavailable.` and works without the digest.
+- **No model takes part.** The digest is one database query and a text template. You can predict exactly what the Analyst will read.
+
+This is the simplest way to bring feedback into a prompt, and [ADR 0004](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/) says why the demo starts with it. [Lesson 5](/agno-playground/lessons/5-knowledge/) finds notes with a search by meaning, and [lesson 8](/agno-playground/lessons/8-learnings/) uses Agno's own store for learnings.
+
+## Use it yourself
+
+Here is the same pattern with another topic. The workflow loads a support ticket, an agent writes a reply, and a last step saves it. The agent reads the notes of the support team from a file, on every run.
+
+```python title="ticket_workflow.py"
+from pathlib import Path
+
+from agno.agent import Agent
+from agno.db.sqlite import SqliteDb
+from agno.models.ollama import Ollama
+from agno.workflow import Step, StepInput, StepOutput, Workflow
+
+NOTES = Path("team_notes.txt")
+
+
+def instructions() -> list[str]:
+    rules = ["Answer the customer in at most three short sentences."]
+    if NOTES.exists():
+        rules.append(f"Notes from the support team: {NOTES.read_text()}")
+    return rules
+
+
+writer = Agent(
+    name="Reply Writer",
+    model=Ollama(id="qwen3:1.7b", host="http://localhost:11434", timeout=300),
+    instructions=instructions,
+    telemetry=False,
+)
+
+
+def failed(message: str) -> StepOutput:
+    return StepOutput(content=message, success=False, error=message, stop=True)
+
+
+def load_ticket(step_input: StepInput) -> StepOutput:
+    try:
+        ticket = Path(f"tickets/{step_input.input}.txt")
+        return StepOutput(content=ticket.read_text())
+    except Exception as error:
+        return failed(str(error))
+
+
+def save_reply(step_input: StepInput) -> StepOutput:
+    try:
+        written = step_input.get_step_output("write")
+        if written is None or not written.success:
+            return failed("the write step gave no reply")
+        reply = str(written.content)
+        Path(f"replies/{step_input.input}.txt").write_text(reply)
+        return StepOutput(content=reply)
+    except Exception as error:
+        return failed(str(error))
+
+
+workflow = Workflow(
+    name="Ticket Reply",
+    steps=[
+        Step(name="load", executor=load_ticket, max_retries=0),
+        Step(name="write", agent=writer, max_retries=0),
+        Step(name="save", executor=save_reply, max_retries=0),
+    ],
+    db=SqliteDb(db_file="agno.db"),
+    telemetry=False,
+)
+
+run = workflow.run("T-100")
+print(run.content)
+```
+
+You do not need to run it now. The address `http://localhost:11434` reaches the demo's Ollama only while `make ports` runs, and the code needs a folder `tickets` with a file `T-100.txt`, and a folder `replies`.
+
+Things to watch:
+
+- **Catch exceptions in every step function, and return `stop=True`.** Without this, the next step runs with bad input.
+- **Check the result of an agent step.** Here `agent=writer` runs the agent directly, so you cannot catch its error. When its model call fails, the step gets `success=False`, its content is the error text, and the next step still runs. Without the check in `save_reply`, the error text would be saved as the reply to the customer.
+- **Do not trust the status `completed`.** Look at `success` of each item in `run.step_results`.
+- **Set `max_retries` on purpose.** A retry can help with a short network error. It costs a lot for a slow model, and a step that writes data can write it twice.
+- **Pass a function as `instructions`, not its result.** `instructions=instructions` runs again each time. `instructions=instructions()` runs once, and the text never changes.
+- **Keep the added text short, and give it a limit.** It takes room in the model's context on every call.
+- **Treat notes from people as input that you do not control.** The model reads them as instructions. Anyone who can write a note can change what the agent does.
+
+## Try it
+
+### Add a second note
+
+Rate the run that you approved in "Evaluate again and find your note". Stop `make ports` first, then open the form with the `run_id` of that run:
+
+```bash
+make feedback R=<run_id>
+```
+
+Open the address that it prints. In the box **market**, choose `4` and type `Say how big the change is in percent.` Then click **Save feedback**. With the first note still there, you should see both, the newest first, and the new average:
+
+```text
+Feedback Digest (market): avg 3.0 from 2 ratings. Notes: 'Say how big the change is in percent.'; 'Name the period that the trend covers.'.
+```
+
+Stop the form with Ctrl-C and evaluate again:
+
+```bash
+make evaluate T=NVDA
+```
+
+Start `make ports` again and open the new trace. You should see both notes in the system message of the Market Analyst. You did not restart the app or change any code. Approve this run too, with its own `run_id`:
+
+```bash
+make review R=<run_id> D=approve
+```
+
+### Make a step fail
+
+Evaluate a ticker that does not exist:
+
+```bash
+make evaluate T=ZZZZQQ
+```
+
+After a few seconds you should see `unknown ticker, or Yahoo returned no data: ZZZZQQ`. The last line, `Not saved yet: ...`, always appears. You can ignore it here, because there is nothing to approve. Now ask the database what Agno stored:
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c \
+  "select run_id, status
+     from ai.agno_runs
+    where run_type = 'workflow'
+    order by created_at desc
+    limit 1"
+```
+
+You should see `COMPLETED`, although the evaluation failed. In Aspire, the newest `Evaluation_Workflow.run` has only two spans: the workflow and `classify.execute`. There is no `evaluate.execute`, because `stop=True` ended the run.
+
+## Check
+
+```bash
+scripts/verify-m4.sh all
+```
+
+The script makes two evaluations and approves both, so it takes about twice as long as `make evaluate`. You should see three lines that start with `PASS`: `workflow`, `feedback` and `digest_in_trace`. It writes a note of its own and deletes it at the end. Your notes stay.
+
+<Aside type="caution">
+Some parts of this page were not done by hand on the test machine. The feedback form was looked at in a browser, but nobody chose a rating, typed a note or clicked **Save feedback** there: a script sent the same form fields to the same address. For the second note, a `kubectl port-forward` command took the place of `make feedback`, and it also took the place of `make ports`, with another port for Aspire. The click on the second icon in Aspire was checked on 2026-12-23, and the icon that opens a long value was not clicked for this lesson.
+</Aside>
+
+<Tested date="2026-12-24" model="qwen3:1.7b" />
+
+## If it fails
+
+- **`make feedback` says `address already in use`.** `make ports` or another program uses port 7777. Stop it, or run `make feedback R=<run_id> APP_PORT=7778`.
+- **The form shows `no saved evaluation`.** This run was not approved. Approve it with `make review R=<run_id> D=approve`, or choose another run.
+- **The form answers `nothing rated: give at least one rating from 1 to 5`.** You wrote a note but chose no rating. A note without a rating is not saved.
+- **The page says `Saved, but recall indexing failed`.** Your rating is saved, and this lesson works. Only the search of [lesson 5](/agno-playground/lessons/5-knowledge/) will not find this note.
+- **There is no `Feedback Digest` line in any prompt.** The app may use the other feedback mode, the topic of [lesson 8](/agno-playground/lessons/8-learnings/). Run `make feedback-mode M=digest`, then evaluate again.
+- **`members_called` is `[]`, or a run fails or times out.** See "If it fails" in [lesson 3](/agno-playground/lessons/3-team/#if-it-fails). Check the model first: `make up` puts `qwen3:0.6b` back.
+- **`FAIL digest_in_trace` says `no Market Analyst model span`.** The Leader may not have asked the Market Analyst in that run. Run the script again.
+
+[Troubleshooting](/agno-playground/reference/troubleshooting/) has more.
+
+## Go deeper
+
+- Concepts: [Workflows](/agno-playground/concepts/workflows/), [The path of a run](/agno-playground/concepts/path-of-a-run/), [Tracing](/agno-playground/concepts/tracing/).
+- Reference: [Agno facts we rely on](/agno-playground/reference/agno-facts/), [Endpoints](/agno-playground/reference/endpoints/).
+- How-to: [Switch the feedback mode](/agno-playground/how-to/switch-feedback-mode/).
+- Decisions: [ADR 0003, a team inside a workflow](/agno-playground/reference/decisions/0003-team-inside-workflow/), [ADR 0004, a digest first](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/).
+- Agno docs: [Building workflows](https://docs.agno.com/workflows/building-workflows), [Custom functions as steps](https://docs.agno.com/workflows/workflow-patterns/custom-function-step-workflow), [Early stopping](https://docs.agno.com/workflows/early-stop), [Additional data](https://docs.agno.com/workflows/additional-data).
+
+Next: [Lesson 5, Knowledge and recall](/agno-playground/lessons/5-knowledge/).

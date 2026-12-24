@@ -76,5 +76,47 @@
     "match": "`Team(mode=",
     "page": "lessons/3-team",
     "section": "The mode decides how the Leader delegates"
+  },
+  {
+    "list": "capabilities",
+    "match": "Workflow (`Step`",
+    "page": "lessons/4-workflow",
+    "section": "A workflow is a list of steps"
+  },
+  {
+    "list": "capabilities",
+    "match": "Context injection from our own data",
+    "page": "lessons/4-workflow",
+    "section": "Your own data goes in through the instructions"
+  },
+  {
+    "list": "facts",
+    "match": "`Workflow(...)` takes keyword args",
+    "page": "lessons/4-workflow",
+    "section": "A workflow is a list of steps"
+  },
+  {
+    "list": "facts",
+    "match": "An exception in a step does not stop a workflow",
+    "page": "lessons/4-workflow",
+    "section": "A failed step does not stop the run"
+  },
+  {
+    "list": "facts",
+    "match": "`Step.max_retries` defaults to 3",
+    "page": "lessons/4-workflow",
+    "section": "A failed step does not stop the run"
+  },
+  {
+    "list": "facts",
+    "match": "The AgentOS workflow endpoint",
+    "page": "lessons/4-workflow",
+    "section": "The workflow has its own route"
+  },
+  {
+    "list": "facts",
+    "match": "`workflow.run(input, run_id=",
+    "page": "lessons/4-workflow",
+    "section": "You can choose the run id"
   }
 ]
