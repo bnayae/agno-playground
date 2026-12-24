@@ -1,5 +1,12 @@
 # Changelog
 
+## Fix: fundamentals and peers of the wrong company (2026-12-24)
+
+- In an evaluation, `get_stock_fundamentals`, `get_analyst_recommendations` and `peer_fundamentals` now also use the run's ticker, whatever `symbol` the model passes. They log the same warning as `price_trend` when the two differ. Without a ticker in the run, they use the model's `symbol`, as before.
+- The schemas that the model sees are unchanged.
+- The warning now comes from the logger `agno_demo.tools.run_ticker` (was `agno_demo.tools.prices`).
+- No breaking change.
+
 ## Fix: prices of the wrong company (2026-12-24)
 
 - In an evaluation, `price_trend` now fetches the prices of the run's ticker, whatever `symbol` the model passes. When the two differ, it logs one warning. Without a ticker in the run (a chat in AgentOS), it uses the model's `symbol`, as before. The schema that the model sees is unchanged.

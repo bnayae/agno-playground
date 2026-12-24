@@ -4,9 +4,12 @@ import json
 import logging
 from collections.abc import Callable
 
+from agno.run.base import RunContext
 from agno.tools.yfinance import YFinanceTools
 from curl_cffi import requests
 from pydantic import BaseModel, ValidationError
+
+from agno_demo.tools.run_ticker import run_symbol
 
 # "People also watch" tickers, not true competitors: NVDA gets AMD, but also TSLA.
 SIMILAR_URL = "https://query2.finance.yahoo.com/v6/finance/recommendationsbysymbol/{symbol}"
@@ -87,7 +90,9 @@ def peer_lines(
     return "\n".join(lines) or f"no peers found for {symbol}"
 
 
-def peer_fundamentals(symbol: str) -> str:
+# agno fills run_context and leaves it out of the schema that the model sees.
+def peer_fundamentals(symbol: str, run_context: RunContext | None = None) -> str:
     """Size and valuation of up to 3 companies similar to the given ticker symbol."""
+    symbol = run_symbol("peer_fundamentals", symbol, run_context)
     yahoo = YFinanceTools(enable_stock_price=False, enable_stock_fundamentals=True)
     return peer_lines(symbol, similar_symbols, yahoo.get_stock_fundamentals)

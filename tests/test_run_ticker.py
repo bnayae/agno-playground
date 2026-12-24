@@ -4,7 +4,6 @@ Real agno Agent and Team with scripted models: no Ollama, no Yahoo.
 """
 
 import json
-from typing import Protocol
 
 import pytest
 from agno.agent import Agent
@@ -13,41 +12,17 @@ from agno.run.agent import RunOutput
 from agno.run.team import TeamRunOutput
 from agno.team import Team
 from agno.team.mode import TeamMode
-from pydantic import BaseModel, TypeAdapter
+from pydantic import TypeAdapter
 
 from agno_demo.analysts.market import build_market_analyst
 from agno_demo.config import Settings
 from agno_demo.digest import FeedbackDigest
-from tests.fakes import FakeDigests, ScriptedModel, tool_call
+from tests.fakes import FakeDigests, ScriptedModel, SentTool, run_with_ticker, tool_call
 
 # The Leader's typical task: it names no company, so the model has to guess the symbol.
 TASK = "Read the stock price trend for the week"
 NVDA_NOTE = "NVDA: only the last week matters"
-PRICES_LOGGER = "agno_demo.tools.prices"
-
-
-class _Runnable(Protocol):
-    """The part of agno's Agent and Team that these tests use."""
-
-    def run(self, input: str, *, dependencies: dict[str, object] | None) -> object: ...
-
-
-def _run(runner: _Runnable, prompt: str, ticker: str | None) -> object:
-    return runner.run(prompt, dependencies=None if ticker is None else {"ticker": ticker})
-
-
-class _Parameters(BaseModel):
-    properties: dict[str, object]
-    required: list[str]
-
-
-class _Function(BaseModel):
-    name: str
-    parameters: _Parameters
-
-
-class _Tool(BaseModel):
-    function: _Function
+RUN_TICKER_LOGGER = "agno_demo.tools.run_ticker"
 
 
 @pytest.fixture
@@ -91,11 +66,11 @@ def test_wrong_symbol_fetches_the_ticker_of_the_run(
     fetched: list[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     agent, model = _analyst("NVDA")
-    output = _run(agent, TASK, "AMD")
+    output = run_with_ticker(agent, TASK, "AMD")
     assert NVDA_NOTE in model.prompts[0]
     assert fetched == ["AMD"]
     assert '"symbol": "AMD"' in _price_result(output)
-    [warning] = [r for r in caplog.records if r.name == PRICES_LOGGER]
+    [warning] = [r for r in caplog.records if r.name == RUN_TICKER_LOGGER]
     assert warning.levelname == "WARNING"
     assert "NVDA" in warning.getMessage()
     assert "AMD" in warning.getMessage()
@@ -103,9 +78,9 @@ def test_wrong_symbol_fetches_the_ticker_of_the_run(
 
 def test_right_symbol_logs_no_warning(fetched: list[str], caplog: pytest.LogCaptureFixture) -> None:
     agent, _ = _analyst("AMD")
-    _run(agent, TASK, "AMD")
+    run_with_ticker(agent, TASK, "AMD")
     assert fetched == ["AMD"]
-    assert [r for r in caplog.records if r.name == PRICES_LOGGER] == []
+    assert [r for r in caplog.records if r.name == RUN_TICKER_LOGGER] == []
 
 
 def test_without_a_run_ticker_the_model_picks_the_symbol(
@@ -113,10 +88,10 @@ def test_without_a_run_ticker_the_model_picks_the_symbol(
 ) -> None:
     # A chat with the standalone Market Analyst in AgentOS.
     agent, _ = _analyst("JNJ")
-    output = _run(agent, "How did Johnson & Johnson do this week?", None)
+    output = run_with_ticker(agent, "How did Johnson & Johnson do this week?", None)
     assert fetched == ["JNJ"]
     assert '"symbol": "JNJ"' in _price_result(output)
-    assert [r for r in caplog.records if r.name == PRICES_LOGGER] == []
+    assert [r for r in caplog.records if r.name == RUN_TICKER_LOGGER] == []
 
 
 @pytest.mark.parametrize("blank", ["", " "])
@@ -124,15 +99,15 @@ def test_blank_run_ticker_is_no_ticker(
     blank: str, fetched: list[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     agent, _ = _analyst("JNJ")
-    _run(agent, TASK, blank)
+    run_with_ticker(agent, TASK, blank)
     assert fetched == ["JNJ"]
-    assert [r for r in caplog.records if r.name == PRICES_LOGGER] == []
+    assert [r for r in caplog.records if r.name == RUN_TICKER_LOGGER] == []
 
 
 def test_model_sees_only_symbol_and_window(fetched: list[str]) -> None:
     agent, model = _analyst("NVDA")
-    _run(agent, TASK, "AMD")
-    [tool] = TypeAdapter(list[_Tool]).validate_json(model.tools_json[0])
+    run_with_ticker(agent, TASK, "AMD")
+    [tool] = TypeAdapter(list[SentTool]).validate_json(model.tools_json[0])
     assert tool.function.name == "price_trend"
     assert list(tool.function.parameters.properties) == ["symbol", "window"]
     assert tool.function.parameters.required == ["symbol"]
@@ -145,7 +120,7 @@ def test_member_tool_gets_the_ticker_of_the_team_run(fetched: list[str]) -> None
         ModelResponse(content="Verdict: Neutral"),
     )
     team = Team(members=[analyst], model=leader, mode=TeamMode.coordinate, telemetry=False)
-    output = _run(team, "Evaluate this company.", "AMD")
+    output = run_with_ticker(team, "Evaluate this company.", "AMD")
     assert isinstance(output, TeamRunOutput)
     assert fetched == ["AMD"]
     [member] = output.member_responses

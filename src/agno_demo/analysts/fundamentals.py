@@ -5,13 +5,13 @@ from collections.abc import Callable
 from agno.agent import Agent
 from agno.db.base import BaseDb
 from agno.knowledge.knowledge import Knowledge
-from agno.tools.yfinance import YFinanceTools
 
 from agno_demo.analysts.common import ANALYST_RULES, analyst_instructions
 from agno_demo.config import Settings
 from agno_demo.digest import DigestSource
 from agno_demo.learning import feedback_learning
 from agno_demo.models import system2_model
+from agno_demo.tools.fundamentals import RunFundamentalsTools
 
 FUNDAMENTALS_ANALYST_ID = "fundamentals-analyst"
 FUNDAMENTALS_ANALYST_NAME = "Fundamentals Analyst"
@@ -23,9 +23,9 @@ INSTRUCTIONS = [
 ]
 
 
-def fundamentals_tools() -> YFinanceTools:
+def fundamentals_tools() -> RunFundamentalsTools:
     # Small outputs only: get_key_financial_ratios returned 9.9k characters for NVDA.
-    return YFinanceTools(
+    return RunFundamentalsTools(
         enable_stock_price=False,
         enable_stock_fundamentals=True,
         enable_analyst_recommendations=True,

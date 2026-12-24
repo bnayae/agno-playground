@@ -2,11 +2,13 @@
 
 import json
 from collections.abc import AsyncIterator, Iterator, Sequence
+from typing import Protocol
 
 from agno.knowledge.document.base import Document
 from agno.models.base import Model
 from agno.models.message import Message
 from agno.models.response import ModelResponse
+from pydantic import BaseModel
 
 from agno_demo.decision import Decision, DecisionError, Question
 from agno_demo.digest import FeedbackDigest
@@ -217,3 +219,29 @@ class ScriptedModel(Model):
 
     def _parse_provider_response_delta(self, response: object) -> ModelResponse:
         raise NotImplementedError
+
+
+class Runnable(Protocol):
+    """The part of agno's Agent and Team that `run_with_ticker` uses."""
+
+    def run(self, input: str, *, dependencies: dict[str, object] | None) -> object: ...
+
+
+def run_with_ticker(runner: Runnable, prompt: str, ticker: str | None) -> object:
+    return runner.run(prompt, dependencies=None if ticker is None else {"ticker": ticker})
+
+
+class _Parameters(BaseModel):
+    properties: dict[str, object]
+    required: list[str]
+
+
+class _Function(BaseModel):
+    name: str
+    parameters: _Parameters
+
+
+class SentTool(BaseModel):
+    """One entry of `ScriptedModel.tools_json`: what the model sees of a tool."""
+
+    function: _Function

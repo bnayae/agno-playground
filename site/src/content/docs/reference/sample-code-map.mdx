@@ -25,12 +25,14 @@ The modules in `src/agno_demo/` are samples. Each one shows how to use something
 | `analysts/news.py` | Team member with a toolkit (`DuckDuckGoTools`) and a function as tools | [3](/agno-playground/lessons/3-team/) |
 | `analysts/sentiment.py` | Team member with the same kinds of tools, for public opinion | [3](/agno-playground/lessons/3-team/) |
 | `analysts/common.py` | Your own data in the prompt: instructions as a function, which Agno calls on every run | [4](/agno-playground/lessons/4-workflow/) |
-| `analysts/fundamentals.py` | Knowledge in the prompt of an agent, here one with `YFinanceTools` | [5](/agno-playground/lessons/5-knowledge/) |
+| `analysts/fundamentals.py` | Knowledge in the prompt of an agent, here one with a subclass of `YFinanceTools` | [5](/agno-playground/lessons/5-knowledge/) |
 | `analysts/risk.py` | Knowledge in the prompt of an agent, here one with `DuckDuckGoTools` | [5](/agno-playground/lessons/5-knowledge/) |
 | `analysts/peer.py` | Knowledge in the prompt of an agent, here one with a function as its tool | [5](/agno-playground/lessons/5-knowledge/) |
 | `analysts/guarded.py` | Tool confirmation, a guardrail and `ReasoningTools` on one agent | [6](/agno-playground/lessons/6-control/) |
 | `tools/prices.py` | A function as a tool: a short price summary, or a clear text when there is no data | [1](/agno-playground/lessons/1-agent/) |
 | `tools/hn.py` | Functions as tools: search in Hacker News stories and comments | [3](/agno-playground/lessons/3-team/) |
+| `tools/fundamentals.py` | Your own version of a toolkit: two functions of `YFinanceTools` that take the ticker from the run | [3](/agno-playground/lessons/3-team/) |
+| `tools/run_ticker.py` | A value from the run in a tool: `RunContext.dependencies` | [3](/agno-playground/lessons/3-team/) |
 | `tools/peers.py` | A function as a tool that calls an Agno toolkit itself | [5](/agno-playground/lessons/5-knowledge/) |
 | `workflow.py` | Workflow: three function steps, and a pause for a person before the last one | [4](/agno-playground/lessons/4-workflow/), [6](/agno-playground/lessons/6-control/) |
 | `digest.py` | None: writes the Feedback Digest, the text that `analysts/common.py` adds to a prompt | [4](/agno-playground/lessons/4-workflow/) |

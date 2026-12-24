@@ -96,7 +96,8 @@ def run_team(
     """Run the team in its own session and keep each member's reply for the Writer.
 
     agno passes knowledge_filters on to every member that has knowledge (Recall).
-    With a ticker, `price_trend` fetches that company, whatever symbol the model passes.
+    With a ticker, the Market, Fundamentals and Peer tools look up that company, whatever
+    symbol the model passes.
     """
     output = team.run(
         prompt,

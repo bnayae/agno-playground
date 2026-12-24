@@ -146,9 +146,9 @@ How M3 builds it (agno 3.3.4, `qwen3:1.7b` on CPU):
 | News | M3 | `DuckDuckGoTools` (`search_news`), `hn_stories` (HN Algolia search) |
 | Market | M1 | `price_trend(symbol, window)`: a short summary of Yahoo price history (start, end, change, min, max, 10 samples) |
 | Sentiment | M3 | `hn_comments` (HN Algolia search), `DuckDuckGoTools` (`web_search`) |
-| Fundamentals | M5 | `YFinanceTools`: `get_stock_fundamentals`, `get_analyst_recommendations` (about 300 characters each). Not `get_key_financial_ratios`: 9.9k characters for NVDA overflow the 8k context. |
+| Fundamentals | M5 | `YFinanceTools`: `get_stock_fundamentals`, `get_analyst_recommendations` (about 300 characters each). Not `get_key_financial_ratios`: 9.9k characters for NVDA overflow the 8k context. In an evaluation both use the ticker of the run. |
 | Risk | M5 | `DuckDuckGoTools` (`search_news`, `web_search`): lawsuits, regulation |
-| Peer | M5 | `peer_fundamentals(symbol)`: Yahoo's similar symbols (top 3) with name, industry, market cap and P/E. These are "people also watch" tickers, not true competitors: NVDA gets TSLA, AMZN, AAPL. |
+| Peer | M5 | `peer_fundamentals(symbol)`: Yahoo's similar symbols (top 3) with name, industry, market cap and P/E. These are "people also watch" tickers, not true competitors: NVDA gets TSLA, AMZN, AAPL. In an evaluation it uses the ticker of the run. |
 
 ### Scorecard
 
@@ -257,7 +257,7 @@ src/agno_demo/
   decision/           # DecisionModel port + gemma adapter
   profile.py          # Company Profile: Yahoo evidence + 4 questions; GET /profile/{ticker}
   runner.py           # typed views of Agent.run and Team.run for pyright strict
-  tools/              # price_trend, hn_search + hn_stories / hn_comments
+  tools/              # price_trend, Yahoo fundamentals, peer_fundamentals, run_symbol, hn_stories / hn_comments
   analysts/           # one module per analyst
   team.py             # Evaluation Team
   scorecard.py        # Scorecard types and the Scorecard Writer
