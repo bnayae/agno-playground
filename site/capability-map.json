@@ -118,5 +118,17 @@
     "match": "`workflow.run(input, run_id=",
     "page": "lessons/4-workflow",
     "section": "You can choose the run id"
+  },
+  {
+    "list": "capabilities",
+    "match": "Knowledge + PgVector",
+    "page": "lessons/5-knowledge",
+    "section": "Knowledge is a table that Agno can search"
+  },
+  {
+    "list": "facts",
+    "match": "`Knowledge.insert()`",
+    "page": "lessons/5-knowledge",
+    "section": "How a text gets into Knowledge"
   }
 ]

@@ -1,8 +1,473 @@
 ---
 title: "Knowledge and recall"
-description: "Give agents knowledge they can recall."
+description: "How Agno finds texts by meaning and puts them into a prompt, and how a filter decides which texts an agent can get."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Tested from '../../../components/Tested.astro';
+
+## What Agno gives you
+
+Agno `Knowledge` stores your texts and searches them by meaning, so a text can match even when it uses other words. An agent can search it with a tool, or Agno can search before the model call and add the best matches to the prompt. The Agno docs say more in [Knowledge](https://docs.agno.com/knowledge/overview).
+
+## Before you start
+
+- You did [lesson 4](/agno-playground/lessons/4-workflow/), and you still have the notes that you wrote there.
+- You are in the `agno-playground` folder, on the branch `main`.
+- The app uses the larger model, `qwen3:1.7b`. Check it:
+
+  ```bash
+  kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv SYSTEM2_MODEL
+  ```
+
+  If you see `qwen3:0.6b`, do the four steps of [Switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model) in lesson 3 first.
+
+## Run it
+
+You leave a note on NVIDIA, evaluate AMD, and find the note in the prompt of an agent. The demo calls this [Recall](/agno-playground/reference/glossary/): an agent gets notes about companies **of the same sector**.
+
+The sector comes from the [Classifier](/agno-playground/reference/glossary/) of [lesson 2](/agno-playground/lessons/2-typed-answers/), a very small model that often picks a wrong one. We asked it for the profile of AMD 23 times, and 18 answers were `technology`. So read the sector in the output of each run, and do not count on one answer.
+
+### Leave a note on NVIDIA
+
+<Steps>
+
+1. List your newest NVIDIA evaluations, with their sectors.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c \
+     "select run_id, sector, members_called_json
+        from public.evaluations
+       where ticker = 'NVDA'
+       order by created_at desc
+       limit 10"
+   ```
+
+   You should see at most ten rows, one for each saved evaluation. The sector can change from row to row, although the company is the same. Choose a row with the sector `technology` and with `News Analyst` in its list, and copy its `run_id`. If there is none, run `make evaluate T=NVDA`, approve that run, and list the rows again.
+
+2. Open the feedback form for this run in a second terminal, and leave the command running. If `make ports` still runs, stop it with Ctrl-C first: both commands use port 7777.
+
+   ```bash
+   make feedback R=<run_id>
+   ```
+
+   You should see `Feedback form` and an address that ends with your `run_id`.
+
+3. Open that address in your browser.
+
+   You should see the [Scorecard](/agno-playground/reference/glossary/) of the run, with a box for `news`.
+
+4. In the box **news**, choose the rating `3`.
+
+   You should see your rating in the box. The other boxes stay on **skip**.
+
+5. In the field **Note** of the same box, type `Give the date of each news story.`
+
+   You should see your text in the field. Nothing is saved yet.
+
+6. Click **Save feedback**.
+
+   You should see `Thanks: 1 ratings saved.` and `Recall: 1 notes indexed.` The second line is new for you: Agno stored your note as a vector, a list of numbers that stands for its meaning.
+
+7. Go back to the second terminal and press Ctrl-C.
+
+   You should see your prompt again.
+
+8. List the notes that Recall can find.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c \
+     "select content, meta_data->>'sector' as sector
+        from ai.feedback_notes
+       order by created_at"
+   ```
+
+   You should see your new note with the sector `technology`, and the notes from lesson 4. Each note has the sector of the run that you rated. Remember which sectors are in this list. Ours was:
+
+   ```text
+                              content                           |   sector
+   -------------------------------------------------------------+------------
+    market note on NVDA: Name the period that the trend covers. | technology
+    market note on NVDA: Say how big the change is in percent.  | other
+    news note on NVDA: Give the date of each news story.        | technology
+   ```
+
+</Steps>
+
+### Evaluate AMD and find the note
+
+<Steps>
+
+1. Evaluate another company.
+
+   ```bash
+   make evaluate T=AMD
+   ```
+
+   This takes a few minutes, and nothing appears until the end. Our runs with `qwen3:1.7b` took between 2 and 4 minutes on a busy machine. Then you should see a Scorecard with a new `run_id`.
+
+2. Find `"sector"` near the top of this output, and compare it with your list of notes.
+
+   You should see one sector name. If your list has a note with this sector, this run got it. If not, this run got no notes: that is the sector filter at work, not an error. Do step 7 for this run, then start again at step 1. In our first run AMD was `other`, and the run got the one note from `other`. In our second run it was `technology`, and the run got the two notes from there.
+
+3. Open the ports in the second terminal, and leave the command running.
+
+   ```bash
+   make ports
+   ```
+
+   You should see the addresses of the app, the Aspire dashboard, Postgres and Ollama.
+
+4. Open the list of traces in your browser: `http://localhost:18888/traces`.
+
+   You should see the page **Traces**, with the newest trace in the last row.
+
+5. Open the last row with the name `agno-demo-app: Evaluation_Workflow.run`, followed by a short id.
+
+   You should see the run as a tree of spans.
+
+6. Find `News_Analyst.run`, and click the first `Ollama.invoke` below it. Any other `_Analyst.run` works too.
+
+   You should see the details of this model call. In the row `llm.input_messages.1.message.content`, the task of the [Analyst](/agno-playground/reference/glossary/) comes first, and then a block that starts with `<references>`. Your note is inside. To read the whole value, use the icon at the right end of the row, as in [lesson 1](/agno-playground/lessons/1-agent/#follow-the-path).
+
+7. Approve the run. Replace `<run_id>` with the `run_id` from step 1 of this list.
+
+   ```bash
+   make review R=<run_id> D=approve
+   ```
+
+   You should see one line of HTML with the word `Saved.` in it. The review is the topic of [lesson 6](/agno-playground/lessons/6-control/). You do it here so that the run does not stay paused.
+
+</Steps>
+
+## Follow the path
+
+This is the path of our second run, with `qwen3:1.7b` and the sector `technology`. The lines in brackets are not spans. They happen just before the model call, and the trace shows only their result.
+
+```text
+Evaluation_Workflow.run             input "AMD"
+├── classify.execute                the sector: technology
+└── evaluate.execute
+    └── Evaluation_Team.run
+        ├── Ollama.invoke           the Leader: no references
+        ├── delegate_task_to_member
+        │   └── News_Analyst.run
+        │       ├── (embedding)     the task becomes a vector
+        │       ├── (search)        the nearest notes with sector = technology
+        │       ├── Ollama.invoke   the task, and the notes in <references>
+        │       ├── hn_stories
+        │       └── Ollama.invoke   the same message again
+        ├── ...                     the Market Analyst, in the same way
+        └── ...                     the Sentiment Analyst, in the same way
+```
+
+<Steps>
+
+1. **The sector is decided.** The Classifier answered `technology`. You find it in the `input.value` of `Evaluation_Team.run`, in the line `Company Profile`. The demo passes the same word to the team as a filter.
+
+2. **The Leader delegates.** Its task for the News Analyst was `Find recent news about Advanced Micro Devices, Inc.` The [Leader](/agno-playground/reference/glossary/) itself gets no references.
+
+3. **Agno makes a vector from the task.** It sends the task text to `nomic-embed-text`, a small embedding model in the same Ollama. An embedding model does not write text. It turns a text into numbers, and texts with a similar meaning get similar numbers. The log of Ollama shows one call to `/api/embed` for each Analyst.
+
+4. **Postgres finds the nearest notes.** Agno asks for at most three notes, the nearest first, and only with the sector `technology`. The app's log said `Found 2 documents` for each Analyst.
+
+5. **Agno adds the notes to the user message.** This is the message of the News Analyst, with some fields left out:
+
+   ```text
+   Find recent news about Advanced Micro Devices, Inc.
+
+   Use the following references from the knowledge base if it helps:
+   <references>
+   [
+     {
+       "meta_data": {
+         "sector": "technology",
+         "ticker": "NVDA",
+         "dimension": "news",
+         "similarity_score": 0.6197064149554732
+       },
+       "content": "news note on NVDA: Give the date of each news story."
+     },
+     {
+       "meta_data": {
+         "sector": "technology",
+         "ticker": "NVDA",
+         "dimension": "market",
+         "similarity_score": 0.552390125251406
+       },
+       "content": "market note on NVDA: Name the period that the trend covers."
+     }
+   ]
+   </references>
+   ```
+
+6. **Each task has its own order.** The Market Analyst got the same two notes, but with the market note first. Its task was about the price trend, so that note was nearer. The third note, from the sector `other`, reached nobody.
+
+7. **The model answers.** The prompt says "if it helps", so the model is free to ignore the notes. The trace proves that a note arrived. It does not prove that the model used it.
+
+</Steps>
+
+You can meet the same words twice in one prompt. The system message of the News Analyst also has the line `Feedback Digest (news): …`, which is the topic of [lesson 4](/agno-playground/lessons/4-workflow/#your-own-data-goes-in-through-the-instructions). Recall is only the `<references>` block in the user message.
+
+## The technique
+
+### Knowledge is a table that Agno can search
+
+`Knowledge` needs a vector database, a place that stores vectors and finds the nearest ones. The demo uses `PgVector`: a normal table in the Postgres that is already there.
+
+{/* sample: m5:src/agno_demo/recall.py#L116-L135 */}
+```python title="src/agno_demo/recall.py (as of m5)"
+def recall_vector_db(settings: Settings) -> PgVector:
+    """The notes table. Building it does not connect; Knowledge creates the table."""
+    return PgVector(
+        table_name=NOTES_TABLE,
+        schema="ai",
+        db_url=settings.db_url,
+        embedder=OllamaEmbedder(
+            id=settings.embed_model, dimensions=EMBED_DIMENSIONS, host=settings.ollama_host
+        ),
+    )
+
+
+def build_recall(settings: Settings, vector_db: object | None = None) -> RecallKnowledge:
+    """Connects to Postgres: agno's Knowledge creates the table when it is missing."""
+    # No contents_db: with one, agno validates filter keys and may search without a filter.
+    return RecallKnowledge(
+        vector_db=recall_vector_db(settings) if vector_db is None else vector_db,
+        max_results=RECALL_RESULTS,
+        contents_db=None,
+    )
+```
+
+- `PgVector` is the store: which table, which database, which embedding model.
+- `OllamaEmbedder` calls the embedding model. `nomic-embed-text` gives 768 numbers for each text, and `dimensions` must say the same.
+- `RecallKnowledge` is the demo's small subclass of `Knowledge`. When there is no filter, it returns nothing.
+- `max_results` is the largest number of texts that one search returns.
+- `contents_db` is an optional second store that keeps a list of what you added. This demo does not need it.
+
+`Knowledge` creates the table when it is missing. One row holds the text, its vector, and `meta_data`: free fields such as the sector, the ticker and the dimension.
+
+### The matches go into the message, without a tool
+
+An agent can get its knowledge in two ways:
+
+| | Agno searches first | The model searches |
+| --- | --- | --- |
+| Setting | `add_knowledge_to_context=True` | `search_knowledge=True`, the default |
+| When | Before the model call, on every run | When the model decides to call the tool `search_knowledge_base` |
+| What is searched for | The input of the run | Words that the model chooses |
+
+The Agno docs recommend the second way for most uses. The demo takes the first one: the search happens in every run, and it does not depend on a small model that must choose the right tool:
+
+{/* sample: m5:src/agno_demo/analysts/market.py#L35-L55 */}
+```python title="src/agno_demo/analysts/market.py (as of m5)"
+def build_market_analyst(
+    settings: Settings,
+    db: BaseDb | None,
+    digests: DigestSource | None = None,
+    knowledge: Knowledge | None = None,
+) -> Agent:
+    return Agent(
+        id=MARKET_ANALYST_ID,
+        name=MARKET_ANALYST_NAME,
+        model=system2_model(settings, think=False),
+        tools=list(market_tools()),
+        instructions=market_instructions(digests),
+        # Recall: notes of the run's sector go into the message, no search tool call.
+        knowledge=knowledge,
+        add_knowledge_to_context=knowledge is not None,
+        search_knowledge=False,
+        db=db,
+        markdown=True,
+        role="Reads the stock price trend for the Trend Window",
+        telemetry=False,  # no run telemetry to os-api.agno.com
+    )
+```
+
+Lesson 8 changed this file: see [market.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/analysts/market.py).
+
+Three arguments do the work. `knowledge` gives the agent its store. `add_knowledge_to_context` turns on the search before the model call. `search_knowledge=False` takes the search tool away: without this line, the agent would have both.
+
+### The filter decides which notes count
+
+Without a limit, a search by meaning returns the nearest texts, even when they are not near. So the demo first cuts the table down to one sector, and only then looks for the nearest notes. The filter goes in with the run:
+
+```python
+team.run(prompt, session_id=session_id, knowledge_filters={"sector": sector})
+```
+
+Agno passes the filter on to each member that has knowledge and no filter of its own. `PgVector` compares it with `meta_data`, and the value must match exactly: `technology` does not match `tech`.
+
+This exact match is also the weak point. The filter is only as good as the value in it, and here a very small model chooses the value, once for the run that you rate and once for the new run. When the two sectors differ, the note is not found. There is no error, only a missing `<references>` block.
+
+The Evaluation Team also answers chat messages in AgentOS. A chat has no sector. Agno would then search all notes. The demo does not want notes from every sector there, so its subclass returns nothing.
+
+### How a text gets into Knowledge
+
+The usual call is `knowledge.insert(text_content=..., metadata=...)`. It also takes files and URLs. In older code you can meet `add_content` methods: `insert` replaced them.
+
+The demo does not use `insert` for its notes, for two reasons:
+
+- **`insert` does not raise when the write fails.** It writes the error to the log and returns. The feedback page would then say "indexed" for a note that is lost.
+- **Two texts can get the same key.** For a plain text, Agno builds the key from the name and the metadata, not from the text. A second note with the same metadata replaces the first one.
+
+So the demo calls `upsert` on the `PgVector` object itself, with a new id for each note. `upsert` means: write the row, and replace a row that has the same key. When it fails, it raises an error, and the page can say so. Your rating is safe in any case, because it is already saved in its own table.
+
+### Digest and Recall side by side
+
+One note now reaches the Analysts in two ways:
+
+| | Feedback Digest (lesson 4) | Recall (this lesson) |
+| --- | --- | --- |
+| Which notes | The five newest of one [Dimension](/agno-playground/reference/glossary/) | At most three of one sector, the nearest to the task |
+| Companies | All | All that got the same sector |
+| Place in the prompt | System message | User message |
+| Cost for each Analyst run | A database query | A call to the embedding model and a vector search |
+
+[ADR 0004](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/) says why the demo has both.
+
+### Three more Analysts
+
+[Lesson 3](/agno-playground/lessons/3-team/) promised a word about the newer Analysts. The Fundamentals, Risk and Peer Analysts came in with the same milestone as Recall, `m5`. They are three more agents in the `members` list of the team, with the same `knowledge` arguments as above. The Leader still has only three calls, so in one `coordinate` run at most three of the six work.
+
+## Use it yourself
+
+Here is the same pattern with another topic: an agent that answers support questions from a few saved answers, for one product only.
+
+```python title="support_knowledge.py"
+from agno.agent import Agent
+from agno.knowledge.embedder.ollama import OllamaEmbedder
+from agno.knowledge.knowledge import Knowledge
+from agno.models.ollama import Ollama
+from agno.vectordb.pgvector import PgVector
+
+OLLAMA = "http://localhost:11434"
+DATABASE = "postgresql+psycopg://agno:agno@localhost:5432/agno"
+
+ANSWERS = [
+    ("app-login", "app", "To set a new password, open Settings and choose Security."),
+    ("app-invoice", "app", "Invoices are under Account, then Billing."),
+    ("router-login", "router", "Hold the reset button for ten seconds to clear the password."),
+]
+
+knowledge = Knowledge(
+    vector_db=PgVector(
+        table_name="support_answers",
+        db_url=DATABASE,
+        embedder=OllamaEmbedder(id="nomic-embed-text", dimensions=768, host=OLLAMA),
+    ),
+    max_results=2,
+)
+for name, product, text in ANSWERS:
+    knowledge.insert(name=name, text_content=text, metadata={"product": product})
+
+agent = Agent(
+    name="Support Agent",
+    model=Ollama(id="qwen3:1.7b", host=OLLAMA, timeout=300, request_params={"think": False}),
+    instructions=["Answer in one sentence. Use only the references."],
+    knowledge=knowledge,
+    add_knowledge_to_context=True,
+    search_knowledge=False,
+    telemetry=False,
+)
+
+run = agent.run("I forgot my password.", knowledge_filters={"product": "app"})
+for found in run.references or []:
+    print("references:", found.references)
+print(run.content)
+```
+
+You do not need to run it now. The two addresses reach the demo's Ollama and Postgres only while `make ports` runs, and the code makes a new table, `ai.support_answers`.
+
+Things to watch:
+
+- **Check that the texts arrived.** Print `run.references`, or look in the trace. When a search fails or finds nothing, the agent still answers, only without the texts.
+- **Take filter values from a fixed list or from your own data.** If a model writes the value, expect misses.
+- **A filter is not a lock.** It makes the results better. Do not use it alone to keep one customer's data from another.
+- **Set a limit for "near".** Without one, you always get the nearest texts, even bad matches. `PgVector` takes a `similarity_threshold`, from 0 to 1. Look at the scores of your own texts before you choose a value.
+- **Give each text its own `name` when you use `insert`.** Without it, texts with the same metadata replace each other.
+- **Name the embedder.** Without the argument, `PgVector` uses the OpenAI embedder, so your texts would go to OpenAI.
+- **Keep one embedding model for each table.** The column for the vectors has a fixed size, here 768 numbers, so a model with another size does not fit. If you change the model, use a new table and write all texts again.
+
+## Try it
+
+### Search without an agent
+
+You can ask the same Knowledge directly. This takes seconds, and no chat model takes part:
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec -i deploy/app -- python - <<'EOF'
+import os
+from agno_demo.config import Settings
+from agno_demo.recall import build_recall
+
+recall = build_recall(Settings.from_env(os.environ))
+for sector in ["technology", "energy"]:
+    print(sector)
+    for doc in recall.search("Find recent news about AMD", filters={"sector": sector}):
+        print("  ", round(doc.meta_data["similarity_score"], 2), doc.content)
+EOF
+```
+
+You should see your `technology` notes, the nearest first, and nothing under `energy`, unless you have a note there. Our result, without the `INFO` lines:
+
+```text
+technology
+   0.64 news note on NVDA: Give the date of each news story.
+   0.57 market note on NVDA: Name the period that the trend covers.
+energy
+```
+
+Now change the question to `Read the stock price trend` and run it again. You should see other scores, and the market note first.
+
+### A company from another sector
+
+Evaluate ExxonMobil, an oil company, and approve the run:
+
+```bash
+make evaluate T=XOM
+make review R=<run_id> D=approve
+```
+
+This takes as long as the AMD run. Read the sector in the output, then open the newest `Evaluation_Workflow.run` in Aspire, as before.
+
+- If you have no note with this sector, you should see no `<references>` block in any Analyst. We saw this in an earlier run with `qwen3:1.7b`, which got the sector `industrials`: our notes were from `technology` and `other`.
+- If you have a note with this sector, you should see it. In our run the Classifier put ExxonMobil in `technology`, so its Analysts got both notes about NVIDIA.
+
+The second result is wrong for a person, but the filter did its work. It compares labels. It does not know if a label is true.
+
+## Check
+
+```bash
+scripts/verify-m5.sh all
+```
+
+The script makes two evaluations and approves both, so it takes about twice as long as `make evaluate`. You should see two lines that start with `PASS`: `models` and `recall`. It writes notes of its own and deletes them at the end. Your notes stay.
+
+The check `recall` needs the same sector for NVDA and AMD, so it can fail although nothing is broken: see the first point of "If it fails".
+
+<Aside type="caution">
+Some parts of this page were not done by hand on the test machine. Nobody clicked in the feedback form: a script sent the same form fields to the same address. Two `kubectl port-forward` commands took the place of `make feedback` and `make ports`, with another port for Aspire. The model call in Aspire was opened by its address, not with a click, and the icon that opens a long value was not clicked.
+</Aside>
+
+<Tested date="2026-12-24" model="qwen3:1.7b" />
+
+## If it fails
+
+- **`FAIL recall` says `classifier gave NVDA '…' vs AMD '…'; recall needs one sector`.** The Classifier gave the two companies different sectors. Run the script again.
+- **There is no `<references>` block.** Compare the sector of the run with your list of notes, as in step 2 of "Evaluate AMD and find the note". If they match, the search may have failed: look for a line with `ERROR` in the app's log, with `make logs C=app`.
+- **The page says `Saved, but recall indexing failed`.** Your rating is saved, but the note may not be in the search. Check that the `ollama` and `postgres` pods run, with `make status`. Then rate the run again. The rating then counts twice in the digest.
+- **`FAIL models`.** The embedding model is missing or does not answer. Run `make pull-models`, then try again.
+- **`make feedback` says `address already in use`, or the form shows `no saved evaluation`.** See "If it fails" in [lesson 4](/agno-playground/lessons/4-workflow/#if-it-fails).
+- **`members_called` is `[]`, or a run fails or times out.** See "If it fails" in [lesson 3](/agno-playground/lessons/3-team/#if-it-fails). Check the model first: `make up` puts `qwen3:0.6b` back.
+
+[Troubleshooting](/agno-playground/reference/troubleshooting/) has more.
+
+## Go deeper
+
+- Concepts: [Knowledge and recall](/agno-playground/concepts/knowledge-and-recall/), [The path of a run](/agno-playground/concepts/path-of-a-run/), [System 1 and System 2](/agno-playground/concepts/system-1-and-2/).
+- Reference: [Agno facts we rely on](/agno-playground/reference/agno-facts/).
+- Decisions: [ADR 0004, a digest first](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/).
+- Agno docs: [Search and retrieval](https://docs.agno.com/knowledge/concepts/search-and-retrieval/overview), [Filtering](https://docs.agno.com/knowledge/concepts/filters/overview), [PgVector](https://docs.agno.com/knowledge/vector-stores/pgvector/overview), [Ollama embedder](https://docs.agno.com/knowledge/concepts/embedder/ollama/ollama-embedder).
+
+Next: [Lesson 6, Control: review, confirmation, guardrails, auth](/agno-playground/lessons/6-control/).
