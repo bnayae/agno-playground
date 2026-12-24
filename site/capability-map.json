@@ -178,5 +178,41 @@
     "match": "`OS_SECURITY_KEY`",
     "page": "lessons/6-control",
     "section": "A key for the whole app"
+  },
+  {
+    "list": "capabilities",
+    "match": "Evals (`AccuracyEval`",
+    "page": "lessons/7-evals",
+    "section": "Four kinds of Eval"
+  },
+  {
+    "list": "facts",
+    "match": "default judge is OpenAI",
+    "page": "lessons/7-evals",
+    "section": "A judge is one more model call"
+  },
+  {
+    "list": "facts",
+    "match": "do not read `AGNO_TELEMETRY`",
+    "page": "lessons/7-evals",
+    "section": "Evals have their own telemetry switch"
+  },
+  {
+    "list": "facts",
+    "match": "The judge Agent that",
+    "page": "lessons/7-evals",
+    "section": "Evals have their own telemetry switch"
+  },
+  {
+    "list": "facts",
+    "match": "`ReliabilityEval(team_response",
+    "page": "lessons/7-evals",
+    "section": "The reliability check reads the tool calls"
+  },
+  {
+    "list": "facts",
+    "match": "`PerformanceEval` defaults to",
+    "page": "lessons/7-evals",
+    "section": "Time a call"
   }
 ]

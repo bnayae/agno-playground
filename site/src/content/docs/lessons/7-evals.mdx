@@ -1,8 +1,457 @@
 ---
 title: "Evals"
-description: "Measure how well the agents answer."
+description: "How Agno measures an agent or a team against known answers, how a model can act as the judge, and how to read a report with failed checks."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Tested from '../../../components/Tested.astro';
+
+## What Agno gives you
+
+An Agno Eval measures how well an agent or a team works: it compares an answer with the expected one, checks which tools were called, or measures the time. The result can go to your database, and AgentOS lists it. The Agno docs say more in [What are Evals?](https://docs.agno.com/evals/overview).
+
+<Aside type="note" title="An Eval is not an Evaluation">
+In this demo, an [Evaluation](/agno-playground/reference/glossary/) scores a company: that is what `make evaluate` does. An [Eval](/agno-playground/reference/glossary/) measures the system itself against known answers: that is what `make evals` does. The two commands differ by a few letters, so read them twice.
+</Aside>
+
+## Before you start
+
+- You did [lesson 6](/agno-playground/lessons/6-control/), and auth is off again.
+- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back.
+- You are in the `agno-playground` folder, on the branch `main`.
+- The app uses the larger model, `qwen3:1.7b`. Check it:
+
+  ```bash
+  kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv SYSTEM2_MODEL
+  ```
+
+  If you see `qwen3:0.6b`, do the four steps of [Switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model) in lesson 3 first.
+
+## Run it
+
+### Print the report
+
+<Steps>
+
+1. Run all Evals of the demo.
+
+   ```bash
+   make evals
+   ```
+
+   Nothing appears for most of the run. Two runs that we timed with `qwen3:1.7b` took about 5 and 7 minutes on a busy machine. You can see some lines that start with `ERROR`: they come from an [Analyst](/agno-playground/reference/glossary/) whose search found nothing. Then you should see a report with four parts. Sample output, exactly as it printed, with the failed checks:
+
+   ```text
+   M7 evals (learning demo: small models on CPU; not financial advice)
+
+   == Classifier accuracy (sector, exact match) ==
+   model           correct  errors  accuracy  judge avg
+   gemma3:270m     2/8      0       25%       3.5
+   qwen3:1.7b      8/8      0       100%      10.0
+
+   ticker  expected                model           answer                  conf  result
+   NVDA    technology              gemma3:270m     technology              1.00  ok
+   JNJ     healthcare              gemma3:270m     technology              1.00  WRONG
+   JPM     financial services      gemma3:270m     technology              1.00  WRONG
+   AMZN    consumer cyclical       gemma3:270m     communication services  1.00  WRONG
+   KO      consumer defensive      gemma3:270m     consumer cyclical       1.00  WRONG
+   CAT     industrials             gemma3:270m     industrials             1.00  ok
+   XOM     energy                  gemma3:270m     technology              0.90  WRONG
+   NEE     utilities               gemma3:270m     technology              1.00  WRONG
+   NVDA    technology              qwen3:1.7b      technology              1.00  ok
+   JNJ     healthcare              qwen3:1.7b      healthcare              1.00  ok
+   JPM     financial services      qwen3:1.7b      financial services      1.00  ok
+   AMZN    consumer cyclical       qwen3:1.7b      consumer cyclical       1.00  ok
+   KO      consumer defensive      qwen3:1.7b      consumer defensive      1.00  ok
+   CAT     industrials             qwen3:1.7b      industrials             1.00  ok
+   XOM     energy                  qwen3:1.7b      energy                  1.00  ok
+   NEE     utilities               qwen3:1.7b      utilities               1.00  ok
+
+   == Confidence vs correctness ==
+   gemma3:270m
+     0.0-0.5  n=0  correct=0
+     0.5-0.8  n=0  correct=0
+     0.8-1.0  n=8  correct=2
+   qwen3:1.7b: confidence is always 1.00: it carries no signal
+
+   == Team reliability (coordinate) ==
+   NVDA: FAILED in 121 s; asked: news-analyst, market-analyst, sentiment-analyst
+   agno ReliabilityEval: PASSED
+   - price_trend window quarter (profile says year)
+
+   == Performance ==
+   name                                n   avg     min     max  (seconds)
+   classifier gemma3:270m (1 question) 8   1.7     0.8     3.6
+   classifier qwen3:1.7b (1 question)  8   1.9     1.0     3.1
+   profile gemma (4 questions)         3   3.4     2.5     5.0
+   team run (coordinate)               1   120.8   120.8   120.8
+   ```
+
+</Steps>
+
+Your numbers will differ. `WRONG` and `FAILED` do not mean that the command broke. The report shows what the models did, and the command succeeds when the report prints.
+
+- **Classifier accuracy.** Two models answer the same question, "Which sector is this company in?", for eight companies. The [Classifier](/agno-playground/reference/glossary/) of [lesson 2](/agno-playground/lessons/2-typed-answers/) uses `gemma3:270m`. The report puts `qwen3:1.7b` next to it. `judge avg` is a score from 1 to 10, given by a third participant: a judge. In this demo the judge is also `qwen3:1.7b`.
+- **Confidence vs correctness.** It counts how many answers were right at each level of confidence. In this run `gemma3:270m` was sure of all eight answers, and six were wrong.
+- **Team reliability.** One run of the team from [lesson 3](/agno-playground/lessons/3-team/). Agno's own check passed, but a check of the demo failed. "The reliability check reads the tool calls" below explains why.
+- **Performance.** The time for each kind of call, in seconds.
+
+### Read the stored eval runs
+
+The report is text on your screen. Agno also stored each Eval as an eval run in the database.
+
+<Steps>
+
+1. Open the ports in a second terminal, and leave the command running. If `make ports` still runs from an earlier lesson, stop it with Ctrl-C first: the old connection ends when the app gets a new pod.
+
+   ```bash
+   make ports
+   ```
+
+   You should see the addresses of the app, the Aspire dashboard, Postgres and Ollama.
+
+2. Ask AgentOS for the newest eval runs.
+
+   ```bash
+   curl -sS 'http://localhost:7777/eval-runs?limit=18' | python3 -c '
+   import json, sys
+   reply = json.load(sys.stdin)
+   print("stored eval runs:", reply["meta"]["total_count"])
+   for run in reply["data"]:
+       data = run["eval_data"]
+       print(run["id"], run["eval_type"], run["name"])
+       for result in data.get("results") or []:
+           print("   expected:", result["expected_output"], "| answer:", result["output"], "| score:", result["score"])
+       if "eval_status" in data:
+           print("   status:", data["eval_status"])'
+   ```
+
+   You should see 18 eval runs, the newest first: one with the type `reliability`, one `performance`, and 16 `accuracy`. The first eight of the `accuracy` runs belong to `qwen3:1.7b`, and the last eight to `gemma3:270m`. If a model gave no answer for a company, there is no eval run for it, and older runs fill the list.
+
+3. Read one eval run in full. Take the id of an `accuracy` run with a low score, and put it in the place of `<id>`.
+
+   ```bash
+   curl -sS "http://localhost:7777/eval-runs/<id>" | python3 -m json.tool
+   ```
+
+   You should see the question under `input`, the `expected_output`, the `output` of the model, and the `score` of the judge with its `reason`.
+
+</Steps>
+
+### Trace one case
+
+`make evals` starts a second Python process in the app's pod, and that process does not turn tracing on. So Aspire shows nothing of it. The next command runs one case again, with tracing on.
+
+<Steps>
+
+1. Ask the Classifier for the sector of Johnson & Johnson (`JNJ`), and let the judge score the answer.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec -i deploy/app -- python - <<'EOF'
+   import os
+
+   from agno.db.postgres import PostgresDb
+   from agno_demo.config import Settings
+   from agno_demo.decision.gemma import GemmaDecisionModel
+   from agno_demo.evals.cases import load_cases
+   from agno_demo.evals.classifier import accuracy_judge, classify_case
+   from agno_demo.models import system1_model, system2_model
+   from agno_demo.tracing import install_tracing, otlp_exporter
+
+   settings = Settings.from_env(os.environ)
+   db = PostgresDb(db_url=settings.db_url)
+   install_tracing(db, otlp_exporter(settings.otlp_endpoint))
+
+   case = next(case for case in load_cases() if case.ticker == "JNJ")
+   classifier = GemmaDecisionModel(system1_model(settings))
+   judge = accuracy_judge(system2_model(settings, think=False), db)
+   result = classify_case(settings.system1_model, classifier, case, judge)
+   print("expected:", result.expected)
+   print("answer:  ", result.answer, result.error or "")
+   print("judge:   ", result.judge_score)
+   EOF
+   ```
+
+   This takes a few seconds: in our runs, between 5 and 12. You should see a line about tracing, then the expected sector, `healthcare`, the answer of `gemma3:270m`, and the score of the judge.
+
+2. Open the traces in Aspire, at `http://localhost:18888/traces`.
+
+   You should see the newest traces in the last rows. Two are new: one with the name `Classifier.run`, and one with the name `Agent.run`.
+
+3. Open the last row with the name `Agent.run`.
+
+   You should see two spans: `Agent.run`, which is the judge, and one `Ollama.invoke` under it.
+
+4. Click `Ollama.invoke`.
+
+   You should see `qwen3:1.7b` in `llm.model_name`, and the score with its reason in `llm.output_messages.0.message.content`.
+
+</Steps>
+
+## Follow the path
+
+This is the path of the traced case, from our run.
+
+```text
+Classifier.run             the call under test
+└── Ollama.invoke          gemma3:270m: "other"
+
+Agent.run                  the judge
+└── Ollama.invoke          qwen3:1.7b: score 1, and a reason
+
+ai.agno_eval_runs          one new row in Postgres
+```
+
+<Steps>
+
+1. **The model under test answers.** The input of `Classifier.run` holds facts about the company, the question and the list of allowed sectors. The facts are frozen: they were read from Yahoo Finance once and saved in a file. So two Evals ask exactly the same, and a different score does not come from new data. In our run `gemma3:270m` answered `other`.
+
+2. **The demo compares.** The expected answer is `healthcare`, so the answer is wrong. This is a plain comparison of two texts in Python. It has no span, and it needs no model.
+
+3. **Agno asks the judge.** This is a second trace, because it is a separate agent run. The span has the name `Agent.run` because Agno's judge has no name of its own. Its system message starts with `You are an expert judge`. It says that the expected answer is always correct, and what each score from 1 to 10 means. The user message has three parts: `<agent_input>`, `<expected_output>` and `<agent_output>`.
+
+4. **The judge gives a typed answer.** It is the technique of lesson 2 again: a schema with two fields, `accuracy_score` and `accuracy_reason`. Our judge gave a 1, and the reason said that `other` does not match `healthcare`.
+
+5. **Agno stores the eval run.** The row holds the input, the expected answer, the given answer, the score and the reason. It does not hold the name of a model: `model_id` is `null`, both for the model that answered and for the judge. The demo gives Agno only the text of the answer, so Agno cannot know where it came from.
+
+</Steps>
+
+The team part of `make evals` takes another path. The demo runs the team once, and Agno stores this run in a session whose id starts with `evals-nvda-`. Then the check reads the finished run. It calls no model, so there is no judge.
+
+## The technique
+
+### Four kinds of Eval
+
+| Class in Agno | Question | Needs a judge | Used in this demo |
+| --- | --- | --- | --- |
+| `AccuracyEval` | Does the answer match the expected one? | Yes | Yes |
+| `AgentAsJudgeEval` | Does the answer meet a rule that you wrote in words? | Yes | No |
+| `ReliabilityEval` | Were the right tools called, with the right arguments? | No | Yes |
+| `PerformanceEval` | How much time and memory does a function need? | No | Yes |
+
+Use a check without a judge where you can. The sector has one right label, so the demo compares the two texts and uses that as the main result. The score of the judge stands next to it. A judge is useful when a right answer can have many forms, such as a free text.
+
+### A judge is one more model call
+
+{/* sample: m7:src/agno_demo/evals/classifier.py#L92-L108 */}
+```python title="src/agno_demo/evals/classifier.py (as of m7)"
+def build_accuracy_eval(input: str, expected: str, model: Model, db: BaseDb | None) -> AccuracyEval:
+    # The default judge is OpenAI; telemetry is on by default and ignores AGNO_TELEMETRY.
+    ev = AccuracyEval(
+        input=input,
+        expected_output=expected,
+        model=model,
+        db=db,
+        name="classifier sector (judge)",
+        telemetry=False,
+        show_spinner=False,
+    )
+    # agno builds the judge Agent with telemetry on (only AGNO_TELEMETRY turns it off).
+    # Build it here and switch it off, so a run outside the pod sends nothing either.
+    judge = ev.get_evaluator_agent()
+    judge.telemetry = False
+    ev.evaluator_agent = judge
+    return ev
+```
+
+The [file on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/evals/classifier.py) is still the same.
+
+- `model` is the judge, not the model under test. If you leave it out, Agno uses a model from OpenAI. Then your data leaves your machine, and you need a key.
+- `db` is where the eval run goes. Without it, nothing is stored.
+- The usual call is `run()`: Agno runs an `agent` or a `team` for you and judges the answer. The demo calls `run_with_output(output=...)` instead, which judges an answer that you already have.
+
+A judge can be wrong too. For Coca-Cola, `gemma3:270m` answered `consumer cyclical`, and the right label was `consumer defensive`. The judge gave a 2, which is fair. But its reason began: "The agent_output correctly identifies the sector as 'consumer defensive'". It contradicted itself in the next sentence. In another run it gave a 9 to an answer that was exactly the expected text. Read some reasons before you trust an average.
+
+Here the judge and one of the models under test are the same model. So the 10.0 for `qwen3:1.7b` is a model that judges its own answers. In this report, the exact comparison shows that the score was right. Without such a check, choose another model as the judge, a stronger one if you can.
+
+The score has no hard limits. In the schema, `accuracy_score` is a plain whole number, and "between 1 and 10" is only text in its description and in the judge's instructions. So the demo checks the range itself, and leaves out a score that is not between 1 and 10.
+
+### Evals have their own telemetry switch
+
+`AccuracyEval`, `ReliabilityEval` and `PerformanceEval` send usage data to Agno's servers by default. They do not read the setting `AGNO_TELEMETRY`, so the demo passes `telemetry=False` to each of them.
+
+The judge has a switch too. Agno builds the judge as a normal agent, and a normal agent does read `AGNO_TELEMETRY`. In the pod this is `false`, so nothing is sent. Outside the pod the setting can be missing. That is why the code above asks for the judge with `get_evaluator_agent()`, turns its telemetry off, and gives it back.
+
+### The reliability check reads the tool calls
+
+{/* sample: m7:src/agno_demo/evals/team_check.py#L82-L94 */}
+```python title="src/agno_demo/evals/team_check.py (as of m7)"
+def build_reliability_eval(output: TeamRunOutput, db: BaseDb | None) -> ReliabilityEval:
+    # Member tools are unioned in, so extra calls must be allowed. Telemetry is on by
+    # default and ignores AGNO_TELEMETRY.
+    return ReliabilityEval(
+        team_response=output,
+        expected_tool_calls=[DELEGATE_TOOL, PRICE_TREND_TOOL],
+        allow_additional_tool_calls=True,
+        expected_tool_call_arguments={DELEGATE_TOOL: {"member_id": MARKET_ANALYST_ID}},
+        name="team reliability",
+        db=db,
+        telemetry=False,
+        show_spinner=False,
+    )
+```
+
+The [file on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/evals/team_check.py) is still the same. The constants stand for `delegate_task_to_member`, `price_trend` and `market-analyst`.
+
+- `team_response` is a finished run. The Eval reads the tool calls of the [Leader](/agno-playground/reference/glossary/) and of every member, in one list. For a single agent, use `agent_response`.
+- `expected_tool_calls` names the tools that must have worked at least once. A call that ended with an error does not count.
+- `allow_additional_tool_calls=True` accepts other tools too. Without it, the search tools of the other Analysts would make the check fail.
+- `expected_tool_call_arguments` is needed because every delegation has the same tool name. Only the argument `member_id` says which Analyst got the task.
+
+Now look at the report again: Agno said `PASSED`, and the demo said `FAILED`. Both are right. The check above asks only if the Market Analyst got a task and if `price_trend` ran. The demo then looks at more details with its own code. The [Trend Window](/agno-playground/reference/glossary/) in this Eval is always `year`, but the Analyst asked for the prices of a `quarter`. In all three of our runs, the Leader's task was `Read the stock price trend for NVIDIA Corporation`, with no window in it, so the Analyst used its default.
+
+The demo also checks that each member id exists. If the Leader names a member that does not exist, Agno answers with the text `not found`, and this call still counts as one that worked.
+
+An Eval tells you only about the things that you check.
+
+### Time a call
+
+`PerformanceEval` takes a Python function, calls it again and again, and reports the time and the memory. By default it makes 10 warm-up calls and 50 measured calls, and it also tracks the memory. With models on CPU this takes far too long. The demo sets `warmup_runs=1`, `num_iterations=3` and `measure_memory=False`. The memory would be that of the Python process, not of Ollama, where the model runs.
+
+Only the line `profile gemma (4 questions)` comes from `PerformanceEval`. The other times were measured by the demo during the parts before, so that no call runs twice.
+
+### What this report does not tell you
+
+- **The question contains the answer.** The facts about each company include a line such as `Sector: Healthcare.` So this Eval measures whether a model can read a field and pick the same label from a list. It does not measure what the model knows about companies. In our runs even this was too hard for `gemma3:270m`.
+- **Eight cases are few.** In our three runs, one after the other and with nothing changed, `gemma3:270m` got 2, 5 and 3 of 8 right. `qwen3:1.7b` got 8 of 8 each time.
+- **The confidence does not warn you.** In the report above, 15 of 16 answers came with a confidence of 1.00, and five of those were wrong.
+- **The team ran once.** One run shows that something can go wrong, not how often.
+
+## Use it yourself
+
+Here is the same pattern with another topic: one agent, one check of its tool call, and one judge.
+
+```python title="support_eval.py"
+from agno.agent import Agent
+from agno.db.sqlite import SqliteDb
+from agno.eval.accuracy import AccuracyEval
+from agno.eval.reliability import ReliabilityEval
+from agno.models.ollama import Ollama
+
+QUESTION = "What is the status of ticket T-100?"
+
+
+def ticket_status(ticket_id: str) -> str:
+    """Look up the status of a support ticket.
+
+    Args:
+        ticket_id: The ticket number, for example T-100.
+    """
+    return f"{ticket_id} is open and waits for the customer."
+
+
+def local_model() -> Ollama:
+    return Ollama(
+        id="qwen3:1.7b",
+        host="http://localhost:11434",
+        timeout=300,
+        request_params={"think": False},
+    )
+
+
+db = SqliteDb(db_file="evals.db")
+
+agent = Agent(
+    id="support-agent",
+    model=local_model(),
+    tools=[ticket_status],
+    instructions=["Always call ticket_status before you answer."],
+    telemetry=False,
+)
+run = agent.run(QUESTION)
+
+# Did the agent call the right tool with the right argument? No model is needed here.
+reliability = ReliabilityEval(
+    name="calls ticket_status",
+    agent_response=run,
+    expected_tool_calls=["ticket_status"],
+    expected_tool_call_arguments={"ticket_status": {"ticket_id": "T-100"}},
+    db=db,
+    telemetry=False,
+)
+checked = reliability.run()
+print("tool calls:", checked.eval_status if checked else "no result")
+
+# Does the answer say the same as the expected one? A second model call decides.
+accuracy = AccuracyEval(
+    name="ticket answer",
+    input=QUESTION,
+    expected_output="T-100 is open and waits for the customer.",
+    model=local_model(),
+    db=db,
+    telemetry=False,
+)
+judge = accuracy.get_evaluator_agent()
+judge.telemetry = False
+accuracy.evaluator_agent = judge
+scored = accuracy.run_with_output(
+    output=str(run.content), print_summary=False, print_results=False
+)
+print("answer:", run.content)
+print("judge score:", scored.avg_score if scored else "no result")
+```
+
+You do not need to run it now. The address `http://localhost:11434` reaches the demo's Ollama only while `make ports` runs. With `qwen3:1.7b`, our run printed `PASSED` and a judge score of 10.
+
+Things to watch:
+
+- **Always pass `model=` to `AccuracyEval`.** The default judge is a model from OpenAI, and it needs an OpenAI key.
+- **Pass `telemetry=False` to every Eval, and turn it off for the judge too.** `AGNO_TELEMETRY` alone does not cover the Evals.
+- **Look for a missing score.** If the judge gives no valid answer, Agno logs the error and does not raise it. The result has an empty list, and `avg_score` is `None`.
+- **Write down which model answered and which model judged.** The stored eval run never names the judge. It names the model that answered only if you gave the Eval an agent or a team. The `name` of the Eval is a good place.
+- **An argument check passes when one call matches.** If a tool ran twice, once with a wrong argument, `expected_tool_call_arguments` does not show it.
+- **Freeze the input.** If the input changes between two runs, you cannot compare the scores.
+- **Repeat before you compare.** With small models, the same Eval gives other scores each time. `num_iterations` makes `run()` repeat the question.
+- **Decide what a bad score does.** `make evals` only reports. For a check that must stop a build, `ReliabilityEval` has `assert_passed()` on its result, and for a score you compare `avg_score` with your own limit.
+
+## Try it
+
+### Ask the same question again
+
+Run the command from step 1 of "Trace one case" two more times. You should see the same expected sector each time, but the answer can change. In our runs, `gemma3:270m` answered `other`, `technology` and `healthcare` to the same question. That is why one good score proves little.
+
+### Compare what was expected with what happened
+
+Read only the newest eval run of the team:
+
+```bash
+curl -sS 'http://localhost:7777/eval-runs?eval_types=reliability&limit=1' | python3 -m json.tool
+```
+
+You should see what the demo expected, under `eval_input`, and what Agno found, under `eval_data`. In `passed_tool_calls` there is one `delegate_task_to_member` for each Analyst that the Leader asked. `additional_tool_calls` lists the tools that ran but were not expected. The window `quarter` is not there, because this Eval did not ask for it.
+
+## Check
+
+```bash
+scripts/verify-m7.sh all
+```
+
+The script runs all Evals once more, so it takes as long as `make evals`. You should see `PASS evals`. It passes when the report has all four parts, whatever the scores are.
+
+<Aside type="caution">
+One command on this page was not run as typed on the test machine: `make ports`. Two `kubectl port-forward` commands took its place, with another port for Aspire.
+</Aside>
+
+<Tested date="2026-12-24" model="qwen3:1.7b" />
+
+## If it fails
+
+- **The report says `FAILED` or `WRONG`.** This is a result, not an error. See "Print the report" above.
+- **The second model in the report is `qwen3:0.6b`.** `make up` put the smaller model back. Do the switch from "Before you start" and run `make evals` again. The judge uses the same setting, so the scores of the judge changed too.
+- **`team check skipped: TEAM_MODE=tasks`.** The team check works only in the mode `coordinate`. Put the mode back with the last three commands of [Another team mode](/agno-playground/lessons/3-team/#another-team-mode) in lesson 3.
+- **`no Classifier answers: is Ollama up?`** No model answered. Look at the pods with `make status`.
+- **`ERROR: no valid answer for sector`.** The text after it says more. Either the call failed, for example with a timeout, or the answer did not fit the schema. This counts as wrong. If you see many timeouts, the machine is too busy: close heavy programs and try again.
+- **`team check failed` or `run ended with status error`.** The team run broke, but the other parts still print. The text after it is the start of the error.
+- **`judge avg` is `-`.** The judge gave no valid score. The exact comparison still counts.
+- **The commands with `curl` print no eval runs, or end with a Python error.** Auth can still be on from lesson 6: run `make auth-off`. Then stop `make ports` and start it again, because the app has a new pod.
+- **`Agent.run` is not in Aspire yet.** Wait a moment and look again. Aspire keeps the traces only in memory, so a restart of its pod removes them.
+
+[Troubleshooting](/agno-playground/reference/troubleshooting/) has more.
+
+## Go deeper
+
+- Concepts: [Evals](/agno-playground/concepts/evals/), [System 1 and System 2](/agno-playground/concepts/system-1-and-2/), [Tracing](/agno-playground/concepts/tracing/).
+- Decisions: [ADR 0002, a port for the Classifier](/agno-playground/reference/decisions/0002-system-one-decision-model-port/), which compares the two models.
+- Agno docs: [Accuracy](https://docs.agno.com/evals/accuracy/overview), [Agent as Judge](https://docs.agno.com/evals/agent-as-judge/overview), [Reliability](https://docs.agno.com/evals/reliability/overview), [Performance](https://docs.agno.com/evals/performance/overview).
+
+Next: [Lesson 8, Learnings](/agno-playground/lessons/8-learnings/).
