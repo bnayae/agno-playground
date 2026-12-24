@@ -130,5 +130,53 @@
     "match": "`Knowledge.insert()`",
     "page": "lessons/5-knowledge",
     "section": "How a text gets into Knowledge"
+  },
+  {
+    "list": "capabilities",
+    "match": "Human-in-the-loop",
+    "page": "lessons/6-control",
+    "section": "A workflow can wait before a step"
+  },
+  {
+    "list": "capabilities",
+    "match": "Guardrails, pre/post hooks, reasoning tools",
+    "page": "lessons/6-control",
+    "section": "Hooks, guardrails and reasoning tools"
+  },
+  {
+    "list": "facts",
+    "match": "Workflow HITL",
+    "page": "lessons/6-control",
+    "section": "A workflow can wait before a step"
+  },
+  {
+    "list": "facts",
+    "match": "Agent HITL",
+    "page": "lessons/6-control",
+    "section": "An agent can wait before a tool call"
+  },
+  {
+    "list": "facts",
+    "match": "A paused workflow run",
+    "page": "lessons/6-control",
+    "section": "The paused run is a row in the database"
+  },
+  {
+    "list": "facts",
+    "match": "The resumed store step",
+    "page": "lessons/6-control",
+    "section": "The resumed step has its own trace"
+  },
+  {
+    "list": "facts",
+    "match": "`PromptInjectionGuardrail`",
+    "page": "lessons/6-control",
+    "section": "Hooks, guardrails and reasoning tools"
+  },
+  {
+    "list": "facts",
+    "match": "`OS_SECURITY_KEY`",
+    "page": "lessons/6-control",
+    "section": "A key for the whole app"
   }
 ]
