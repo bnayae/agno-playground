@@ -13,6 +13,7 @@ Agno `Knowledge` stores your texts and searches them by meaning, so a text can m
 ## Before you start
 
 - You did [lesson 4](/agno-playground/lessons/4-workflow/), and you still have the notes that you wrote there.
+- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back.
 - You are in the `agno-playground` folder, on the branch `main`.
 - The app uses the larger model, `qwen3:1.7b`. Check it:
 
@@ -26,7 +27,7 @@ Agno `Knowledge` stores your texts and searches them by meaning, so a text can m
 
 You leave a note on NVIDIA, evaluate AMD, and find the note in the prompt of an agent. The demo calls this [Recall](/agno-playground/reference/glossary/): an agent gets notes about companies **of the same sector**.
 
-The sector comes from the [Classifier](/agno-playground/reference/glossary/) of [lesson 2](/agno-playground/lessons/2-typed-answers/), a very small model that often picks a wrong one. We asked it for the profile of AMD 23 times, and 18 answers were `technology`. So read the sector in the output of each run, and do not count on one answer.
+The sector comes from the [Classifier](/agno-playground/reference/glossary/) of [lesson 2](/agno-playground/lessons/2-typed-answers/), a very small model, `gemma3:270m`, that often picks a wrong one. We asked this model for the profile of AMD 23 times, and 18 answers were `technology`. So read the sector in the output of each run, and do not count on one answer.
 
 ### Leave a note on NVIDIA
 
@@ -43,7 +44,7 @@ The sector comes from the [Classifier](/agno-playground/reference/glossary/) of 
        limit 10"
    ```
 
-   You should see at most ten rows, one for each saved evaluation. The sector can change from row to row, although the company is the same. Choose a row with the sector `technology` and with `News Analyst` in its list, and copy its `run_id`. If there is none, run `make evaluate T=NVDA`, approve that run, and list the rows again.
+   You should see at most ten rows, one for each saved evaluation. The sector can change from row to row, although the company is the same. Choose a row with `News Analyst` in its list, and copy its `run_id`. If you can, take one with the sector `technology`: AMD got this sector most often. If no row has a `News Analyst`, see the first point of "If it fails".
 
 2. Open the feedback form for this run in a second terminal, and leave the command running. If `make ports` still runs, stop it with Ctrl-C first: both commands use port 7777.
 
@@ -67,7 +68,7 @@ The sector comes from the [Classifier](/agno-playground/reference/glossary/) of 
 
 6. Click **Save feedback**.
 
-   You should see `Thanks: 1 ratings saved.` and `Recall: 1 notes indexed.` The second line is new for you: Agno stored your note as a vector, a list of numbers that stands for its meaning.
+   You should see `Thanks: 1 ratings saved.` and `Recall: 1 notes indexed.` You saw the second line in lesson 4 too. It means that Agno stored your note together with a vector, a list of numbers that stands for its meaning. Recall searches these vectors.
 
 7. Go back to the second terminal and press Ctrl-C.
 
@@ -82,7 +83,7 @@ The sector comes from the [Classifier](/agno-playground/reference/glossary/) of 
        order by created_at"
    ```
 
-   You should see your new note with the sector `technology`, and the notes from lesson 4. Each note has the sector of the run that you rated. Remember which sectors are in this list. Ours was:
+   You should see your new note and the notes from lesson 4. Each note has the sector of the run that you rated. Remember which sectors are in this list. Ours was:
 
    ```text
                               content                           |   sector
@@ -104,11 +105,11 @@ The sector comes from the [Classifier](/agno-playground/reference/glossary/) of 
    make evaluate T=AMD
    ```
 
-   This takes a few minutes, and nothing appears until the end. Our runs with `qwen3:1.7b` took between 2 and 4 minutes on a busy machine. Then you should see a Scorecard with a new `run_id`.
+   This takes a few minutes, and nothing appears until the end. Our five runs for this lesson, with `qwen3:1.7b`, took between 1.5 and 4.5 minutes on a busy machine. Then you should see a Scorecard with a new `run_id`.
 
 2. Find `"sector"` near the top of this output, and compare it with your list of notes.
 
-   You should see one sector name. If your list has a note with this sector, this run got it. If not, this run got no notes: that is the sector filter at work, not an error. Do step 7 for this run, then start again at step 1. In our first run AMD was `other`, and the run got the one note from `other`. In our second run it was `technology`, and the run got the two notes from there.
+   You should see one sector name. If your list has notes with this sector, each Analyst that worked in this run could get them: at most three, the nearest to its task. If not, Recall found nothing for this run: that is the sector filter at work, not an error. Do step 7 for this run, then start again at step 1. In our first run AMD was `other`, and the run got the one note from `other`. In our second run it was `technology`, and the run got the two notes from there.
 
 3. Open the ports in the second terminal, and leave the command running.
 
@@ -142,7 +143,7 @@ The sector comes from the [Classifier](/agno-playground/reference/glossary/) of 
 
 ## Follow the path
 
-This is the path of our second run, with `qwen3:1.7b` and the sector `technology`. The lines in brackets are not spans. They happen just before the model call, and the trace shows only their result.
+This is the path of our second run, with `qwen3:1.7b` and the sector `technology`. It shows only the part about Recall: the calls of the Classifier, the last call of the Leader and the Scorecard Writer are left out. The lines in brackets are not spans. They happen just before the model call, and the trace shows only their result.
 
 ```text
 Evaluation_Workflow.run             input "AMD"
@@ -158,7 +159,10 @@ Evaluation_Workflow.run             input "AMD"
         │       ├── hn_stories
         │       └── Ollama.invoke   the same message again
         ├── ...                     the Market Analyst, in the same way
-        └── ...                     the Sentiment Analyst, in the same way
+        └── delegate_task_to_member
+            └── Sentiment_Analyst.run
+                ├── (embedding, search)
+                └── Ollama.invoke   the notes too, but it called no tool
 ```
 
 <Steps>
@@ -201,9 +205,11 @@ Evaluation_Workflow.run             input "AMD"
    </references>
    ```
 
-6. **Each task has its own order.** The Market Analyst got the same two notes, but with the market note first. Its task was about the price trend, so that note was nearer. The third note, from the sector `other`, reached nobody.
+6. **Each task has its own order.** The Market Analyst got the same two notes, but with the market note first. Its task was about the price trend, so that note was nearer. The third note, from the sector `other`, is in no `<references>` block. But the Market Analyst still got its text in another way: through the Feedback Digest of lesson 4, which does not look at the sector. The Leader got it there too.
 
 7. **The model answers.** The prompt says "if it helps", so the model is free to ignore the notes. The trace proves that a note arrived. It does not prove that the model used it.
+
+8. **The run waits.** The Scorecard is not saved yet. It goes to the table `public.evaluations` only when you approve the run.
 
 </Steps>
 
@@ -241,7 +247,7 @@ def build_recall(settings: Settings, vector_db: object | None = None) -> RecallK
 
 - `PgVector` is the store: which table, which database, which embedding model.
 - `OllamaEmbedder` calls the embedding model. `nomic-embed-text` gives 768 numbers for each text, and `dimensions` must say the same.
-- `RecallKnowledge` is the demo's small subclass of `Knowledge`. When there is no filter, it returns nothing.
+- `RecallKnowledge` is the demo's small subclass of `Knowledge`. When an agent asks it with no filter, it returns nothing. A direct call of `search()`, as in "Try it", does not have this rule: without a filter it searches all notes.
 - `max_results` is the largest number of texts that one search returns.
 - `contents_db` is an optional second store that keeps a list of what you added. This demo does not need it.
 
@@ -257,7 +263,7 @@ An agent can get its knowledge in two ways:
 | When | Before the model call, on every run | When the model decides to call the tool `search_knowledge_base` |
 | What is searched for | The input of the run | Words that the model chooses |
 
-The Agno docs recommend the second way for most uses. The demo takes the first one: the search happens in every run, and it does not depend on a small model that must choose the right tool:
+The Agno docs recommend the second way for most uses. The demo takes the first one: the search happens in every evaluation, and it does not depend on a small model that must choose the right tool:
 
 {/* sample: m5:src/agno_demo/analysts/market.py#L35-L55 */}
 ```python title="src/agno_demo/analysts/market.py (as of m5)"
@@ -290,7 +296,7 @@ Three arguments do the work. `knowledge` gives the agent its store. `add_knowled
 
 ### The filter decides which notes count
 
-Without a limit, a search by meaning returns the nearest texts, even when they are not near. So the demo first cuts the table down to one sector, and only then looks for the nearest notes. The filter goes in with the run:
+Without a limit, a search by meaning returns the nearest texts, even when they are not near. So the demo first cuts the table down to one sector, and only then looks for the nearest notes. The filter goes in with the run. In short:
 
 ```python
 team.run(prompt, session_id=session_id, knowledge_filters={"sector": sector})
@@ -422,19 +428,24 @@ Now change the question to `Read the stock price trend` and run it again. You sh
 
 ### A company from another sector
 
-Evaluate ExxonMobil, an oil company, and approve the run:
+Evaluate ExxonMobil, an oil company:
 
 ```bash
 make evaluate T=XOM
-make review R=<run_id> D=approve
 ```
 
-This takes as long as the AMD run. Read the sector in the output, then open the newest `Evaluation_Workflow.run` in Aspire, as before.
+This takes about as long as the AMD run. Read the sector in the output, then open the newest `Evaluation_Workflow.run` in Aspire, as before.
 
-- If you have no note with this sector, you should see no `<references>` block in any Analyst. We saw this in an earlier run with `qwen3:1.7b`, which got the sector `industrials`: our notes were from `technology` and `other`.
-- If you have a note with this sector, you should see it. In our run the Classifier put ExxonMobil in `technology`, so its Analysts got both notes about NVIDIA.
+- If you have no note with this sector, you should see no `<references>` block in any Analyst. We saw this in an earlier run of `NVDA` with `qwen3:1.7b`, not of ExxonMobil. It got the sector `industrials`, and our notes were from `technology` and `other`.
+- If you have a note with this sector, you should see it. In our run the Classifier put ExxonMobil in `technology`, so its Analysts got both `technology` notes about NVIDIA.
 
 The second result is wrong for a person, but the filter did its work. It compares labels. It does not know if a label is true.
+
+Approve this run too, with its own `run_id`:
+
+```bash
+make review R=<run_id> D=approve
+```
 
 ## Check
 
@@ -444,7 +455,7 @@ scripts/verify-m5.sh all
 
 The script makes two evaluations and approves both, so it takes about twice as long as `make evaluate`. You should see two lines that start with `PASS`: `models` and `recall`. It writes notes of its own and deletes them at the end. Your notes stay.
 
-The check `recall` needs the same sector for NVDA and AMD, so it can fail although nothing is broken: see the first point of "If it fails".
+The check `recall` needs the same sector for NVDA and AMD, so it can fail although nothing is broken: see `FAIL recall` in "If it fails".
 
 <Aside type="caution">
 Some parts of this page were not done by hand on the test machine. Nobody clicked in the feedback form: a script sent the same form fields to the same address. Two `kubectl port-forward` commands took the place of `make feedback` and `make ports`, with another port for Aspire. The model call in Aspire was opened by its address, not with a click, and the icon that opens a long value was not clicked.
@@ -454,10 +465,22 @@ Some parts of this page were not done by hand on the test machine. Nobody clicke
 
 ## If it fails
 
+- **No NVIDIA row has a `News Analyst`.** Make a new evaluation:
+
+  ```bash
+  make evaluate T=NVDA
+  ```
+
+  Then approve it, with the `run_id` from its output, and list the rows again:
+
+  ```bash
+  make review R=<run_id> D=approve
+  ```
+
 - **`FAIL recall` says `classifier gave NVDA '…' vs AMD '…'; recall needs one sector`.** The Classifier gave the two companies different sectors. Run the script again.
 - **There is no `<references>` block.** Compare the sector of the run with your list of notes, as in step 2 of "Evaluate AMD and find the note". If they match, the search may have failed: look for a line with `ERROR` in the app's log, with `make logs C=app`.
 - **The page says `Saved, but recall indexing failed`.** Your rating is saved, but the note may not be in the search. Check that the `ollama` and `postgres` pods run, with `make status`. Then rate the run again. The rating then counts twice in the digest.
-- **`FAIL models`.** The embedding model is missing or does not answer. Run `make pull-models`, then try again.
+- **`FAIL models`.** The embedding model is missing or does not answer. Run `make pull-models`. This also puts `qwen3:0.6b` back in the settings, and the app takes it at its next restart. So do the four steps of [Switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model) again, which end with a check of the model. Then run the script again.
 - **`make feedback` says `address already in use`, or the form shows `no saved evaluation`.** See "If it fails" in [lesson 4](/agno-playground/lessons/4-workflow/#if-it-fails).
 - **`members_called` is `[]`, or a run fails or times out.** See "If it fails" in [lesson 3](/agno-playground/lessons/3-team/#if-it-fails). Check the model first: `make up` puts `qwen3:0.6b` back.
 
