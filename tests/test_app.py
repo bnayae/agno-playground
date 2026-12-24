@@ -15,7 +15,7 @@ from agno_demo.digest import DigestSource
 from agno_demo.learning import AllNotes
 from agno_demo.profile import CompanyInfo
 from agno_demo.recall import KnowledgeNoteIndex, NoteIndex, build_recall
-from agno_demo.runner import TeamRunError
+from agno_demo.runner import TeamResult, TeamRunError
 from agno_demo.scorecard import DimensionScore, ScorecardError
 from agno_demo.store import EvaluationStore
 from agno_demo.team import build_team
@@ -140,6 +140,35 @@ def test_evaluate_route_returns_scorecard(tmp_path: Path) -> None:
         assert body["team_run_id"] == "run-1"
         assert body["team_session_id"].startswith("eval-NVDA-")
         assert len(runner.calls) == 1
+
+
+def test_default_team_runner_passes_the_ticker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tickers: list[str | None] = []
+
+    def fake_run_team(
+        team: Team,
+        prompt: str,
+        session_id: str,
+        knowledge_filters: dict[str, object] | None = None,
+        ticker: str | None = None,
+    ) -> TeamResult:
+        tickers.append(ticker)
+        return TeamResult(content="x", members=[], run_id="run-1", session_id=session_id)
+
+    monkeypatch.setattr(app_module, "run_team", fake_run_team)
+    app = build_app(
+        Settings.from_env({}),
+        SqliteDb(db_file=str(tmp_path / "app.db")),
+        store=_store(tmp_path),
+        decision_model=FakeDecisionModel(),
+        fetch=FakeFetch(),
+        writer=FakeWriter(),
+    )
+    with TestClient(app) as client:
+        assert client.post("/evaluate/amd").status_code == 200
+    assert tickers == ["AMD"]
 
 
 def test_evaluate_pauses(tmp_path: Path) -> None:

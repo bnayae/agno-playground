@@ -1,5 +1,13 @@
 # Changelog
 
+## Fix: prices of the wrong company (2026-12-24)
+
+- In an evaluation, `price_trend` now fetches the prices of the run's ticker, whatever `symbol` the model passes. When the two differ, it logs one warning. Without a ticker in the run (a chat in AgentOS), it uses the model's `symbol`, as before. The schema that the model sees is unchanged.
+- Breaking: `TeamRunner` (`agno_demo.evaluate`) is now `(prompt, session_id, sector, ticker)`. Custom team runners passed to `build_app(team_runner=...)` or `build_workflow(team_runner=...)` must take the ticker.
+- Breaking: `run_team(team, prompt, session_id, knowledge_filters=None, ticker=None)` passes the ticker to `Team.run` as `dependencies={"ticker": ...}`. A `TeamRunnable` must accept `dependencies`. A caller that leaves `ticker` out gets the old behaviour.
+- Breaking: `run_team_check` (`agno_demo.evals.team_check`) also passes `dependencies`, so its team must accept it.
+- `make evals` reports a problem when `price_trend` returned another company than the case's ticker, and shows the symbol the model asked for as a note.
+
 ## M8 fixes (2026-12-23)
 
 - `AllNotes` now takes named indexes (`AllNotes({"recall": ..., "learnings": ...})`, was a list) and raises `NotesNotIndexed` with the names of the stores that failed. Callers that built `AllNotes([...])` must pass a dict.

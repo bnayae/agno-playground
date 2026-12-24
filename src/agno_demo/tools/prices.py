@@ -1,12 +1,17 @@
 """Bounded price trend: a short summary instead of the full price history."""
 
 import json
+import logging
 import math
 
+from agno.run.base import RunContext
 from agno.tools.yfinance import YFinanceTools
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from agno_demo.profile import TrendWindow
+from agno_demo.runner import TICKER_KEY
+
+_log = logging.getLogger(__name__)
 
 # (period, interval) for yfinance, per Trend Window.
 WINDOW_PERIOD: dict[TrendWindow, tuple[str, str]] = {
@@ -57,7 +62,20 @@ def summarise_prices(symbol: str, window: TrendWindow, history_json: str) -> str
     return json.dumps(summary)
 
 
-def price_trend(symbol: str, window: str = "quarter") -> str:
+def _run_symbol(symbol: str, run_context: RunContext | None) -> str:
+    """The ticker of the run if it has one, else the model's symbol (a chat in AgentOS)."""
+    dependencies = None if run_context is None else run_context.dependencies
+    ticker: object = (dependencies or {}).get(TICKER_KEY)
+    if not isinstance(ticker, str):
+        return symbol
+    if symbol.strip().upper() != ticker.upper():
+        _log.warning("price_trend: the model asked for %s, the run is on %s", symbol, ticker)
+    return ticker
+
+
+# agno fills run_context and leaves it out of the schema that the model sees. The docstring
+# goes to the model, so it does not name it.
+def price_trend(symbol: str, window: str = "quarter", run_context: RunContext | None = None) -> str:
     """Stock price trend for a ticker symbol.
 
     Args:
@@ -69,6 +87,8 @@ def price_trend(symbol: str, window: str = "quarter") -> str:
     """
     trend_window: TrendWindow = window if window in ("week", "year") else "quarter"
     period, interval = WINDOW_PERIOD[trend_window]
+    # A small model guesses the symbol when its task names no company.
+    symbol = _run_symbol(symbol, run_context)
     history = YFinanceTools(enable_historical_prices=True).get_historical_stock_prices(
         symbol, period=period, interval=interval
     )

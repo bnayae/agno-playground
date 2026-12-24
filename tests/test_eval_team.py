@@ -23,8 +23,11 @@ def _news() -> RunOutput:
     return _member("news-analyst", [ToolExecution(tool_name="search_news", tool_args={})])
 
 
-def _market(window: str = "year") -> RunOutput:
-    trend = ToolExecution(tool_name="price_trend", tool_args={"symbol": "NVDA", "window": window})
+def _market(
+    window: str = "year", symbol: str = "NVDA", result: str | None = '{"symbol": "NVDA"}'
+) -> RunOutput:
+    args = {"symbol": symbol, "window": window}
+    trend = ToolExecution(tool_name="price_trend", tool_args=args, result=result)
     return _member("market-analyst", [trend])
 
 
@@ -60,6 +63,29 @@ def test_window_mismatch_reported() -> None:
     check = check_team_output(out, "year", 1.0, None)
     assert check.problems == ["price_trend window quarter (profile says year)"]
     assert not check.passed
+
+
+def test_prices_of_another_company_reported() -> None:
+    out = _output(["market-analyst"], [_market(symbol="AAPL", result='{"symbol": "AAPL"}')])
+    check = check_team_output(out, "year", 1.0, None)
+    assert check.problems == ["price_trend returned prices of AAPL (the run is on NVDA)"]
+    assert not check.passed
+
+
+def test_wrong_symbol_argument_is_a_note_not_a_problem() -> None:
+    # The tool takes the ticker from the run, so the model's argument does no harm.
+    out = _output(["market-analyst"], [_market(symbol="AAPL")])
+    check = check_team_output(out, "year", 1.0, None)
+    assert check.problems == []
+    assert check.notes == ["price_trend: the model asked for AAPL, the tool returned NVDA"]
+    assert check.passed
+
+
+def test_no_price_data_is_not_another_company() -> None:
+    out = _output(["market-analyst"], [_market(result="No price data for NVDA (year)")])
+    check = check_team_output(out, "year", 1.0, None)
+    assert check.problems == []
+    assert check.notes == ["price_trend: the model asked for NVDA, the tool returned no prices"]
 
 
 def test_market_not_asked_fails_agno() -> None:
@@ -126,9 +152,11 @@ class _FakeTeam:
     def __init__(self, result: object) -> None:
         self.result = result
         self.calls: list[tuple[str, str]] = []
+        self.dependencies: list[dict[str, object] | None] = []
 
-    def run(self, input: str, *, session_id: str) -> object:
+    def run(self, input: str, *, session_id: str, dependencies: dict[str, object] | None) -> object:
         self.calls.append((input, session_id))
+        self.dependencies.append(dependencies)
         return self.result
 
 
@@ -139,6 +167,7 @@ def test_run_team_check_session_prefix() -> None:
     assert session_id.startswith("evals-nvda-")
     assert "Trend Window: year" in prompt
     assert "Ticker: NVDA" in prompt
+    assert team.dependencies == [{"ticker": "NVDA"}]
     assert check.passed
 
 

@@ -69,7 +69,7 @@ def _team(team: TeamCheck | None, skip: str | None) -> list[str]:
     asked = ", ".join(team.asked) or "none"
     lines.append(f"{team.ticker}: {verdict} in {team.seconds:.0f} s; asked: {asked}")
     lines.append(f"agno ReliabilityEval: {team.agno_status}")
-    return lines + [f"- {p}" for p in team.problems]
+    return [*lines, *(f"- {p}" for p in team.problems), *(f"note: {n}" for n in team.notes)]
 
 
 def _perf(perf: Sequence[PerfLine]) -> list[str]:

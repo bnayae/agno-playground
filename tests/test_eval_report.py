@@ -89,6 +89,14 @@ def test_render_team_section() -> None:
     assert "- price_trend window quarter (profile says year)" in text
 
 
+def test_render_team_notes() -> None:
+    note = "price_trend: the model asked for AAPL, the tool returned NVDA"
+    team = TeamCheck("NVDA", 200.0, "completed", ["market-analyst"], "PASSED", [], [note])
+    text = render_report(EvalReport([], [], team, None, []))
+    assert "NVDA: PASSED in 200 s" in text
+    assert f"note: {note}" in text
+
+
 def test_render_team_skip_note() -> None:
     text = _report(team_skip=True)
     team_part = text.split("== Team reliability (coordinate) ==")[1].split("== Performance ==")[0]

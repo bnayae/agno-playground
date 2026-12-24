@@ -13,6 +13,9 @@ from agno.run.agent import RunOutput
 from agno.run.base import RunStatus
 from agno.run.team import TeamRunOutput
 
+# The key of the run's ticker in agno's `dependencies`, which a Team passes on to its members.
+TICKER_KEY = "ticker"
+
 
 class _Output(Protocol):
     @property
@@ -69,7 +72,12 @@ class TeamRunnable(Protocol):
     """The part of `Team` that `run_team` uses; agno's `Team` satisfies it."""
 
     def run(
-        self, input: str, *, session_id: str, knowledge_filters: dict[str, object] | None
+        self,
+        input: str,
+        *,
+        session_id: str,
+        knowledge_filters: dict[str, object] | None,
+        dependencies: dict[str, object] | None,
     ) -> _TeamOutput: ...
 
 
@@ -83,12 +91,19 @@ def run_team(
     prompt: str,
     session_id: str,
     knowledge_filters: dict[str, object] | None = None,
+    ticker: str | None = None,
 ) -> TeamResult:
     """Run the team in its own session and keep each member's reply for the Writer.
 
     agno passes knowledge_filters on to every member that has knowledge (Recall).
+    With a ticker, `price_trend` fetches that company, whatever symbol the model passes.
     """
-    output = team.run(prompt, session_id=session_id, knowledge_filters=knowledge_filters)
+    output = team.run(
+        prompt,
+        session_id=session_id,
+        knowledge_filters=knowledge_filters,
+        dependencies=None if ticker is None else {TICKER_KEY: ticker},
+    )
     content = "" if output.content is None else str(output.content)
     if output.status in (RunStatus.error, RunStatus.cancelled):
         raise TeamRunError(content[:200] or f"team run ended with status {output.status.value}")

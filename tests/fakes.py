@@ -1,8 +1,12 @@
 """Shared test doubles (no network)."""
 
-from collections.abc import Sequence
+import json
+from collections.abc import AsyncIterator, Iterator, Sequence
 
 from agno.knowledge.document.base import Document
+from agno.models.base import Model
+from agno.models.message import Message
+from agno.models.response import ModelResponse
 
 from agno_demo.decision import Decision, DecisionError, Question
 from agno_demo.digest import FeedbackDigest
@@ -76,12 +80,14 @@ class FakeTeamRunner:
     ) -> None:
         self.calls: list[tuple[str, str]] = []
         self.sectors: list[str] = []
+        self.tickers: list[str] = []
         self.members = [MemberReply("Market Analyst", "Down.")] if members is None else members
         self.error = error
 
-    def __call__(self, prompt: str, session_id: str, sector: str) -> TeamResult:
+    def __call__(self, prompt: str, session_id: str, sector: str, ticker: str) -> TeamResult:
         self.calls.append((prompt, session_id))
         self.sectors.append(sector)
+        self.tickers.append(ticker)
         if self.error is not None:
             raise self.error
         return TeamResult(
@@ -163,3 +169,51 @@ class FakeVectorDb:
     ) -> list[Document]:
         self.searches.append(filters)
         return []
+
+
+def tool_call(name: str, **arguments: str) -> ModelResponse:
+    """A model reply that asks agno to run one tool."""
+    function = {"name": name, "arguments": json.dumps(arguments)}
+    return ModelResponse(
+        role="assistant",
+        tool_calls=[{"id": f"call-{name}", "type": "function", "function": function}],
+    )
+
+
+class ScriptedModel(Model):
+    """A real agno model that gives fixed replies and records what agno sends to it."""
+
+    def __init__(self, *replies: ModelResponse) -> None:
+        super().__init__(id="scripted")
+        self.replies = list(replies)
+        self.prompts: list[str] = []  # the text of every message, one entry per model call
+        self.tools_json: list[str] = []
+
+    def invoke(
+        self,
+        messages: list[Message],
+        assistant_message: Message,
+        response_format: object = None,
+        tools: Sequence[object] | None = None,
+        tool_choice: object = None,
+        run_response: object = None,
+        compress_tool_results: bool = False,
+    ) -> ModelResponse:
+        self.prompts.append("\n".join(m.get_content_string() for m in messages))
+        self.tools_json.append(json.dumps(tools or []))
+        return self.replies.pop(0)
+
+    async def ainvoke(self, *args: object, **kwargs: object) -> ModelResponse:
+        raise NotImplementedError
+
+    def invoke_stream(self, *args: object, **kwargs: object) -> Iterator[ModelResponse]:
+        raise NotImplementedError
+
+    def ainvoke_stream(self, *args: object, **kwargs: object) -> AsyncIterator[ModelResponse]:
+        raise NotImplementedError
+
+    def _parse_provider_response(self, response: object, **kwargs: object) -> ModelResponse:
+        raise NotImplementedError
+
+    def _parse_provider_response_delta(self, response: object) -> ModelResponse:
+        raise NotImplementedError

@@ -292,3 +292,9 @@ def test_workflow_passes_profile_sector(store: EvaluationStore) -> None:
     result = run_workflow(_workflow(store, runner=runner), "NVDA")
     assert result.evaluation is not None
     assert runner.sectors == [result.evaluation.scorecard.profile.sector]
+
+
+def test_workflow_passes_the_ticker(store: EvaluationStore) -> None:
+    runner = FakeTeamRunner()
+    run_workflow(_workflow(store, runner=runner), " amd ")
+    assert runner.tickers == ["AMD"]

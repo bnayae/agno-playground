@@ -11,12 +11,19 @@ class FakeTeam:
         self.output = output
         self.session_ids: list[str] = []
         self.filters: list[dict[str, object] | None] = []
+        self.dependencies: list[dict[str, object] | None] = []
 
     def run(
-        self, input: str, *, session_id: str, knowledge_filters: dict[str, object] | None
+        self,
+        input: str,
+        *,
+        session_id: str,
+        knowledge_filters: dict[str, object] | None,
+        dependencies: dict[str, object] | None,
     ) -> TeamRunOutput:
         self.session_ids.append(session_id)
         self.filters.append(knowledge_filters)
+        self.dependencies.append(dependencies)
         return self.output
 
 
@@ -51,3 +58,10 @@ def test_team_run_passes_sector_filter() -> None:
     run_team(team, "Evaluate XOM", "eval-XOM-1", knowledge_filters={"sector": "energy"})
     run_team(team, "Evaluate NVDA", "eval-NVDA-1")
     assert team.filters == [{"sector": "energy"}, None]
+
+
+def test_team_run_carries_the_ticker() -> None:
+    team = FakeTeam(TeamRunOutput(content="x", status=RunStatus.completed))
+    run_team(team, "Evaluate AMD", "eval-AMD-1", ticker="AMD")
+    run_team(team, "Hello", "s-1")
+    assert team.dependencies == [{"ticker": "AMD"}, None]

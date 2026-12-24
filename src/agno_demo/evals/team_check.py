@@ -2,13 +2,13 @@
 
 "Right" is structural (user decision, M7 plan): valid member ids, 1-3 delegations, the
 Market Analyst asked, each asked Analyst ran a tool cleanly, and `price_trend` got the
-profile's Trend Window. Written for coordinate mode, where each delegation is one
-`delegate_task_to_member` call.
+profile's Trend Window and returned prices of the run's company. Written for coordinate
+mode, where each delegation is one `delegate_task_to_member` call.
 """
 
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 from uuid import uuid4
 
@@ -18,6 +18,7 @@ from agno.models.response import ToolExecution
 from agno.run.agent import RunOutput
 from agno.run.base import RunStatus
 from agno.run.team import TeamRunOutput
+from pydantic import BaseModel, ValidationError
 
 from agno_demo.analysts.fundamentals import FUNDAMENTALS_ANALYST_ID
 from agno_demo.analysts.market import MARKET_ANALYST_ID
@@ -28,6 +29,7 @@ from agno_demo.analysts.sentiment import SENTIMENT_ANALYST_ID
 from agno_demo.evals.cases import load_cases
 from agno_demo.evaluate import team_prompt
 from agno_demo.profile import CompanyProfile
+from agno_demo.runner import TICKER_KEY
 
 ANALYST_IDS = frozenset(
     {
@@ -67,6 +69,7 @@ class TeamCheck:
     asked: list[str]
     agno_status: str
     problems: list[str]
+    notes: list[str] = field(default_factory=list[str])  # shown, never a reason to fail
 
     @property
     def passed(self) -> bool:
@@ -76,7 +79,15 @@ class TeamCheck:
 class TeamRunnable(Protocol):
     """The part of agno's `Team` this check uses."""
 
-    def run(self, input: str, *, session_id: str) -> object: ...
+    def run(
+        self, input: str, *, session_id: str, dependencies: dict[str, object] | None
+    ) -> object: ...
+
+
+class _Prices(BaseModel):
+    """The part of price_trend's JSON result this check reads."""
+
+    symbol: str
 
 
 def build_reliability_eval(output: TeamRunOutput, db: BaseDb | None) -> ReliabilityEval:
@@ -112,6 +123,26 @@ def _members(output: TeamRunOutput) -> Sequence[RunOutput]:
     return [m for m in output.member_responses if isinstance(m, RunOutput)]
 
 
+def _price_calls(output: TeamRunOutput) -> list[ToolExecution]:
+    return [t for m in _members(output) for t in m.tools or [] if t.tool_name == PRICE_TREND_TOOL]
+
+
+def _returned_symbol(tool: ToolExecution) -> str | None:
+    """The company in the result; None when there are no prices ("No price data for ...")."""
+    try:
+        return _Prices.model_validate_json(tool.result or "").symbol
+    except ValidationError:
+        return None
+
+
+def _notes(output: TeamRunOutput) -> list[str]:
+    return [
+        f"price_trend: the model asked for {_arg(t, 'symbol') or 'no symbol'}, "
+        f"the tool returned {_returned_symbol(t) or 'no prices'}"
+        for t in _price_calls(output)
+    ]
+
+
 def _problems(output: TeamRunOutput, asked: list[str], window: str) -> list[str]:
     problems = [f"unknown member id {i}" for i in asked if i not in ANALYST_IDS]
     if not 1 <= len(asked) <= MAX_DELEGATIONS:
@@ -121,13 +152,16 @@ def _problems(output: TeamRunOutput, asked: list[str], window: str) -> list[str]
     problems += [
         f"{i} ran no tool" for i in dict.fromkeys(asked) if i in ANALYST_IDS and i not in worked
     ]
-    for member in members:
-        for tool in member.tools or []:
-            if tool.tool_name != PRICE_TREND_TOOL:
-                continue
-            got = _arg(tool, "window") or DEFAULT_WINDOW
-            if got != window:
-                problems.append(f"price_trend window {got} (profile says {window})")
+    for tool in _price_calls(output):
+        got = _arg(tool, "window") or DEFAULT_WINDOW
+        if got != window:
+            problems.append(f"price_trend window {got} (profile says {window})")
+        # The result, not the argument: the tool takes the ticker from the run.
+        company = _returned_symbol(tool)
+        if company is not None and company != TEAM_CASE_TICKER:
+            problems.append(
+                f"price_trend returned prices of {company} (the run is on {TEAM_CASE_TICKER})"
+            )
     return problems
 
 
@@ -143,7 +177,13 @@ def check_team_output(
     result = build_reliability_eval(output, db).run(print_results=False)
     agno_status = "-" if result is None else result.eval_status
     return TeamCheck(
-        TEAM_CASE_TICKER, seconds, status, asked, agno_status, _problems(output, asked, window)
+        TEAM_CASE_TICKER,
+        seconds,
+        status,
+        asked,
+        agno_status,
+        _problems(output, asked, window),
+        _notes(output),
     )
 
 
@@ -154,7 +194,7 @@ def run_team_check(team: TeamRunnable, db: BaseDb | None) -> TeamCheck:
     # `evals-`, not `eval-`: the Evaluation Workflow owns that prefix.
     session_id = f"evals-{TEAM_CASE_TICKER.lower()}-{uuid4().hex[:8]}"
     start = time.perf_counter()
-    output = team.run(prompt, session_id=session_id)
+    output = team.run(prompt, session_id=session_id, dependencies={TICKER_KEY: TEAM_CASE_TICKER})
     seconds = time.perf_counter() - start
     if not isinstance(output, TeamRunOutput):
         return TeamCheck(

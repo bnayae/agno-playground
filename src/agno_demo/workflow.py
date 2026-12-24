@@ -163,7 +163,7 @@ def build_workflow(
             # A fresh session per evaluation: the same Team instance also serves chat.
             session_id = f"eval-{done.ticker}-{uuid4().hex[:8]}"
             prompt = team_prompt(done.ticker, done.info, done.profile)
-            result = team_runner(prompt, session_id, done.profile.sector)
+            result = team_runner(prompt, session_id, done.profile.sector, done.ticker)
             scorecard = writer(result, done.ticker, done.profile)
             step = EvaluateStep(
                 run_id=_run_id(step_input),
