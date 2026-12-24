@@ -58,7 +58,7 @@ Human in the loop means that a run pauses and waits for a person. Shown in [less
 - **A paused workflow run is stored in the database with the status `paused`.** `get_run_output(run_id, session_id)` loads it, also from a new `Workflow` object with the same database.
 - **After `continue_run`, the results of earlier steps are still there, but `additional_data` is `None`.** If a later step needs a value, put it in the result of an earlier step.
 - **By default, a rejected step is skipped.** The run becomes `completed`, and the step is missing from `step_results`.
-- **You can continue a paused run only once.** When it is finished, another `continue_run` raises a `ValueError`.
+- **`continue_run` accepts only a paused run.** A workflow with two steps that wait pauses twice, and you continue it twice. When the run is finished, another `continue_run` raises a `ValueError`.
 - **The continued step gets a trace of its own.** This trace has no `run_id`, so you do not find the step in the trace of the run. In the demo, this is the `store` step.
 
 ## Guardrails
