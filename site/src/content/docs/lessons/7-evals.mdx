@@ -402,7 +402,7 @@ Things to watch:
 - **Always pass `model=` to `AccuracyEval`.** The default judge is a model from OpenAI, and it needs an OpenAI key.
 - **Pass `telemetry=False` to every Eval, and turn it off for the judge too.** `AGNO_TELEMETRY` alone does not cover the Evals.
 - **Look for a missing score.** If the judge gives no valid answer, Agno logs the error and does not raise it. The result has an empty list, and `avg_score` is `None`.
-- **Write down which model answered and which model judged.** The stored eval run never names the judge. An `AccuracyEval` names the model that answered only if you gave it an agent or a team. A `ReliabilityEval` takes the name from the run that you give it. The `name` of the Eval is a good place for what is missing.
+- **Write down which model answered and which model judged.** A stored `AccuracyEval` run never names the judge. An `AccuracyEval` names the model that answered only if you gave it an agent or a team. A `ReliabilityEval` takes the name from the run that you give it. The `name` of the Eval is a good place for what is missing.
 - **An argument check passes when one call matches.** If a tool ran twice, once with a wrong argument, `expected_tool_call_arguments` does not show it.
 - **Freeze the input.** If the input changes between two runs, you cannot compare the scores.
 - **Repeat before you compare.** With small models, the same Eval gives other scores each time. `num_iterations` makes `run()` repeat the question.

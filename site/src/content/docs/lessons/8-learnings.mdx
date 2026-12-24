@@ -30,6 +30,8 @@ The demo can bring your feedback to the [Analysts](/agno-playground/reference/gl
 - `digest`, the default: the [Feedback Digest](/agno-playground/reference/glossary/) that you saw in [lesson 4](/agno-playground/lessons/4-workflow/#your-own-data-goes-in-through-the-instructions).
 - `learning`: Agno's `LearningMachine`.
 
+[Recall](/agno-playground/reference/glossary/), the search by sector from [lesson 5](/agno-playground/lessons/5-knowledge/), stays on in both modes.
+
 You switch to `learning`, find your old notes in a new place in the prompt, and switch back.
 
 ### Switch to learning mode
@@ -45,7 +47,7 @@ You switch to `learning`, find your old notes in a new place in the prompt, and 
        order by created_at"
    ```
 
-   You should see the notes from lessons 4 and 5. You wrote them in `digest` mode, but the demo saves each note as a Learning in both modes. The mode only decides what the Analysts read. The column `namespace` holds a label that groups the notes, here the [Dimension](/agno-playground/reference/glossary/) that you rated. Ours were:
+   You should see the notes from lessons 4 and 5. You wrote them in `digest` mode, but the demo saves each note as a Learning in both modes. The mode only decides what the agents of the team read, the [Leader](/agno-playground/reference/glossary/) included. The column `namespace` holds a label that groups the notes, here the [Dimension](/agno-playground/reference/glossary/) that you rated. Ours were:
 
    ```text
                                             learning                                         | namespace
@@ -119,11 +121,11 @@ You switch to `learning`, find your old notes in a new place in the prompt, and 
    make review R=<run_id> D=approve
    ```
 
-   You should see one line of HTML with the word `Saved.` in it. The review is the topic of [lesson 6](/agno-playground/lessons/6-control/).
+   You should see one line of HTML with the word `Saved.` in it. The section [Review a workflow run](/agno-playground/lessons/6-control/#review-a-workflow-run) of lesson 6 explains this step.
 
 </Steps>
 
-If there is no `Market_Analyst.run`, the [Leader](/agno-playground/reference/glossary/) did not ask this Analyst. Open the News Analyst instead: it gets your `news` note in the same way.
+If there is no `Market_Analyst.run`, the Leader did not ask this Analyst. Open the News Analyst instead: it gets your `news` note in the same way.
 
 ### Switch back
 
@@ -182,11 +184,11 @@ Evaluation_Workflow.run             input "NVDA"
 
 <Steps>
 
-1. **The Leader gets no feedback.** Open the first `Ollama.invoke` under `Evaluation_Team.run`. In lesson 4, its system message had one digest line for each Dimension. In this mode there is none.
+1. **The Leader gets no feedback.** Open the first `Ollama.invoke` under `Evaluation_Team.run`. In the section [Follow the path](/agno-playground/lessons/4-workflow/#follow-the-path) of lesson 4, its system message had one digest line for each Dimension. In this mode there is none.
 
 2. **The Leader delegates.** Its task for the Market Analyst was `Read the stock price trend for the week`. This text now has a second use: it is the search text for the learnings.
 
-3. **Agno searches one namespace.** The Market Analyst searches only the namespace `market`. Agno turns the task into a vector with the embedding model, as in [lesson 5](/agno-playground/lessons/5-knowledge/#follow-the-path), and asks for at most five learnings, the nearest first.
+3. **Agno searches one namespace.** The Market Analyst searches only the namespace `market`. Agno turns the task into a vector with the embedding model, as in the section [Follow the path](/agno-playground/lessons/5-knowledge/#follow-the-path) of lesson 5, and asks for at most five learnings, the nearest first.
 
 4. **Agno writes the matches into the system message.** This is the end of the system message of the Market Analyst:
 
@@ -212,7 +214,7 @@ Evaluation_Workflow.run             input "NVDA"
 
    The notes are yours. Agno wrote the lines around them.
 
-5. **Recall still works beside it.** The user message has the `<references>` block of lesson 5 in both modes. In our run it held one note, `Say how big the change is in percent.` So this note was in the prompt twice. The other `market` note was only in the learnings: it has the sector `technology`, and this run had the sector `other`. Learnings do not look at the sector.
+5. **Recall still works beside it.** In both modes, the user message can have a `<references>` block, as in the section [The matches go into the message, without a tool](/agno-playground/lessons/5-knowledge/#the-matches-go-into-the-message-without-a-tool) of lesson 5. In our run it held one note, `Say how big the change is in percent.` So this note was in the prompt twice. The other `market` note was only in the learnings: it has the sector `technology`, and this run had the sector `other`. Learnings do not look at the sector.
 
 6. **An empty search leaves no text.** We had no note about `sentiment`, so the system message of the Sentiment Analyst has no `<relevant_learnings>` block. In `digest` mode, the same Analyst reads `Feedback Digest (sentiment): no feedback yet.`
 
@@ -278,13 +280,13 @@ def feedback_learning(knowledge: Knowledge | None, dimension: str) -> LearningMa
 - `enable_agent_tools=False` takes the two tools away from the model.
 - `instructions()` is the text that tells the model how to use these tools. Agno adds it in `AGENTIC` mode even when the tools are off. The model would then read about tools that it does not have. An empty text prevents this.
 - `namespace` sets the group that this store searches.
-- `feedback_learning` makes one machine for each Analyst. The result goes into `Agent(learning=...)`. With `None`, the agent has no learnings, and that is what each Analyst gets in `digest` mode.
+- `feedback_learning` makes one machine for each Analyst of the team. The result goes into `Agent(learning=...)`. With `None`, the agent has no learnings, and that is what each Analyst of the team gets in `digest` mode. The Market Analyst that you can ask directly in AgentOS, as in lesson 1, gets no digest and no learnings in either mode.
 
 ### The namespace decides which notes count
 
 Agno has two special namespaces. `global` is the default, and everyone shares it. `user` keeps the learnings of each user apart, and it needs a `user_id` in every run. Any other word is a group of your own.
 
-The demo uses the Dimension as the namespace: `market`, `news` and so on. This is safer than the sector filter of lesson 5. There, a small model chooses the sector and can choose a wrong one. Here, the code sets the namespace, so it is the same when you save and when you search.
+The demo uses the Dimension as the namespace: `market`, `news` and so on. This is safer than the sector filter in the section [The filter decides which notes count](/agno-playground/lessons/5-knowledge/#the-filter-decides-which-notes-count) of lesson 5. There, a small model chooses the sector and can choose a wrong one. Here, the code sets the namespace, so it is the same when you save and when you search.
 
 ### Your code saves the learning
 
@@ -314,7 +316,7 @@ The feedback form calls this for every note. `save` can return `True` although i
 
 ### Digest and Learnings side by side
 
-Both ways bring the same notes to the same Analysts. Compare what arrives:
+Both ways start from the same notes, but they can choose different ones. Compare what arrives:
 
 | | Feedback Digest (lesson 4) | Learnings (this lesson) |
 | --- | --- | --- |
@@ -329,7 +331,7 @@ Both ways bring the same notes to the same Analysts. Compare what arrives:
 
 Neither way filters by company or by sector: a note on NVIDIA also reaches a run of another company.
 
-The digest stays the default. It is cheaper, it shows the ratings, and you can see in the prompt when it fails. Learnings become interesting when you have many notes for one Dimension. The digest then shows only the newest five, and an older note that fits the task better is lost. The search can still find it. [ADR 0004](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/) has the full comparison.
+The digest stays the default. It is cheaper, it shows the ratings, and you can see in the prompt when it fails. Learnings become interesting when you have many notes for one Dimension. The digest then shows only the newest five, and an older note that fits the task better is lost. The search can still find it. [ADR 0004](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/) says why the digest came first.
 
 ## Use it yourself
 
@@ -454,11 +456,13 @@ make review R=<run_id> D=approve
 
 ## Check
 
+If `make ports` still runs, stop it with Ctrl-C first, because the script restarts the app twice.
+
 ```bash
 scripts/verify-m8.sh all
 ```
 
-The script switches to `learning` mode, makes two evaluations, approves both, and puts back the mode that it found. With `qwen3:1.7b`, this took 5 minutes on our machine. You should see one line that starts with `PASS`: `learning_in_trace`. It writes a note of its own and deletes it at the end. Your notes stay. The app restarts twice, so stop `make ports` first.
+The script switches to `learning` mode, makes two evaluations, approves both, and puts back the mode that it found. With `qwen3:1.7b`, this took 5 minutes on our machine. You should see one line that starts with `PASS`: `learning_in_trace`. It writes a note of its own and deletes it at the end. Your notes stay.
 
 <Aside type="caution">
 Some parts of this page were not done by hand on the test machine. A `kubectl port-forward` command took the place of `make ports`, with another port for Aspire. The model call in Aspire was opened by its address, not with a click, and the icon that opens a long value was not clicked.
@@ -473,7 +477,7 @@ Some parts of this page were not done by hand on the test machine. A `kubectl po
 - **There is no `<relevant_learnings>` block.** First check the mode, with step 4 of "Switch to learning mode": `make up` puts `digest` and `qwen3:0.6b` back. Then check that your list has a Learning with the namespace of this Analyst. If both are right, the search may have failed: look for a line with `ERROR` or `WARNING` in the app's log, with `make logs C=app`.
 - **The browser cannot reach the app after a switch.** The app has a new pod. Stop `make ports` with Ctrl-C and start it again.
 - **The feedback page says `Saved, but recall indexing failed`.** The words in brackets at the end name the store that failed: `recall`, `learnings` or both. Your rating is saved.
-- **`FAIL learning_in_trace` ends with `did the Leader ask the Market Analyst?`** The Leader may have chosen other Analysts in that run. Run the script again.
+- **`FAIL learning_in_trace` contains `did the Leader ask the Market Analyst?`** The Leader may have chosen other Analysts in that run. Run the script again.
 - **The script prints `WARNING: restore failed`.** Run `make feedback-mode M=digest` yourself.
 - **`members_called` is `[]`, or a run fails or times out.** See "If it fails" in [lesson 3](/agno-playground/lessons/3-team/#if-it-fails). Check the model first.
 
