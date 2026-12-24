@@ -1,8 +1,489 @@
 ---
 title: "Learnings"
-description: "Let agents learn from feedback."
+description: "How an Agno LearningMachine finds saved notes that fit a task and puts them into the system message, compared with a digest that your own code builds."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Tested from '../../../components/Tested.astro';
+
+## What Agno gives you
+
+An Agno `LearningMachine` gives an agent a memory that lasts longer than one run: facts about a user, the goal of a session, or insights that can help with a later task. At the start of each run, Agno asks this memory for what fits, and adds it to the system message. The Agno docs say more in [Learning Machines](https://docs.agno.com/learning/overview).
+
+## Before you start
+
+- You did [lesson 7](/agno-playground/lessons/7-evals/), and you still have the notes that you wrote in lessons 4 and 5.
+- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back.
+- You are in the `agno-playground` folder, on the branch `main`.
+- The app uses the larger model, `qwen3:1.7b`. Check it:
+
+  ```bash
+  kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv SYSTEM2_MODEL
+  ```
+
+  If you see `qwen3:0.6b`, do the four steps of [Switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model) in lesson 3 first.
+
+## Run it
+
+The demo can bring your feedback to the [Analysts](/agno-playground/reference/glossary/) in two ways, and the setting `FEEDBACK_MODE` chooses one:
+
+- `digest`, the default: the [Feedback Digest](/agno-playground/reference/glossary/) that you saw in [lesson 4](/agno-playground/lessons/4-workflow/#your-own-data-goes-in-through-the-instructions).
+- `learning`: Agno's `LearningMachine`.
+
+You switch to `learning`, find your old notes in a new place in the prompt, and switch back.
+
+### Switch to learning mode
+
+<Steps>
+
+1. List your [Learnings](/agno-playground/reference/glossary/). A Learning is a feedback note, saved in Agno's store for learnings.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c \
+     "select content::json->>'learning' as learning, meta_data->>'namespace' as namespace
+        from ai.feedback_learnings
+       order by created_at"
+   ```
+
+   You should see the notes from lessons 4 and 5. You wrote them in `digest` mode, but the demo saves each note as a Learning in both modes. The mode only decides what the Analysts read. The column `namespace` holds a label that groups the notes, here the [Dimension](/agno-playground/reference/glossary/) that you rated. Ours were:
+
+   ```text
+                                            learning                                         | namespace
+   ------------------------------------------------------------------------------------------+-----------
+    A reviewer's note on the market analysis of NVDA: Name the period that the trend covers. | market
+    A reviewer's note on the market analysis of NVDA: Say how big the change is in percent.  | market
+    A reviewer's note on the news analysis of NVDA: Give the date of each news story.        | news
+   ```
+
+2. Go to the second terminal. If `make ports` still runs there, stop it with Ctrl-C, because the next step gives the app a new pod.
+
+   You should see the shell prompt.
+
+3. Switch the mode.
+
+   ```bash
+   make feedback-mode M=learning
+   ```
+
+   This changes one setting and restarts the app. You should see `successfully rolled out`, and then a line that starts with `FEEDBACK_MODE=learning.`
+
+4. Check both settings inside the new pod.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv FEEDBACK_MODE SYSTEM2_MODEL
+   ```
+
+   You should see `learning` and `qwen3:1.7b`. The switch of the mode does not change the model.
+
+</Steps>
+
+### Evaluate and find your notes
+
+<Steps>
+
+1. Evaluate the company that you rated.
+
+   ```bash
+   make evaluate T=NVDA
+   ```
+
+   This takes a few minutes, and nothing appears until the end. Our three runs in this mode, with `qwen3:1.7b`, took between 2 and 3 minutes on a busy machine. Then you should see a [Scorecard](/agno-playground/reference/glossary/) with a new `run_id`. It looks the same as in `digest` mode. The difference is in the prompt.
+
+2. Open the ports in the second terminal, and leave the command running.
+
+   ```bash
+   make ports
+   ```
+
+   You should see the addresses of the app, the Aspire dashboard, Postgres and Ollama.
+
+3. Open the list of traces in your browser: `http://localhost:18888/traces`.
+
+   You should see the page **Traces**, with the newest trace in the last row.
+
+4. Open the last row with the name `agno-demo-app: Evaluation_Workflow.run`, followed by a short id.
+
+   You should see the run as a tree of spans.
+
+5. Click the first `Ollama.invoke` below `Market_Analyst.run`.
+
+   You should see the details of this model call. The row `llm.input_messages.0.message.content` holds the system message.
+
+6. Click the icon at the right end of this row. It appears when you move the mouse over the row.
+
+   You should see the whole system message. Near its end is a block that starts with `<relevant_learnings>`, with your `market` notes inside. There is no line `Feedback Digest (market):`.
+
+7. Approve the run. Replace `<run_id>` with the `run_id` from step 1 of this list.
+
+   ```bash
+   make review R=<run_id> D=approve
+   ```
+
+   You should see one line of HTML with the word `Saved.` in it. The review is the topic of [lesson 6](/agno-playground/lessons/6-control/).
+
+</Steps>
+
+If there is no `Market_Analyst.run`, the [Leader](/agno-playground/reference/glossary/) did not ask this Analyst. Open the News Analyst instead: it gets your `news` note in the same way.
+
+### Switch back
+
+<Steps>
+
+1. Stop `make ports` in the second terminal with Ctrl-C.
+
+   You should see the shell prompt.
+
+2. Put the default mode back.
+
+   ```bash
+   make feedback-mode M=digest
+   ```
+
+   You should see `successfully rolled out`, and then a line that starts with `FEEDBACK_MODE=digest.`
+
+3. Check the mode inside the new pod.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv FEEDBACK_MODE
+   ```
+
+   You should see `digest`.
+
+</Steps>
+
+## Follow the path
+
+This is the path of our own run in `learning` mode, with `qwen3:1.7b`. It shows only the part about feedback: the calls of the Classifier, the last call of the Leader and the Scorecard Writer are left out. The lines in brackets are not spans. They happen just before the model call, and the trace shows only their result.
+
+```text
+Evaluation_Workflow.run             input "NVDA"
+├── classify.execute                the sector: other
+└── evaluate.execute
+    └── Evaluation_Team.run
+        ├── Ollama.invoke           the Leader: no feedback at all
+        ├── delegate_task_to_member
+        │   └── News_Analyst.run
+        │       ├── (learnings)     namespace "news": 1 found
+        │       ├── (Recall)        sector "other": 1 found
+        │       └── Ollama.invoke   it called no tool in this run
+        ├── delegate_task_to_member
+        │   └── Market_Analyst.run
+        │       ├── (learnings)     namespace "market": 2 found
+        │       ├── (Recall)        sector "other": 1 found
+        │       ├── Ollama.invoke   both blocks are in the prompt
+        │       ├── price_trend
+        │       └── Ollama.invoke   the same prompt, and the prices
+        └── delegate_task_to_member
+            └── Sentiment_Analyst.run
+                ├── (learnings)     namespace "sentiment": 0 found
+                ├── (Recall)        sector "other": 1 found
+                └── Ollama.invoke   it called no tool in this run
+```
+
+<Steps>
+
+1. **The Leader gets no feedback.** Open the first `Ollama.invoke` under `Evaluation_Team.run`. In lesson 4, its system message had one digest line for each Dimension. In this mode there is none.
+
+2. **The Leader delegates.** Its task for the Market Analyst was `Read the stock price trend for the week`. This text now has a second use: it is the search text for the learnings.
+
+3. **Agno searches one namespace.** The Market Analyst searches only the namespace `market`. Agno turns the task into a vector with the embedding model, as in [lesson 5](/agno-playground/lessons/5-knowledge/#follow-the-path), and asks for at most five learnings, the nearest first.
+
+4. **Agno writes the matches into the system message.** This is the end of the system message of the Market Analyst:
+
+   ```text
+   <relevant_learnings>
+   Prior insights that may help with this task:
+
+   1. **market feedback on NVDA (0157c60e11974d009230ddba683e6e39)**
+      A reviewer's note on the market analysis of NVDA: Name the period that the trend covers.
+      _Context: run 0d3c4a75-6e52-4218-9ab0-ff20f7aeb799, sector technology_
+      _Tags: market, technology_
+      _Namespace: market_
+   2. **market feedback on NVDA (4b7165b98c9d4d918e50225c2da9ba12)**
+      A reviewer's note on the market analysis of NVDA: Say how big the change is in percent.
+      _Context: run 4b989a0e-a094-4294-8357-afe8ff4bca30, sector other_
+      _Tags: market, other_
+      _Namespace: market_
+
+   Apply these naturally if they're relevant to the current request.
+   Your current analysis and the user's specific context take precedence.
+   </relevant_learnings>
+   ```
+
+   The notes are yours. Agno wrote the lines around them.
+
+5. **Recall still works beside it.** The user message has the `<references>` block of lesson 5 in both modes. In our run it held one note, `Say how big the change is in percent.` So this note was in the prompt twice. The other `market` note was only in the learnings: it has the sector `technology`, and this run had the sector `other`. Learnings do not look at the sector.
+
+6. **An empty search leaves no text.** We had no note about `sentiment`, so the system message of the Sentiment Analyst has no `<relevant_learnings>` block. In `digest` mode, the same Analyst reads `Feedback Digest (sentiment): no feedback yet.`
+
+7. **The model answers.** Our Market Analyst named the period and the change in percent. This does not prove that the notes helped: its fixed instructions already ask for the period, and the result of the tool has the percent. The trace proves only that the notes arrived.
+
+8. **The run waits.** The Scorecard is saved in the table `public.evaluations` only when you approve the run.
+
+9. **Nothing new is learned.** After the run, the table of learnings is the same as before. In this demo only a person adds to it, with the feedback form.
+
+</Steps>
+
+## The technique
+
+### A LearningMachine is a set of stores
+
+A `LearningMachine` holds one or more stores. Each store keeps one kind of information, for example the [user profile, the session context or learned knowledge](https://docs.agno.com/learning/stores/intro). You give the machine to the agent with `learning=`. This demo uses only the store for learned knowledge: insights that are not tied to one user. It keeps them in a `Knowledge` object, the same class as in lesson 5, here with a table of its own, `ai.feedback_learnings`.
+
+Each store also has a mode, which decides **how new learnings get in**:
+
+| Mode | How a learning is saved |
+| --- | --- |
+| `ALWAYS` | An extra model call looks for learnings in the conversation, in the background. |
+| `AGENTIC` | The model gets the tools `search_learnings` and `save_learning`, and decides itself. This is the default for learned knowledge. |
+| `PROPOSE` | The prompt tells the model to suggest a learning, and to save it only after the user agrees. |
+
+None of the three fits the demo, because a person writes the notes. In a test with `qwen3:1.7b`, `ALWAYS` needed 130 seconds more for a run, and it saved learnings that the model had invented.
+
+### A store that only finds
+
+So the demo takes `AGENTIC` and removes the tools. What stays is the search at the start of the run:
+
+{/* sample: m8:src/agno_demo/learning.py#L29-L55 */}
+```python title="src/agno_demo/learning.py (as of m8)"
+class RecallOnlyLearnings(LearnedKnowledgeStore):
+    """AGENTIC mode without tools: recall only.
+
+    AGENTIC's default guidance tells the model to call search_learnings and
+    save_learning, which this Analyst does not have, so the guidance is empty.
+    """
+
+    def instructions(self) -> str:
+        return ""
+
+
+def learnings_store(knowledge: Knowledge, dimension: str) -> RecallOnlyLearnings:
+    return RecallOnlyLearnings(
+        config=LearnedKnowledgeConfig(
+            knowledge=knowledge,
+            mode=LearningMode.AGENTIC,
+            enable_agent_tools=False,
+            namespace=dimension,
+        )
+    )
+
+
+def feedback_learning(knowledge: Knowledge | None, dimension: str) -> LearningMachine | None:
+    """One machine per Analyst: agno sets its db, model and knowledge from the Agent."""
+    if knowledge is None:
+        return None
+    return LearningMachine(learned_knowledge=learnings_store(knowledge, dimension))
+```
+
+- `enable_agent_tools=False` takes the two tools away from the model.
+- `instructions()` is the text that tells the model how to use these tools. Agno adds it in `AGENTIC` mode even when the tools are off. The model would then read about tools that it does not have. An empty text prevents this.
+- `namespace` sets the group that this store searches.
+- `feedback_learning` makes one machine for each Analyst. The result goes into `Agent(learning=...)`. With `None`, the agent has no learnings, and that is what each Analyst gets in `digest` mode.
+
+### The namespace decides which notes count
+
+Agno has two special namespaces. `global` is the default, and everyone shares it. `user` keeps the learnings of each user apart, and it needs a `user_id` in every run. Any other word is a group of your own.
+
+The demo uses the Dimension as the namespace: `market`, `news` and so on. This is safer than the sector filter of lesson 5. There, a small model chooses the sector and can choose a wrong one. Here, the code sets the namespace, so it is the same when you save and when you search.
+
+### Your code saves the learning
+
+You do not need a model to save a learning. The store has a method for it, `save`:
+
+{/* sample: m8:src/agno_demo/learning.py#L100-L112 */}
+```python title="src/agno_demo/learning.py (as of m8)"
+    def add_note(self, *, run_id: str, ticker: str, sector: str, dimension: str, note: str) -> None:
+        title = learning_title(dimension, ticker, uuid4().hex)
+        saved = self.writer.save(
+            title=title,
+            learning=learning_text(dimension, ticker, note),
+            context=f"run {run_id}, sector {sector}",
+            tags=[dimension, sector],
+            namespace=dimension,
+        )
+        # save returns True when Knowledge.insert logged a failed vector write (embedder or
+        # Postgres down), so only the row proves the note was kept. The title is unique.
+        if not saved or not self.rows.name_exists(title):
+            raise LearningNotSaved(f"learning for {dimension} on run {run_id} not saved")
+```
+
+The feedback form calls this for every note. `save` can return `True` although it wrote nothing, and this happens in two cases:
+
+- **The learning exists already.** Agno compares the title and the labels, here the namespace and the tags, but not the text. When they are all the same, it keeps the old text. So the demo puts a new id into every title.
+- **The write failed.** For example, the embedding model did not answer. Agno writes the error to the log. So the demo looks for the row before it reports success.
+
+### Digest and Learnings side by side
+
+Both ways bring the same notes to the same Analysts. Compare what arrives:
+
+| | Feedback Digest (lesson 4) | Learnings (this lesson) |
+| --- | --- | --- |
+| Store | The demo's own table, `public.feedback` | Agno's store for learned knowledge, in `ai.feedback_learnings` |
+| What the Analyst gets | The average rating and the five newest notes of its Dimension | At most five notes of its Dimension, the nearest to the task |
+| Place in the prompt | System message, one line in the instructions | System message, a `<relevant_learnings>` block after them |
+| A rating without a note | Counts in the average | Is not stored, because there is no text |
+| The Leader | Gets the digest of every Dimension | Gets nothing |
+| When there is nothing | The line says `no feedback yet.` | There is no block |
+| When the store fails | The line says `unavailable.` | There is no block, only a line in the log |
+| Cost for each Analyst run | Two database queries | A call to the embedding model and a vector search |
+
+Neither way filters by company or by sector: a note on NVIDIA also reaches a run of another company.
+
+The digest stays the default. It is cheaper, it shows the ratings, and you can see in the prompt when it fails. Learnings become interesting when you have many notes for one Dimension. The digest then shows only the newest five, and an older note that fits the task better is lost. The search can still find it. [ADR 0004](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/) has the full comparison.
+
+## Use it yourself
+
+Here is the same pattern with another topic. A support team writes down what helped, and the agent for bills finds the notes that fit the question.
+
+```python title="support_learnings.py"
+from agno.agent import Agent
+from agno.db.sqlite import SqliteDb
+from agno.knowledge.embedder.ollama import OllamaEmbedder
+from agno.knowledge.knowledge import Knowledge
+from agno.learn import LearnedKnowledgeConfig, LearningMachine, LearningMode
+from agno.learn.stores import LearnedKnowledgeStore
+from agno.models.ollama import Ollama
+from agno.vectordb.pgvector import PgVector
+
+OLLAMA = "http://localhost:11434"
+DATABASE = "postgresql+psycopg://agno:agno@localhost:5432/agno"
+
+
+class RecallOnly(LearnedKnowledgeStore):
+    def instructions(self) -> str:
+        return ""
+
+
+store = RecallOnly(
+    config=LearnedKnowledgeConfig(
+        knowledge=Knowledge(
+            vector_db=PgVector(
+                table_name="support_learnings",
+                db_url=DATABASE,
+                embedder=OllamaEmbedder(id="nomic-embed-text", dimensions=768, host=OLLAMA),
+            )
+        ),
+        mode=LearningMode.AGENTIC,
+        enable_agent_tools=False,
+        namespace="billing",
+    )
+)
+store.save(title="refund time", learning="Say that a refund takes five working days.")
+store.save(title="invoice copy", learning="Offer to send the invoice again by email.")
+store.save(title="new password", learning="Ask for the user name first.", namespace="login")
+
+agent = Agent(
+    name="Billing Agent",
+    model=Ollama(id="qwen3:1.7b", host=OLLAMA, timeout=300, request_params={"think": False}),
+    instructions=["Answer the customer in one or two sentences."],
+    db=SqliteDb(db_file="agno.db"),
+    learning=LearningMachine(learned_knowledge=store),
+    telemetry=False,
+)
+
+run = agent.run("When do I get my money back?")
+for message in run.messages or []:
+    print(f"--- {message.role}\n{message.content}")
+```
+
+You do not need to run it now. The two addresses reach the demo's Ollama and Postgres only while `make ports` runs, and the code makes a new table, `ai.support_learnings`. In our run with `qwen3:1.7b`, the system message held the two `billing` notes, with `refund time` first. The `login` note was not there.
+
+Things to watch:
+
+- **Give the agent a `db`.** Without it, Agno writes a warning to the log and runs the agent without any learnings.
+- **Check what arrived, in the trace or in `run.messages`.** When the search fails, Agno logs it and the run goes on. The answer looks normal.
+- **Do not trust the `True` from `save`.** Give each learning its own title, and look for the row.
+- **Set a limit for "near".** The search returns the nearest learnings, even when they do not fit: the first part of "Try it" shows this. `PgVector` takes a `similarity_threshold`, from 0 to 1.
+- **Know what `learning=True` does.** It is not this pattern. It turns on the user profile and the user memory in `ALWAYS` mode, so it adds model calls.
+- **Treat a learning like an instruction.** It goes into the system message. Anyone who can save one can change what the agent does. In this demo, the guardrail of the team checks only the input of the team, so it does not see the learnings.
+
+## Try it
+
+### Search the learnings without an agent
+
+Ask the store directly, once for each namespace. This takes seconds, and no chat model takes part:
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec -i deploy/app -- python - <<'EOF'
+import os
+from agno_demo.config import Settings
+from agno_demo.learning import build_learnings, learnings_store
+
+learnings = build_learnings(Settings.from_env(os.environ))
+for namespace in ["market", "news", "risk"]:
+    print(namespace)
+    for found in learnings_store(learnings, namespace).search(
+        "Read the stock price trend", namespace=namespace
+    ):
+        print("  ", found.learning)
+EOF
+```
+
+You should see your notes under their own namespace, and nothing under `risk`, unless you have a note there. This works in both modes. Our result, without the `INFO` lines:
+
+```text
+market
+   A reviewer's note on the market analysis of NVDA: Name the period that the trend covers.
+   A reviewer's note on the market analysis of NVDA: Say how big the change is in percent.
+news
+   A reviewer's note on the news analysis of NVDA: Give the date of each news story.
+risk
+```
+
+Now change the question to `How do I bake bread?` and run it again. We got exactly the same notes. The namespace chose them, and the search only put them in order. With five notes or fewer in a namespace, every one of them reaches the Analyst.
+
+### Compare the two places in the prompt
+
+Your app is in `digest` mode again. Evaluate the same company once more:
+
+```bash
+make evaluate T=NVDA
+```
+
+Our run in this mode, with `qwen3:1.7b`, took about 1.5 minutes. Start `make ports` in the second terminal, and open the newest `Evaluation_Workflow.run` in Aspire. Open the same model call as before, the first `Ollama.invoke` below `Market_Analyst.run`. You should see your notes as the last item of the instructions, and no `<relevant_learnings>` block. In our run:
+
+```text
+- Feedback Digest (market): avg 3.0 from 2 ratings. Notes: 'Say how big the change is in percent.'; 'Name the period that the trend covers.'.
+```
+
+The digest has the average, and it puts the newest note first. The learnings have no rating, and the nearest note is first. Approve this run too, with its own `run_id`:
+
+```bash
+make review R=<run_id> D=approve
+```
+
+## Check
+
+```bash
+scripts/verify-m8.sh all
+```
+
+The script switches to `learning` mode, makes two evaluations, approves both, and puts back the mode that it found. With `qwen3:1.7b`, this took 5 minutes on our machine. You should see one line that starts with `PASS`: `learning_in_trace`. It writes a note of its own and deletes it at the end. Your notes stay. The app restarts twice, so stop `make ports` first.
+
+<Aside type="caution">
+Some parts of this page were not done by hand on the test machine. A `kubectl port-forward` command took the place of `make ports`, with another port for Aspire. The model call in Aspire was opened by its address, not with a click, and the icon that opens a long value was not clicked.
+</Aside>
+
+<Tested date="2026-12-24" model="qwen3:1.7b" />
+
+## If it fails
+
+- **The list of learnings is empty.** Only a note makes a Learning, not a rating alone. Rate a run and write a note, as in [Rate an evaluation](/agno-playground/lessons/4-workflow/#rate-an-evaluation) in lesson 4.
+- **`make feedback-mode` prints `usage: ...`.** The mode must be `digest` or `learning`, in small letters.
+- **There is no `<relevant_learnings>` block.** First check the mode, with step 4 of "Switch to learning mode": `make up` puts `digest` and `qwen3:0.6b` back. Then check that your list has a Learning with the namespace of this Analyst. If both are right, the search may have failed: look for a line with `ERROR` or `WARNING` in the app's log, with `make logs C=app`.
+- **The browser cannot reach the app after a switch.** The app has a new pod. Stop `make ports` with Ctrl-C and start it again.
+- **The feedback page says `Saved, but recall indexing failed`.** The words in brackets at the end name the store that failed: `recall`, `learnings` or both. Your rating is saved.
+- **`FAIL learning_in_trace` ends with `did the Leader ask the Market Analyst?`** The Leader may have chosen other Analysts in that run. Run the script again.
+- **The script prints `WARNING: restore failed`.** Run `make feedback-mode M=digest` yourself.
+- **`members_called` is `[]`, or a run fails or times out.** See "If it fails" in [lesson 3](/agno-playground/lessons/3-team/#if-it-fails). Check the model first.
+
+[Troubleshooting](/agno-playground/reference/troubleshooting/) has more.
+
+## Go deeper
+
+- Concepts: [Knowledge and recall](/agno-playground/concepts/knowledge-and-recall/), [Guardrails](/agno-playground/concepts/guardrails/), [The path of a run](/agno-playground/concepts/path-of-a-run/).
+- How-to: [Switch the feedback mode](/agno-playground/how-to/switch-feedback-mode/), [Take the demo down](/agno-playground/how-to/take-the-demo-down/).
+- Decisions: [ADR 0004, a digest first](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/).
+- Agno docs: [Learning modes](https://docs.agno.com/learning/learning-modes), [Learned Knowledge](https://docs.agno.com/learning/stores/learned-knowledge).
+
+This was the last lesson. To build something of your own, start with [Deploy your own agent to the cluster](/agno-playground/how-to/deploy-your-own-agent/).

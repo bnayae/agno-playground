@@ -214,5 +214,11 @@
     "match": "`PerformanceEval` defaults to",
     "page": "lessons/7-evals",
     "section": "Time a call"
+  },
+  {
+    "list": "capabilities",
+    "match": "`LearningMachine`",
+    "page": "lessons/8-learnings",
+    "section": "A LearningMachine is a set of stores"
   }
 ]
