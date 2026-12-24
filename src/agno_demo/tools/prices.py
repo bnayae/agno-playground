@@ -66,7 +66,7 @@ def _run_symbol(symbol: str, run_context: RunContext | None) -> str:
     """The ticker of the run if it has one, else the model's symbol (a chat in AgentOS)."""
     dependencies = None if run_context is None else run_context.dependencies
     ticker: object = (dependencies or {}).get(TICKER_KEY)
-    if not isinstance(ticker, str):
+    if not isinstance(ticker, str) or not ticker.strip():
         return symbol
     if symbol.strip().upper() != ticker.upper():
         _log.warning("price_trend: the model asked for %s, the run is on %s", symbol, ticker)

@@ -119,6 +119,16 @@ def test_without_a_run_ticker_the_model_picks_the_symbol(
     assert [r for r in caplog.records if r.name == PRICES_LOGGER] == []
 
 
+@pytest.mark.parametrize("blank", ["", " "])
+def test_blank_run_ticker_is_no_ticker(
+    blank: str, fetched: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    agent, _ = _analyst("JNJ")
+    _run(agent, TASK, blank)
+    assert fetched == ["JNJ"]
+    assert [r for r in caplog.records if r.name == PRICES_LOGGER] == []
+
+
 def test_model_sees_only_symbol_and_window(fetched: list[str]) -> None:
     agent, model = _analyst("NVDA")
     _run(agent, TASK, "AMD")

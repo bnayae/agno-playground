@@ -1,13 +1,17 @@
+import json
+
 from agno.models.response import ToolExecution
 from agno.run.agent import RunOutput
 from agno.run.base import RunStatus
 from agno.run.team import TeamRunOutput
 
 from agno_demo.evals.team_check import (
+    CONTENT_CHARS,
     build_reliability_eval,
     check_team_output,
     run_team_check,
 )
+from agno_demo.tools.prices import summarise_prices
 
 
 def _delegate(member_id: str) -> ToolExecution:
@@ -23,11 +27,19 @@ def _news() -> RunOutput:
     return _member("news-analyst", [ToolExecution(tool_name="search_news", tool_args={})])
 
 
-def _market(
-    window: str = "year", symbol: str = "NVDA", result: str | None = '{"symbol": "NVDA"}'
-) -> RunOutput:
+def _prices(symbol: str) -> str:
+    """What price_trend really returns, so a renamed key breaks these tests."""
+    history = json.dumps({"1000": {"Close": 100.0}, "2000": {"Close": 110.0}})
+    return summarise_prices(symbol, "year", history)
+
+
+def _market(window: str = "year", symbol: str = "NVDA", result: str | None = None) -> RunOutput:
     args = {"symbol": symbol, "window": window}
-    trend = ToolExecution(tool_name="price_trend", tool_args=args, result=result)
+    trend = ToolExecution(
+        tool_name="price_trend",
+        tool_args=args,
+        result=_prices("NVDA") if result is None else result,
+    )
     return _member("market-analyst", [trend])
 
 
@@ -66,7 +78,7 @@ def test_window_mismatch_reported() -> None:
 
 
 def test_prices_of_another_company_reported() -> None:
-    out = _output(["market-analyst"], [_market(symbol="AAPL", result='{"symbol": "AAPL"}')])
+    out = _output(["market-analyst"], [_market(symbol="AAPL", result=_prices("AAPL"))])
     check = check_team_output(out, "year", 1.0, None)
     assert check.problems == ["price_trend returned prices of AAPL (the run is on NVDA)"]
     assert not check.passed
@@ -81,11 +93,26 @@ def test_wrong_symbol_argument_is_a_note_not_a_problem() -> None:
     assert check.passed
 
 
-def test_no_price_data_is_not_another_company() -> None:
-    out = _output(["market-analyst"], [_market(result="No price data for NVDA (year)")])
+def test_failed_price_lookup_is_shown_in_the_note() -> None:
+    failed = summarise_prices("AAPL", "year", "{}")
+    out = _output(["market-analyst"], [_market(result=failed)])
     check = check_team_output(out, "year", 1.0, None)
     assert check.problems == []
-    assert check.notes == ["price_trend: the model asked for NVDA, the tool returned no prices"]
+    assert check.notes == [
+        "price_trend: the model asked for NVDA, the tool returned: No price data for AAPL (year)"
+    ]
+
+
+def test_long_price_error_is_cut_in_the_note() -> None:
+    out = _output(["market-analyst"], [_market(result="x" * 500)])
+    [note] = check_team_output(out, "year", 1.0, None).notes
+    assert note.endswith("the tool returned: " + "x" * CONTENT_CHARS)
+
+
+def test_empty_price_result_in_the_note() -> None:
+    out = _output(["market-analyst"], [_market(result="")])
+    check = check_team_output(out, "year", 1.0, None)
+    assert check.notes == ["price_trend: the model asked for NVDA, the tool returned nothing"]
 
 
 def test_market_not_asked_fails_agno() -> None:

@@ -135,10 +135,18 @@ def _returned_symbol(tool: ToolExecution) -> str | None:
         return None
 
 
+def _returned(tool: ToolExecution) -> str:
+    """The company in the result, else the start of the raw result (a failed lookup)."""
+    symbol = _returned_symbol(tool)
+    if symbol is not None:
+        return f" {symbol}"
+    return f": {tool.result[:CONTENT_CHARS]}" if tool.result else " nothing"
+
+
 def _notes(output: TeamRunOutput) -> list[str]:
     return [
         f"price_trend: the model asked for {_arg(t, 'symbol') or 'no symbol'}, "
-        f"the tool returned {_returned_symbol(t) or 'no prices'}"
+        f"the tool returned{_returned(t)}"
         for t in _price_calls(output)
     ]
 
