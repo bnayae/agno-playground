@@ -409,7 +409,7 @@ The trace has one span, `Guarded_Analyst.arun`, with the status error. Its `inpu
     )
 ```
 
-The file is the same on `main`: see [workflow.py](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/workflow.py).
+On `main`, one line of the file is different: the call that starts the team also passes the ticker. See [workflow.py](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/workflow.py).
 
 `human_review` is a setting of the `Step`. With `requires_confirmation=True`, Agno pauses **before** the step. The step function does not know about it. The demo puts the pause after the slow work and before the one step that writes to its table, so a person sees the Scorecard first.
 

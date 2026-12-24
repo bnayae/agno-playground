@@ -31,7 +31,7 @@ These steps need no account.
 
    You should see the addresses of the app, the Aspire dashboard, Postgres and Ollama.
 
-2. Send one test question to the agent.
+2. Send one test question to the demo's Market Analyst agent.
 
    ```bash
    make smoke
@@ -238,7 +238,7 @@ def build_app(settings: Settings, db: BaseDb) -> FastAPI:
     return agent_os.get_app()
 ```
 
-Lessons 2, 3, 4, 5, 6 and 8 changed this file: see [app.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/app.py).
+Lessons 2, 3, 4, 5, 6 and 8 changed this file, and so did a later fix that passes the ticker to the team (see "Things to watch" in [lesson 3](/agno-playground/lessons/3-team/#use-it-yourself)): see [app.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/app.py).
 
 You give AgentOS a list of agents, and `get_app()` returns a normal FastAPI app with the routes for them. The app runs in the `app` pod like any other Python web app: for Kubernetes it is a plain Deployment and Service, in `deploy/base/app.yaml`.
 

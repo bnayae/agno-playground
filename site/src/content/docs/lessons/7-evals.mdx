@@ -39,24 +39,24 @@ In this demo, an [Evaluation](/agno-playground/reference/glossary/) scores a com
    make evals
    ```
 
-   Nothing appears for most of the run. Two runs that we timed with `qwen3:1.7b` took about 5 and 7 minutes on a busy machine. You can see some lines that start with `ERROR`. In the run below, they came from an [Analyst](/agno-playground/reference/glossary/) whose search found nothing. Agno also logs an error when the judge gives no valid answer. Then you should see a report with four parts. Sample output, exactly as it printed, with the failed checks:
+   Nothing appears for most of the run. Three runs that we timed with `qwen3:1.7b` took between about 4.5 and 7 minutes on a busy machine. You can see some lines that start with `ERROR`. In the run below there was one, from an [Analyst](/agno-playground/reference/glossary/) whose search found nothing. Agno also logs an error when the judge gives no valid answer. Then you should see a report with four parts. Sample output, exactly as it printed, with the failed checks:
 
    ```text
    M7 evals (learning demo: small models on CPU; not financial advice)
 
    == Classifier accuracy (sector, exact match) ==
    model           correct  errors  accuracy  judge avg
-   gemma3:270m     2/8      0       25%       3.5
+   gemma3:270m     1/8      0       12%       2.8
    qwen3:1.7b      8/8      0       100%      10.0
 
    ticker  expected                model           answer                  conf  result
-   NVDA    technology              gemma3:270m     technology              1.00  ok
-   JNJ     healthcare              gemma3:270m     technology              1.00  WRONG
+   NVDA    technology              gemma3:270m     healthcare              1.00  WRONG
+   JNJ     healthcare              gemma3:270m     technology              0.00  WRONG
    JPM     financial services      gemma3:270m     technology              1.00  WRONG
-   AMZN    consumer cyclical       gemma3:270m     communication services  1.00  WRONG
+   AMZN    consumer cyclical       gemma3:270m     consumer cyclical       1.00  ok
    KO      consumer defensive      gemma3:270m     consumer cyclical       1.00  WRONG
-   CAT     industrials             gemma3:270m     industrials             1.00  ok
-   XOM     energy                  gemma3:270m     technology              0.90  WRONG
+   CAT     industrials             gemma3:270m     healthcare              1.00  WRONG
+   XOM     energy                  gemma3:270m     technology              1.00  WRONG
    NEE     utilities               gemma3:270m     technology              1.00  WRONG
    NVDA    technology              qwen3:1.7b      technology              1.00  ok
    JNJ     healthcare              qwen3:1.7b      healthcare              1.00  ok
@@ -69,22 +69,23 @@ In this demo, an [Evaluation](/agno-playground/reference/glossary/) scores a com
 
    == Confidence vs correctness ==
    gemma3:270m
-     0.0-0.5  n=0  correct=0
+     0.0-0.5  n=1  correct=0
      0.5-0.8  n=0  correct=0
-     0.8-1.0  n=8  correct=2
+     0.8-1.0  n=7  correct=1
    qwen3:1.7b: confidence is always 1.00: it carries no signal
 
    == Team reliability (coordinate) ==
-   NVDA: FAILED in 121 s; asked: news-analyst, market-analyst, sentiment-analyst
+   NVDA: FAILED in 139 s; asked: news-analyst, market-analyst, sentiment-analyst
    agno ReliabilityEval: PASSED
    - price_trend window quarter (profile says year)
+   note: price_trend: the model asked for NVDA, the tool returned NVDA
 
    == Performance ==
    name                                n   avg     min     max  (seconds)
-   classifier gemma3:270m (1 question) 8   1.7     0.8     3.6
-   classifier qwen3:1.7b (1 question)  8   1.9     1.0     3.1
-   profile gemma (4 questions)         3   3.4     2.5     5.0
-   team run (coordinate)               1   120.8   120.8   120.8
+   classifier gemma3:270m (1 question) 8   0.8     0.3     1.8
+   classifier qwen3:1.7b (1 question)  8   1.1     0.7     3.3
+   profile gemma (4 questions)         3   4.7     3.0     5.7
+   team run (coordinate)               1   139.4   139.4   139.4
    ```
 
 </Steps>
@@ -92,8 +93,8 @@ In this demo, an [Evaluation](/agno-playground/reference/glossary/) scores a com
 Your numbers will differ. `WRONG` and `FAILED` do not mean that the command broke. The report shows what the models did. The command itself fails in two cases: the Classifier got no answer at all, or the program stopped with an error.
 
 - **Classifier accuracy.** Two models answer the same question, "Which sector is this company in?", for eight companies. The [Classifier](/agno-playground/reference/glossary/) of [lesson 2](/agno-playground/lessons/2-typed-answers/) uses `gemma3:270m`. The report puts `qwen3:1.7b` next to it. `judge avg` is a score from 1 to 10, given by a third participant: a judge. In this demo the judge is also `qwen3:1.7b`.
-- **Confidence vs correctness.** It counts how many answers were right at each level of confidence. In this run `gemma3:270m` was sure of all eight answers, and six were wrong.
-- **Team reliability.** One run of the team from [lesson 3](/agno-playground/lessons/3-team/). Agno's own check passed, but a check of the demo failed. "The reliability check reads the tool calls" below explains why.
+- **Confidence vs correctness.** It counts how many answers were right at each level of confidence. In this run `gemma3:270m` gave seven of its eight answers with a confidence of 1.00, and six of those seven were wrong.
+- **Team reliability.** One run of the team from [lesson 3](/agno-playground/lessons/3-team/). Agno's own check passed, but a check of the demo failed. "The reliability check reads the tool calls" below explains why. The line that starts with `note:` is not a check. It shows the company that the model asked for and the company of the prices that came back.
 - **Performance.** The time for each kind of call, in seconds.
 
 ### Read the stored eval runs
@@ -295,14 +296,16 @@ def build_reliability_eval(output: TeamRunOutput, db: BaseDb | None) -> Reliabil
     )
 ```
 
-The [file on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/evals/team_check.py) is still the same. The constants stand for `delegate_task_to_member`, `price_trend` and `market-analyst`.
+This function is still the same in the [file on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/evals/team_check.py). A later fix changed the code around it: the check now gives the ticker to the team run, as "Things to watch" in [lesson 3](/agno-playground/lessons/3-team/#use-it-yourself) explains, and it looks at the company of the prices. The constants stand for `delegate_task_to_member`, `price_trend` and `market-analyst`.
 
 - `team_response` is a finished run. The Eval reads the tool calls of the [Leader](/agno-playground/reference/glossary/) and of every member, in one list. For a single agent, use `agent_response`.
 - `expected_tool_calls` names the tools that must have worked at least once. A call that ended with an error does not count.
 - `allow_additional_tool_calls=True` accepts other tools too. Without it, the search tools of the other Analysts would make the check fail.
 - `expected_tool_call_arguments` is needed because every delegation has the same tool name. Only the argument `member_id` says which Analyst got the task.
 
-Now look at the report again: Agno said `PASSED`, and the demo said `FAILED`. Both are right. The check above asks only if the Market Analyst got a task and if `price_trend` ran. The demo then looks at more details with its own code. The [Trend Window](/agno-playground/reference/glossary/) in this Eval is always `year`, but the Analyst asked for the prices of a `quarter`. In all three of our runs, the Leader's task was `Read the stock price trend for NVIDIA Corporation`, with no window in it. The Analyst then asked for `quarter` itself: its instructions name this value as the default.
+Now look at the report again: Agno said `PASSED`, and the demo said `FAILED`. Both are right. The check above asks only if the Market Analyst got a task and if `price_trend` ran. The demo then looks at more details with its own code. The [Trend Window](/agno-playground/reference/glossary/) in this Eval is always `year`, but the Analyst asked for the prices of a `quarter`. In all four of our runs, the Leader's task was `Read the stock price trend for NVIDIA Corporation`, with no window in it. The Analyst then asked for `quarter` itself: its instructions name this value as the default.
+
+The demo also checks the company. The run is on NVIDIA, so prices of another company are a problem in the report. This check reads the result of `price_trend`, not the symbol that the model asked for: the tool takes the ticker from the run, so the model can ask for a wrong symbol and the prices are still right. The `note:` line shows both. In this run both were `NVDA`.
 
 The demo also checks that each member id exists. If the Leader names a member that does not exist, Agno answers with the text `not found`, and this call still counts as one that worked.
 
@@ -317,8 +320,8 @@ Only the line `profile gemma (4 questions)` comes from `PerformanceEval`. The ot
 ### What this report does not tell you
 
 - **The question contains the answer.** The facts about each company include a line such as `Sector: Healthcare.` So this Eval measures whether a model can read a field and pick the same label from a list. It does not measure what the model knows about companies. In our runs even this was too hard for `gemma3:270m`.
-- **Eight cases are few.** In our three runs, one after the other and with nothing changed, `gemma3:270m` got 2, 5 and 3 of 8 right. `qwen3:1.7b` got 8 of 8 each time.
-- **The confidence does not warn you.** In the report above, 15 of 16 answers came with a confidence of 1.00, and five of those were wrong.
+- **Eight cases are few.** In our four runs, with the same questions and the same models, `gemma3:270m` got 2, 5, 3 and 1 of 8 right. `qwen3:1.7b` got 8 of 8 each time.
+- **The confidence does not warn you.** In the report above, 15 of 16 answers came with a confidence of 1.00, and six of those were wrong.
 - **The team ran once.** One run shows that something can go wrong, not how often.
 
 ## Use it yourself

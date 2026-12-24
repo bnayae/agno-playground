@@ -12,3 +12,6 @@ site/dist/
 site/.astro/
 site/src/content/docs/reference/glossary.md
 site/src/content/docs/reference/decisions/
+
+# Database file that the example scripts of the lessons make
+agno.db

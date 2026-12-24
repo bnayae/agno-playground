@@ -41,9 +41,17 @@ You rate an old evaluation, run a new one, and then find your words in the promp
        limit 3"
    ```
 
-   You should see up to three rows, one for each approved evaluation. Choose an `NVDA` row that has `Market Analyst` in its list, and copy its `run_id`.
+   You should see up to three rows, one for each approved evaluation.
 
-2. Open the feedback form for this run in a second terminal, and leave the command running. If `make ports` still runs, stop it with Ctrl-C first: both commands use port 7777.
+2. Choose an `NVDA` row that has `Market Analyst` in its list, and copy its `run_id`.
+
+   You should have an id in the form `0d3c4a75-6e52-4218-9ab0-ff20f7aeb799`.
+
+3. If `make ports` still runs in a second terminal, stop it with Ctrl-C. The next command uses port 7777 too.
+
+   You should see the prompt of that terminal again.
+
+4. Open the feedback form for this run in a second terminal, and leave the command running.
 
    ```bash
    make feedback R=<run_id>
@@ -51,19 +59,19 @@ You rate an old evaluation, run a new one, and then find your words in the promp
 
    You should see `Feedback form`, then an address that ends with your `run_id`, and then lines that start with `Forwarding from`.
 
-3. Open that address in your browser.
+5. Open that address in your browser.
 
    You should see the [Scorecard](/agno-playground/reference/glossary/) of the run, with one box for each [Dimension](/agno-playground/reference/glossary/) that an Analyst studied in this run (three in our runs). Each box has the score and its reason, a list **Your rating** and a field **Note**.
 
-4. In the box **market**, choose the rating `2`.
+6. In the box **market**, choose the rating `2`.
 
    You should see `2` in this box. The other boxes stay on **skip**.
 
-5. In the same box, type the note `Name the period that the trend covers.`
+7. In the same box, type the note `Name the period that the trend covers.`
 
    You should see your note in the field. Nothing is saved yet.
 
-6. Click **Save feedback**.
+8. Click **Save feedback**.
 
    You should see `Thanks: 1 ratings saved.` Below it is the text that the next run will read. It is a [Feedback Digest](/agno-playground/reference/glossary/), a short summary of all ratings for one Dimension. If this is your first rating for `market`, it is:
 
@@ -73,7 +81,7 @@ You rate an old evaluation, run a new one, and then find your words in the promp
 
    The line `Recall: 1 notes indexed.` belongs to [lesson 5](/agno-playground/lessons/5-knowledge/), which uses this note again. So keep it.
 
-7. Press Ctrl-C in the second terminal.
+9. Press Ctrl-C in the second terminal.
 
    You should see your prompt again. The form is closed, and the rating is in the database.
 
@@ -174,7 +182,7 @@ store.execute                       step 3, in a trace of its own
 
    The News Analyst and the Sentiment Analyst got only the line of their own Dimension. The Classifier and the Scorecard Writer got no digest.
 
-6. **The model answers.** The trace proves that the note reached the model. It does not prove that the model used it. We saw this in our next run with `qwen3:1.7b`, after the second note of "Try it", `Say how big the change is in percent.` The reply said that the price "increased by **2.21%** over the week". But the result of the tool already had the change in percent, so the model could write this without the note. In that run, the first note was also in the user message, in a block `<references>`: that is the topic of [lesson 5](/agno-playground/lessons/5-knowledge/).
+6. **The model answers.** The trace proves that the note reached the model. It does not prove that the model used it. We saw this in a later run with `qwen3:1.7b`, after the second note of "Try it", `Say how big the change is in percent.` The reply said that the price "increased by **2.21%** over the week". But the result of the tool already had the change in percent, so the model could write this without the note. In that run, the first note was also in the user message, in a block `<references>`: that is the topic of [lesson 5](/agno-playground/lessons/5-knowledge/).
 
 7. **The run pauses, and the last step waits.** The trace ends without the third step. After your approval, `store` saves the Scorecard in the table `public.evaluations`. This is the table from step 1 of "Rate an evaluation". The step shows as a small trace of its own, `store.execute`. [Lesson 6](/agno-playground/lessons/6-control/) explains why.
 
@@ -217,7 +225,7 @@ This sample shows the last step and the workflow itself:
     )
 ```
 
-Lessons 5 and 6 changed this file: see [workflow.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/workflow.py).
+Lessons 5 and 6 changed this file, and so did a later fix that passes the ticker to the team (see "Things to watch" in [lesson 3](/agno-playground/lessons/3-team/#use-it-yourself)): see [workflow.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/workflow.py).
 
 - `Workflow` takes keyword arguments only, so you write `steps=[...]`, not only the list.
 - `Step` gives a name to one piece of work. With `executor=` it runs a Python function. With `agent=` or `team=` it runs an agent or a team directly.

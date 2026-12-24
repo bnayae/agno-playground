@@ -186,7 +186,7 @@ Evaluation_Workflow.run             input "NVDA"
 
 1. **The Leader gets no feedback.** Open the first `Ollama.invoke` under `Evaluation_Team.run`. In the section [Follow the path](/agno-playground/lessons/4-workflow/#follow-the-path) of lesson 4, its system message had one digest line for each Dimension. In this mode there is none.
 
-2. **The Leader delegates.** Its task for the Market Analyst was `Read the stock price trend for the week`. This text now has a second use: it is the search text for the learnings.
+2. **The Leader delegates.** Its task for the Market Analyst was `Read the stock price trend for the week`. It names no company, but `price_trend` now takes the ticker from the run, as [lesson 3](/agno-playground/lessons/3-team/#use-it-yourself) explains. The task has a second use here: it is the search text for the learnings.
 
 3. **Agno searches one namespace.** The Market Analyst searches only the namespace `market`. Agno turns the task into a vector with the embedding model, as in the section [Follow the path](/agno-playground/lessons/5-knowledge/#follow-the-path) of lesson 5, and asks for at most five learnings, the nearest first.
 
@@ -214,7 +214,7 @@ Evaluation_Workflow.run             input "NVDA"
 
    The notes are yours. Agno wrote the lines around them.
 
-5. **Recall still works beside it.** In both modes, the user message can have a `<references>` block, as in the section [The matches go into the message, without a tool](/agno-playground/lessons/5-knowledge/#the-matches-go-into-the-message-without-a-tool) of lesson 5. In our run it held one note, `Say how big the change is in percent.` So this note was in the prompt twice. The other `market` note was only in the learnings: it has the sector `technology`, and this run had the sector `other`. Learnings do not look at the sector.
+5. **Recall still works beside it.** In both modes, the user message can have a `<references>` block, as in the section [Follow the path](/agno-playground/lessons/5-knowledge/#follow-the-path) of lesson 5. In our run it held one note, `Say how big the change is in percent.` So this note was in the prompt twice. The other `market` note was only in the learnings: it has the sector `technology`, and this run had the sector `other`. Learnings do not look at the sector.
 
 6. **An empty search leaves no text.** We had no note about `sentiment`, so the system message of the Sentiment Analyst has no `<relevant_learnings>` block. In `digest` mode, the same Analyst reads `Feedback Digest (sentiment): no feedback yet.`
 
@@ -280,7 +280,7 @@ def feedback_learning(knowledge: Knowledge | None, dimension: str) -> LearningMa
 - `enable_agent_tools=False` takes the two tools away from the model.
 - `instructions()` is the text that tells the model how to use these tools. Agno adds it in `AGENTIC` mode even when the tools are off. The model would then read about tools that it does not have. An empty text prevents this.
 - `namespace` sets the group that this store searches.
-- `feedback_learning` makes one machine for each Analyst of the team. The result goes into `Agent(learning=...)`. With `None`, the agent has no learnings, and that is what each Analyst of the team gets in `digest` mode. The Market Analyst that you can ask directly in AgentOS, as in lesson 1, gets no digest and no learnings in either mode.
+- `feedback_learning` makes one machine for each Analyst of the team. The result goes into `Agent(learning=...)`. With `None`, the agent has no learnings, and that is what each Analyst of the team gets in `digest` mode. The Market Analyst that you can ask directly in AgentOS, as in [lesson 1](/agno-playground/lessons/1-agent/), gets no digest and no learnings in either mode.
 
 ### The namespace decides which notes count
 

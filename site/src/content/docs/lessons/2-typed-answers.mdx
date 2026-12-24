@@ -73,7 +73,7 @@ Give an Agno `Agent` an `output_schema`, and its answer comes back as a typed Py
 
 4. Open the Aspire dashboard at `http://localhost:18888`.
 
-   You should see the page **Structured logs**, with no login page before it. The page is empty, and this is normal here. An orange banner warns that other apps can send data to the dashboard and read it. This is accepted here, because the dashboard is only for your own machine.
+   You should see the page **Structured logs**, with no login page before it. The page is empty, and this is normal here. An orange banner says `Endpoint is unsecured`. It warns that other apps can send data to the dashboard, and that they can read the data in it through its API. This is accepted here, because the dashboard is only for your own machine.
 
 5. Click the second icon in the bar on the left.
 
@@ -347,6 +347,7 @@ One command on this page was not run as typed on the test machine: `make ports`.
 
 - **`classifier failed: … timed out`.** The model did not answer in 15 seconds. This can happen on the first call after `make up`, when the model is not in memory yet, or when the machine is busy. Run the command again.
 - **`classifier failed: no valid answer for <question>`.** The model gave two answers that did not become a typed object, or the model call failed. The end of the message shows what came back.
+- **`classifier failed: <question>: '<label>' is not one of [...]`.** The answer became a typed object, but its label is not in the list of that question. The demo's own check found this, because Pydantic does not check the `enum` here. In our runs with `gemma3:270m`, Ollama kept to the list, so we did not see this error. Run the command again.
 - **`unknown ticker, or Yahoo returned no data`.** Check the ticker. Use the symbol from Yahoo Finance, for example `BRK-B`.
 - **`Yahoo Finance unavailable`.** The app could not reach Yahoo Finance. Check your network and try again.
 - **The answers are wrong.** This is normal for a model of this size. The lesson is about the type of the answer, not about its quality.

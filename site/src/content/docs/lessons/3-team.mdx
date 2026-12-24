@@ -57,7 +57,9 @@ The demo starts with the model `qwen3:0.6b`, because it needs little memory. For
 
 </Steps>
 
-Keep this model for lessons 4 to 8. `make up` puts the default model back, so repeat these four steps after each `make up`. To put the default back by hand, run:
+Keep this model for lessons 4 to 8. `make up` puts the default model back, so repeat these four steps after each `make up`.
+
+Only when you finish these lessons, put the default back by hand:
 
 ```bash
 kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"qwen3:0.6b"}}'
@@ -139,7 +141,7 @@ The sample is the [Evaluation Team](/agno-playground/reference/glossary/). Its l
 
    You should see its details on the right. `input.value` names one member and holds the task that the Leader wrote for it. `output.value` is the reply of that member.
 
-7. Approve the run. Replace `<run_id>` with the `run_id` from step 2.
+7. Approve the run. Replace `<run_id>` with the `run_id` from step 2 of this list.
 
    ```bash
    make review R=<run_id> D=approve
@@ -151,7 +153,7 @@ The sample is the [Evaluation Team](/agno-playground/reference/glossary/). Its l
 
 ## Follow the path
 
-This is the path of the run in step 2, read from its trace. Your Leader can choose other members, so your tree can differ.
+This is the path of the run in step 2 of "Evaluate a company", read from its trace. Your Leader can choose other members, so your tree can differ.
 
 ```text
 Evaluation_Workflow.run
@@ -183,9 +185,9 @@ Evaluation_Workflow.run
 
 4. **The Leader asks for members.** The output of this span is a list of tool calls. In our run there were six, one for each Analyst.
 
-5. **Agno runs three of them.** The demo allows the Leader three tool calls. Agno ran the first three, one after the other. Each one is a `delegate_task_to_member` span. It answered the other three with the text `Tool call limit reached`. These have no span. You find their text in the second `Ollama.invoke` of the Leader, in `llm.input_messages.6.message.content` and the two messages after it.
+5. **Agno runs three of them.** The demo allows the Leader three tool calls. Agno ran the first three, one after the other. Each one is a `delegate_task_to_member` span. Agno answered the other three with the text `Tool call limit reached`. These have no span. You find their text in the second `Ollama.invoke` of the Leader, in `llm.input_messages.6.message.content` and the two messages after it.
 
-6. **Each Analyst does a normal agent run.** You know its form from lesson 1: a model call, one or more tools, a model call. But look at the `input.value` of `Market_Analyst.run`. It is only the task: `Read the stock price trend for NVIDIA Corporation`. The Analyst does not see the Company Profile. The profile said that the last `week` matters, but the Leader left this out, so the Analyst used its own default, `quarter`.
+6. **Each Analyst does a normal agent run.** You know its form from lesson 1: a model call, one or more tools, a model call. But look at the `input.value` of `Market_Analyst.run`. It is only the task: `Read the stock price trend for NVIDIA Corporation`. The Analyst does not see the Company Profile. The [Trend Window](/agno-playground/reference/glossary/) in the profile said that the last `week` matters, but the Leader left this out, so the Analyst used its own default, `quarter`.
 
 7. **The Leader sums up.** The replies go back to the Leader as tool results, and it writes its text. In our run this text was only about sentiment and had no scores, although the instructions ask for them.
 
@@ -243,11 +245,11 @@ The demo reads the mode from the setting `TEAM_MODE`. It accepts all of them but
 
 ### A limit on the Leader
 
-A Leader can ask again and again. When the demo had three Analysts, a Leader without a limit once asked all three of them five times, and the run took 512 seconds. `tool_call_limit` stops this. In `coordinate` mode the demo sets it to 3. After the third call, Agno runs no more tools: it answers each further call with a short text, and the Leader must write its answer.
+A Leader can ask again and again. When the demo had three Analysts, a Leader on `qwen3:1.7b` without a limit once asked all three of them five times, and the run took 512 seconds. `tool_call_limit` stops this. In `coordinate` mode the demo sets it to 3. After the third call, Agno runs no more tools: it answers each further call with a short text, and the Leader must write its answer.
 
 The limit also has a second effect. On `main` there are six Analysts, and the idea is that the Leader picks the three that fit best. In both of our `coordinate` runs with `qwen3:1.7b` it asked for all six, and the limit cut the list after the first three. So `members_called` tells you who worked, but not that the Leader made a good choice. Only the trace shows that.
 
-In `tasks` mode, the limit counts again in each round of the loop. There the demo limits the number of rounds instead, with `max_iterations`.
+In `tasks` mode, Agno counts `tool_call_limit` again in each round of the loop, so it does not limit the whole run. There the demo does not set it, and limits the number of rounds instead, with `max_iterations`.
 
 ### A writer without tools
 
@@ -282,7 +284,7 @@ def write_scorecard(
 
 Lesson 5 changed other parts of this file: see [scorecard.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/scorecard.py).
 
-`writer_input` joins the text of the Leader with the reply of each Analyst. This is on purpose: in an earlier `tasks` run, the text of the Leader alone had no data in it. The replies come from `member_responses`, a list on the result of `team.run`. The names in `members_called` come from the same list.
+`writer_input` joins the text of the Leader with the reply of each Analyst. This is on purpose: in an earlier test in `tasks` mode with `qwen3:1.7b`, the text of the Leader alone had no data in it. The replies come from `member_responses`, a list on the result of `team.run`. The names in `members_called` come from the same list.
 
 After the run, `normalise_scorecard` keeps only the scores of Analysts that replied. But if no Analyst replied, it keeps them all. Such a Scorecard looks normal, so check that `members_called` is not empty.
 
@@ -363,10 +365,11 @@ You do not need to run it now. The address `http://localhost:11434` reaches the 
 
 Things to watch:
 
-- **By default, a member sees only its task, not the conversation.** Agno tells the Leader so in the prompt, but a small model can still forget a detail. In two of our three runs with `qwen3:1.7b`, the task for the Market Analyst named no company. One of them was `Read the stock price trend for the week`. The Analyst looked up `AAPL`, so the market score of NVIDIA came from the prices of Apple. No error appeared. Read the tasks in the trace before you trust an answer.
+- **By default, a member sees only its task, not the conversation.** Agno tells the Leader so in the prompt, but a small model can still forget a detail. We looked at 19 evaluations that we ran for these lessons with `qwen3:1.7b`. In 17 of them, the task for the Market Analyst named no company, for example `Read the stock price trend for the week`. The Analyst then had to guess the ticker. In 9 of the 19 it fetched the prices of another company, such as Apple's in a run on NVIDIA, and no error appeared. Read the tasks in the trace before you trust an answer.
+- **Let your code pass a value that must be right.** Give it to the run: `team.run(..., dependencies={"ticker": "NVDA"})`. Agno passes `dependencies` on to the members. A tool reads them in `run_context.dependencies`, when it has a parameter `run_context: RunContext`. Agno fills this parameter itself and does not show it to the model. The Agno docs have [an example](https://docs.agno.com/dependencies/team/access-dependencies-in-tool). After the runs above, the demo was fixed in this way: in an evaluation, `price_trend` now takes the ticker of the run, whatever the model passes, and logs a warning when the two differ. The Leader can still write a task without a company, and the demo's other tools that need a ticker still use the one from the model.
 - **Check `member_responses`.** The Leader can answer without any member, and its text can still sound sure. An empty list tells you.
 - **Write a clear `role` for each member, and set its `id`.** The Leader chooses by the role, and it names the member by its id.
-- **Set `tool_call_limit`.** It stops a Leader that asks for the same work again and again.
+- **Set `tool_call_limit`.** It stops a Leader that asks for the same work again and again. In `tasks` mode, set `max_iterations` instead.
 - **Check the `status` of the result.** When the model call of a team fails, `team.run` does not raise an error. It returns the status `error`, with the error text as `content`.
 - **Do not put an `output_schema` on the team with Ollama.** Give the last step to an agent without tools.
 
@@ -396,7 +399,7 @@ kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
 kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
 ```
 
-Then evaluate the same company again. This takes longer: our run took more than 6 minutes on a busy machine.
+Then evaluate the same company again. This takes longer: our run with `qwen3:1.7b` took more than 6 minutes on a busy machine.
 
 ```bash
 make evaluate T=NVDA
@@ -417,6 +420,14 @@ Evaluation_Team.run
 
 The Leader can also use `execute_task`, which runs one task. More members cover more parts of the company, but they cost more time.
 
+This run waits for a review too. Approve it, with its own `run_id`:
+
+```bash
+make review R=<run_id> D=approve
+```
+
+You should see one line of HTML with the word `Saved.` in it, as before.
+
 Put the mode back when you finish:
 
 ```bash
@@ -426,7 +437,7 @@ kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeou
 ```
 
 <Aside type="caution">
-Do not try `broadcast` here. It sends the task to all six Analysts, one after the other. On CPU, a test of the demo got no answer before `make evaluate` stopped waiting, after 600 seconds.
+Do not try `broadcast` here. It sends the task to all six Analysts, one after the other. On CPU, a test of the demo with `qwen3:1.7b` got no answer within 600 seconds, and `make evaluate` does not wait longer.
 </Aside>
 
 ## Check
@@ -438,7 +449,7 @@ scripts/verify-m3.sh all
 The script makes an evaluation of its own and approves it, so it takes as long as `make evaluate`. You should see three lines that start with `PASS`: `evaluate`, `delegation` and `team_session`.
 
 <Aside type="caution">
-One command on this page was not run as typed on the test machine: `make ports`. A `kubectl port-forward` command took its place, with another port for Aspire. The first two Aspire steps, 3 and 4, were checked on screen on 2026-12-23, the others on 2026-12-24.
+Two commands on this page were not run as typed on the test machine. For `make ports`, a `kubectl port-forward` command took its place, with another port for Aspire. The `make review` after the `tasks` run was not run; the same command was run in step 7 of "Evaluate a company". The first two Aspire steps, 3 and 4 of that list, were checked on screen on 2026-12-23, the others on 2026-12-24.
 </Aside>
 
 <Tested date="2026-12-24" model="qwen3:1.7b" />
