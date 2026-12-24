@@ -58,5 +58,23 @@
     "match": "`output_schema=` works with Ollama",
     "page": "lessons/2-typed-answers",
     "section": "How the schema reaches Ollama"
+  },
+  {
+    "list": "capabilities",
+    "match": "Team (`coordinate`",
+    "page": "lessons/3-team",
+    "section": "A team is a model with members"
+  },
+  {
+    "list": "capabilities",
+    "match": "Session storage",
+    "page": "lessons/3-team",
+    "section": "The session keeps the runs together"
+  },
+  {
+    "list": "facts",
+    "match": "`Team(mode=",
+    "page": "lessons/3-team",
+    "section": "The mode decides how the Leader delegates"
   }
 ]

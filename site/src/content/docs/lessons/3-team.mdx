@@ -1,8 +1,465 @@
 ---
 title: "A team of agents"
-description: "Run several agents as a team."
+description: "How an Agno team hands work to its members, what each member sees, and how to check who really worked."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Tested from '../../../components/Tested.astro';
+
+## What Agno gives you
+
+An Agno `Team` joins several agents under one leading model. In the default mode, the leader reads the request, gives tasks to the members, and writes one answer from their replies. The Agno docs say more in [What are Teams?](https://docs.agno.com/teams/overview).
+
+## Before you start
+
+- You did [lesson 2](/agno-playground/lessons/2-typed-answers/), and `make up` finished without an error.
+- You are in the `agno-playground` folder, on the branch `main`.
+
+## Run it
+
+### Switch to the larger model
+
+The demo starts with the model `qwen3:0.6b`, because it needs little memory. For a team it was too small: in our two runs with it, the team's leader gave no work to any member. So this lesson, and the lessons after it, use `qwen3:1.7b`. It is already in your cluster, but it needs more memory: about 2 GB when it is loaded, against about 0.5 GB for the small one.
+
+<Steps>
+
+1. Change the model in the app's settings.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"qwen3:1.7b"}}'
+   ```
+
+   You should see `configmap/app-config patched`. If the line ends with `(no change)`, the setting already had this value.
+
+2. Restart the app, because it reads its settings only when it starts.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+   ```
+
+   You should see `deployment.apps/app restarted`.
+
+3. Wait until the new pod runs.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+   ```
+
+   You should see `deployment "app" successfully rolled out`, after some lines that start with `Waiting`.
+
+4. Check the setting inside the pod.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv SYSTEM2_MODEL
+   ```
+
+   You should see `qwen3:1.7b`.
+
+</Steps>
+
+Keep this model for lessons 4 to 8. `make up` puts the default model back, so repeat these four steps after each `make up`. To put the default back by hand, run:
+
+```bash
+kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"qwen3:0.6b"}}'
+kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+```
+
+### Evaluate a company
+
+The sample is the [Evaluation Team](/agno-playground/reference/glossary/). Its leading model is called the [Leader](/agno-playground/reference/glossary/), and its members are the [Analysts](/agno-playground/reference/glossary/).
+
+<Steps>
+
+1. Open the ports in a second terminal, and leave the command running. If `make ports` still runs from an earlier lesson, stop it with Ctrl-C first: the app has a new pod, and the old connection ended with the old pod.
+
+   ```bash
+   make ports
+   ```
+
+   You should see the addresses of the app, the Aspire dashboard, Postgres and Ollama.
+
+2. Evaluate one company.
+
+   ```bash
+   make evaluate T=NVDA
+   ```
+
+   This takes a few minutes, and nothing appears until the end. Our two runs took about 2 and 3 minutes on a busy machine. Then you should see JSON with a [Scorecard](/agno-playground/reference/glossary/): a score and a short reason for each [Dimension](/agno-playground/reference/glossary/), the part of the company that one Analyst studies. The values change from run to run, and they are not financial advice. Sample output, with some fields left out:
+
+   ```json
+   {
+       "run_id": "0d3c4a75-6e52-4218-9ab0-ff20f7aeb799",
+       "status": "paused",
+       "scorecard": {
+           "dimensions": [
+               {
+                   "dimension": "news",
+                   "score": 1,
+                   "rationale": "No recent news was found about NVIDIA Corporation."
+               },
+               {
+                   "dimension": "market",
+                   "score": 1,
+                   "rationale": "The stock price showed a downward trend, but no public opinion data was found."
+               },
+               {
+                   "dimension": "sentiment",
+                   "score": 1,
+                   "rationale": "No relevant information was found about public opinion regarding NVIDIA Corporation."
+               }
+           ],
+           "verdict": "Neutral",
+           "confidence": 0.3
+       },
+       "members_called": [
+           "News Analyst",
+           "Market Analyst",
+           "Sentiment Analyst"
+       ],
+       "team_session_id": "eval-NVDA-4e99f293"
+   }
+   ```
+
+   Look at `members_called` first. It lists the Analysts that worked. If it is `[]`, the scores do not come from any tool data: see "If it fails" below. The team has six Analysts, and [lesson 5](/agno-playground/lessons/5-knowledge/) comes back to the three newer ones. `"status": "paused"` means that the run waits for a person, which is the topic of [lesson 6](/agno-playground/lessons/6-control/).
+
+3. Open the Aspire dashboard at `http://localhost:18888`.
+
+   You should see the page **Structured logs**. It is empty, and this is normal here.
+
+4. Click the second icon in the bar on the left.
+
+   You should see the page **Traces**, with the newest trace in the last row.
+
+5. Open the last row with the name `agno-demo-app: Evaluation_Workflow.run`, followed by a short id.
+
+   You should see the whole run as a tree of spans. The run with the sample output above has 32. The outer spans, `Evaluation_Workflow.run`, `classify.execute` and `evaluate.execute`, belong to a workflow, which is the topic of [lesson 4](/agno-playground/lessons/4-workflow/). The team starts at `Evaluation_Team.run`.
+
+6. Click the first span with the name `delegate_task_to_member`. In a narrow window the end of the name is cut off.
+
+   You should see its details on the right. `input.value` names one member and holds the task that the Leader wrote for it. `output.value` is the reply of that member.
+
+7. Approve the run. Replace `<run_id>` with the `run_id` from step 2.
+
+   ```bash
+   make review R=<run_id> D=approve
+   ```
+
+   You should see one line of HTML with the word `Saved.` in it. This step belongs to [lesson 6](/agno-playground/lessons/6-control/). You do it here so that the run does not stay paused. It adds a small trace of its own to Aspire, `store.execute`.
+
+</Steps>
+
+## Follow the path
+
+This is the path of the run in step 2, read from its trace. Your Leader can choose other members, so your tree can differ.
+
+```text
+Evaluation_Workflow.run
+├── classify.execute                the Company Profile, as in lesson 2
+└── evaluate.execute
+    ├── Evaluation_Team.run         the team
+    │   ├── Ollama.invoke           the Leader: "give these tasks to these members"
+    │   ├── delegate_task_to_member
+    │   │   └── News_Analyst.run
+    │   │       ├── Ollama.invoke
+    │   │       ├── search_news
+    │   │       └── Ollama.invoke
+    │   ├── delegate_task_to_member
+    │   │   └── Market_Analyst.run      model, price_trend, model
+    │   ├── delegate_task_to_member
+    │   │   └── Sentiment_Analyst.run   model, two searches, model
+    │   └── Ollama.invoke           the Leader: its summary
+    └── Scorecard_Writer.run        the typed Scorecard
+        └── Ollama.invoke
+```
+
+<Steps>
+
+1. **The team gets one message.** Open `Evaluation_Team.run`. Its `input.value` holds the ticker, the company name and the [Company Profile](/agno-playground/reference/glossary/), and ends with `Evaluate this company.`
+
+2. **Agno builds the Leader's prompt.** Open the first `Ollama.invoke` under the team. `llm.model_name` is `qwen3:1.7b`, the model that you set. The system message starts with the instructions from the code. Some of them are `Feedback Digest` lines, which [lesson 4](/agno-playground/lessons/4-workflow/) explains. After the instructions, Agno adds a block of its own, `<team>`. It lists every member with its id, name and role, and it explains how to delegate, which means to hand over a task.
+
+3. **Delegation is a tool call.** The same span has one tool definition, `delegate_task_to_member`, with two parameters: `member_id` and `task`. You did not write this tool. Agno adds it to the team.
+
+4. **The Leader asks for members.** The output of this span is a list of tool calls. In our run there were six, one for each Analyst.
+
+5. **Agno runs three of them.** The demo allows the Leader three tool calls. Agno ran the first three, one after the other. Each one is a `delegate_task_to_member` span. It answered the other three with the text `Tool call limit reached`. These have no span. You find their text in the second `Ollama.invoke` of the Leader, in `llm.input_messages.6.message.content` and the two messages after it.
+
+6. **Each Analyst does a normal agent run.** You know its form from lesson 1: a model call, one or more tools, a model call. But look at the `input.value` of `Market_Analyst.run`. It is only the task: `Read the stock price trend for NVIDIA Corporation`. The Analyst does not see the Company Profile. The profile said that the last `week` matters, but the Leader left this out, so the Analyst used its own default, `quarter`.
+
+7. **The Leader sums up.** The replies go back to the Leader as tool results, and it writes its text. In our run this text was only about sentiment and had no scores, although the instructions ask for them.
+
+8. **Another agent makes the Scorecard.** The [Scorecard Writer](/agno-playground/reference/glossary/) gets the text of the Leader and the replies of the Analysts, and returns a typed answer. The demo then adds `members_called`, the names of the Analysts that sent a reply. Compare the scores with the replies. In our run the News Analyst found nothing, and the Writer gave news a 1, the worst score. So a low score can also mean "no data".
+
+9. **Agno stores the runs.** The run of the team and the runs of its members go to Postgres. "Look at the stored session" below shows them.
+
+</Steps>
+
+## The technique
+
+### A team is a model with members
+
+{/* sample: m3:src/agno_demo/team.py#L60-L77 */}
+```python title="src/agno_demo/team.py (as of m3)"
+def build_team(settings: Settings, db: BaseDb | None) -> Team:
+    # No output_schema: Ollama rejects a JSON schema together with the delegation tools.
+    return Team(
+        id=EVALUATION_TEAM_ID,
+        name="Evaluation Team",
+        mode=settings.team_mode,
+        model=system2_model(settings, think=True),
+        members=list(build_members(settings, db)),
+        instructions=leader_instructions(settings.team_mode),
+        tool_call_limit=LEADER_TOOL_CALL_LIMIT.get(settings.team_mode),
+        max_iterations=(
+            TASKS_MAX_ITERATIONS
+            if settings.team_mode == TeamMode.tasks
+            else AGNO_DEFAULT_MAX_ITERATIONS
+        ),
+        db=db,
+        telemetry=False,  # no run telemetry to os-api.agno.com
+    )
+```
+
+Lessons 4, 5, 6 and 8 changed this file: see [team.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/team.py).
+
+- `members` is a list of agents. Each one is built like the agent of lesson 1, with its own model, tools and instructions. The Leader is not in the list.
+- `model` and `instructions` make the Leader. Here `think=True` keeps thinking on for it, while the Analysts work with thinking off to save CPU.
+- Each member has a `role`, one short sentence such as "Finds recent news about the company". In this demo, the role, the id and the name are all that the Leader knows about a member. Its prompt does not show the member's instructions or tools.
+- `mode` and `tool_call_limit` are the topics of the next two sections.
+
+### The mode decides how the Leader delegates
+
+The `mode` changes the tools that the Leader gets and the rules that Agno writes into its prompt. The members stay the same. Agno has four modes:
+
+| Mode | What the Leader does |
+| --- | --- |
+| `coordinate` | Writes a task for each member it chooses, then writes one answer from the replies. This is the default. |
+| `route` | Hands the request to one member, and the reply of that member is the answer. |
+| `broadcast` | Sends the same task to every member, then writes one answer. |
+| `tasks` | Makes a list of tasks, gives them to members, and works in a loop until the list is done. |
+
+The demo reads the mode from the setting `TEAM_MODE`. It accepts all of them but `route`. In older code for Agno you can meet a mode called `collaborate`: it no longer exists.
+
+### A limit on the Leader
+
+A Leader can ask again and again. When the demo had three Analysts, a Leader without a limit once asked all three of them five times, and the run took 512 seconds. `tool_call_limit` stops this. In `coordinate` mode the demo sets it to 3. After the third call, Agno runs no more tools: it answers each further call with a short text, and the Leader must write its answer.
+
+The limit also has a second effect. On `main` there are six Analysts, and the idea is that the Leader picks the three that fit best. In both of our `coordinate` runs with `qwen3:1.7b` it asked for all six, and the limit cut the list after the first three. So `members_called` tells you who worked, but not that the Leader made a good choice. Only the trace shows that.
+
+In `tasks` mode, the limit counts again in each round of the loop. There the demo limits the number of rounds instead, with `max_iterations`.
+
+### A writer without tools
+
+The Leader works with tools. As you saw in [lesson 2](/agno-playground/lessons/2-typed-answers/), the Ollama of this demo refuses a schema together with tools, so the team cannot have an `output_schema`. The last step goes to an agent that has a schema and no tools:
+
+{/* sample: m3:src/agno_demo/scorecard.py#L136-L158 */}
+```python title="src/agno_demo/scorecard.py (as of m3)"
+def write_scorecard(
+    result: TeamResult,
+    ticker: str,
+    profile: CompanyProfile,
+    model: Model,
+    run: Callable[[Agent, str], object] = run_agent,
+) -> Scorecard:
+    agent = Agent(
+        name=WRITER_NAME,
+        model=model,
+        output_schema=ScorecardDraft,
+        instructions=WRITER_INSTRUCTIONS,
+        telemetry=False,  # no run telemetry to os-api.agno.com
+    )
+    prompt = writer_input(result)
+    active = active_dimensions(result.members)
+    content: object = None
+    for _ in range(2):  # one retry, as in M2
+        content = run(agent, prompt)
+        if isinstance(content, ScorecardDraft):
+            return normalise_scorecard(content, ticker, profile, active)
+    # On a model error agno returns the error text as content: show it.
+    raise ScorecardError(f"no valid Scorecard: {str(content)[:200]}")
+```
+
+Lesson 5 changed other parts of this file: see [scorecard.py on main](https://github.com/bnayae/agno-playground/blob/main/src/agno_demo/scorecard.py).
+
+`writer_input` joins the text of the Leader with the reply of each Analyst. This is on purpose: in an earlier `tasks` run, the text of the Leader alone had no data in it. The replies come from `member_responses`, a list on the result of `team.run`. The names in `members_called` come from the same list.
+
+After the run, `normalise_scorecard` keeps only the scores of Analysts that replied. But if no Analyst replied, it keeps them all. Such a Scorecard looks normal, so check that `members_called` is not empty.
+
+### The session keeps the runs together
+
+A session is a group of runs that belong together, stored in the database under one id. The demo creates one Agno `PostgresDb` object, for the Postgres in the cluster. The team and its members get it as their `db`, so Agno saves the run of the team and the run of each member. A member works in the session of its team, and its run holds the id of the team's run as its parent.
+
+The demo gives each evaluation a session of its own, with an id such as `eval-NVDA-4e99f293`. The reason: the app has one `Team` object for everything, and the same team also answers chat messages through AgentOS.
+
+## Use it yourself
+
+Here is the same pattern with another topic: two members, each with one tool.
+
+```python title="support_team.py"
+from agno.agent import Agent
+from agno.db.sqlite import SqliteDb
+from agno.models.ollama import Ollama
+from agno.team import Team, TeamMode
+
+
+def ticket_status(ticket_id: str) -> str:
+    """Look up the status of a support ticket.
+
+    Args:
+        ticket_id: The ticket number, for example T-100.
+    """
+    return f"{ticket_id} is open and waits for the customer."
+
+
+def invoice_total(customer: str) -> str:
+    """Look up the open invoices of a customer.
+
+    Args:
+        customer: The name of the customer.
+    """
+    return f"{customer} has one open invoice of 40 euros."
+
+
+def local_model() -> Ollama:
+    return Ollama(id="qwen3:1.7b", host="http://localhost:11434", timeout=300)
+
+
+team = Team(
+    id="support-team",
+    name="Support Team",
+    mode=TeamMode.coordinate,
+    model=local_model(),
+    members=[
+        Agent(
+            id="ticket-agent",
+            name="Ticket Agent",
+            role="Looks up support tickets",
+            model=local_model(),
+            tools=[ticket_status],
+            telemetry=False,
+        ),
+        Agent(
+            id="billing-agent",
+            name="Billing Agent",
+            role="Looks up open invoices",
+            model=local_model(),
+            tools=[invoice_total],
+            telemetry=False,
+        ),
+    ],
+    instructions=["Give each member the ticket number or the customer name it needs."],
+    tool_call_limit=2,
+    db=SqliteDb(db_file="agno.db"),
+    telemetry=False,
+)
+
+run = team.run("Ticket T-100 is from Acme. What is its status, and does Acme owe us money?")
+print("members:", [member.agent_name for member in run.member_responses])
+print(run.content)
+```
+
+You do not need to run it now. The address `http://localhost:11434` reaches the demo's Ollama only while `make ports` runs.
+
+Things to watch:
+
+- **By default, a member sees only its task, not the conversation.** Agno tells the Leader so in the prompt, but a small model can still forget a detail. In two of our three runs with `qwen3:1.7b`, the task for the Market Analyst named no company. One of them was `Read the stock price trend for the week`. The Analyst looked up `AAPL`, so the market score of NVIDIA came from the prices of Apple. No error appeared. Read the tasks in the trace before you trust an answer.
+- **Check `member_responses`.** The Leader can answer without any member, and its text can still sound sure. An empty list tells you.
+- **Write a clear `role` for each member, and set its `id`.** The Leader chooses by the role, and it names the member by its id.
+- **Set `tool_call_limit`.** It stops a Leader that asks for the same work again and again.
+- **Check the `status` of the result.** When the model call of a team fails, `team.run` does not raise an error. It returns the status `error`, with the error text as `content`.
+- **Do not put an `output_schema` on the team with Ollama.** Give the last step to an agent without tools.
+
+## Try it
+
+### Look at the stored session
+
+Replace the session id with the `team_session_id` of your own run.
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c \
+  "select run_type, coalesce(agent_id, team_id) as who, status, parent_run_id is not null as has_parent
+     from ai.agno_runs
+    where session_id = 'eval-NVDA-4e99f293'
+    order by created_at"
+```
+
+You should see one row for the team and one row for each Analyst that worked. Only the Analysts have a parent, `t` for true: it is the run of the team.
+
+### Another team mode
+
+In `tasks` mode the Leader first writes a list of tasks. Switch the mode and restart the app:
+
+```bash
+kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"TEAM_MODE":"tasks"}}'
+kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+```
+
+Then evaluate the same company again. This takes longer: our run took more than 6 minutes on a busy machine.
+
+```bash
+make evaluate T=NVDA
+```
+
+You should see a longer list in `members_called`: in our run, all six Analysts. Open the new trace in Aspire and compare it with the first one. Under `Evaluation_Team.run` there is no `delegate_task_to_member`. In our run we saw this instead:
+
+```text
+Evaluation_Team.run
+├── Ollama.invoke               the Leader plans
+├── create_task                 six times, one for each Analyst
+├── Ollama.invoke
+├── execute_tasks_parallel      the six Analysts, all started together
+├── Ollama.invoke
+├── mark_all_complete           the Leader ends the loop
+└── Ollama.invoke               the Leader's answer
+```
+
+The Leader can also use `execute_task`, which runs one task. More members cover more parts of the company, but they cost more time.
+
+Put the mode back when you finish:
+
+```bash
+kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"TEAM_MODE":"coordinate"}}'
+kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+```
+
+<Aside type="caution">
+Do not try `broadcast` here. It sends the task to all six Analysts, one after the other. On CPU, a test of the demo got no answer before `make evaluate` stopped waiting, after 600 seconds.
+</Aside>
+
+## Check
+
+```bash
+scripts/verify-m3.sh all
+```
+
+The script makes an evaluation of its own and approves it, so it takes as long as `make evaluate`. You should see three lines that start with `PASS`: `evaluate`, `delegation` and `team_session`.
+
+<Aside type="caution">
+One command on this page was not run as typed on the test machine: `make ports`. A `kubectl port-forward` command took its place, with another port for Aspire. The first two Aspire steps, 3 and 4, were checked on screen on 2026-12-23, the others on 2026-12-24.
+</Aside>
+
+<Tested date="2026-12-24" model="qwen3:1.7b" />
+
+## If it fails
+
+- **`members_called` is `[]`, or the script prints `FAIL delegation: Leader called no Analyst`.** The Leader answered without its team. Check the model first, with step 4 of "Switch to the larger model": `make up` puts `qwen3:0.6b` back. If the model is right, run the evaluation again.
+- **`classifier failed: … timed out`.** This can happen on the first call after `make up` or `make app`, when the models are not in memory yet. Run the command again.
+- **`team run failed` or `scorecard writer failed`.** The text after it is the start of the error. `Server disconnected` can mean that Ollama was stopped: see the next point.
+- **The `ollama` pod restarts, and `kubectl --context docker-desktop -n agno-demo describe pod -l app=ollama` shows `OOMKilled`.** Docker has too little memory for the larger model and everything else that runs in it. Stop other containers, or give Docker more memory. [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/) has more.
+- **No answer after 600 seconds.** `make evaluate` stops waiting then. The machine is too busy. Close heavy programs and try again.
+- **An Analyst says that it found nothing.** Open its tool span. The search can return an error text such as `No results found.`, and the run goes on. The path of the run stays the same.
+- **`make review` says `is not waiting for review`.** You already approved or rejected this run.
+
+[Troubleshooting](/agno-playground/reference/troubleshooting/) has more.
+
+## Go deeper
+
+- Concepts: [Team modes](/agno-playground/concepts/team-modes/), [The path of a run](/agno-playground/concepts/path-of-a-run/), [Structured output](/agno-playground/concepts/structured-output/).
+- How-to: [Compare team modes](/agno-playground/how-to/compare-team-modes/), [Switch a model](/agno-playground/how-to/switch-a-model/).
+- Decisions: [ADR 0003, a team inside a workflow](/agno-playground/reference/decisions/0003-team-inside-workflow/).
+- Agno docs: [Building teams](https://docs.agno.com/teams/building-teams), [Delegation](https://docs.agno.com/teams/delegation), [Sessions](https://docs.agno.com/sessions/overview).
+
+Next: [Lesson 4, A workflow, and your own data in the prompt](/agno-playground/lessons/4-workflow/).
