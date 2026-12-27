@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readAtTag } from '../../site/scripts/check-samples.ts';
 import { toVtt } from './captions.ts';
-import { secondsOf } from './check.ts';
+import { run, secondsOf } from './check.ts';
 import { type CodeSample, toHtml } from './compose.ts';
 import { type Scene, parseScript } from './script.ts';
+import { stillStretch } from './still.ts';
 import { stateOf, takeFiles } from './takes.ts';
 import { buildTimeline } from './timeline.ts';
 import { HYPERFRAMES, HYPERFRAMES_ENV, parseVoiceEnv, speak } from './voice.ts';
@@ -25,6 +26,20 @@ function hyperframes(args: string[]): void {
   if (error !== undefined || status !== 0) {
     throw new Error(`hyperframes ${args[0]} failed${error === undefined ? '' : `: ${error.message}`}`);
   }
+}
+
+/** Turns a `cut: still` into the seconds of the longest wait in the take. */
+function resolveStillCut(lesson: string, scene: Scene): Scene {
+  if (scene.stillCard === undefined || !('take' in scene)) {
+    return scene;
+  }
+  const file = join(VIDEOS, takeFiles(lesson, scene).file);
+  const { stderr } = run('ffmpeg', ['-hide_banner', '-i', file, '-vf', 'freezedetect=n=-60dB:d=1', '-an', '-f', 'null', '-']);
+  const stretch = stillStretch(stderr, secondsOf(file));
+  if (stretch === undefined) {
+    throw new Error(`${scene.id}: no still stretch to cut in take "${scene.take}"`);
+  }
+  return { ...scene, cuts: [...scene.cuts, { ...stretch, card: scene.stillCard }] };
 }
 
 /** Writes the self-contained page of the video and its captions to `project`. */
@@ -48,6 +63,8 @@ function compose(lesson: string, title: string, scenes: readonly Scene[], projec
   if (problems.length > 0) {
     throw new Error(`${problems.join('\n')}\nrun make video-takes L=${lesson}`);
   }
+
+  const timed = scenes.map((scene) => resolveStillCut(lesson, scene));
 
   rmSync(project, { recursive: true, force: true });
   mkdirSync(join(project, 'voice'), { recursive: true });
@@ -82,7 +99,7 @@ function compose(lesson: string, title: string, scenes: readonly Scene[], projec
     }
   }
 
-  const timeline = buildTimeline(scenes, voiceSeconds, takeSeconds);
+  const timeline = buildTimeline(timed, voiceSeconds, takeSeconds);
   const theme = readFileSync(join(VIDEOS, 'theme', 'theme.css'), 'utf8');
   writeFileSync(join(project, 'index.html'), toHtml(title, timeline, { theme, voices, takes, drawings, samples }));
   for (const { scene, start, seconds } of timeline) {

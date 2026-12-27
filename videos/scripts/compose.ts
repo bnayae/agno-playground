@@ -73,6 +73,9 @@ function highlights<T extends { phrase: string }>(timed: TimedScene, kind: strin
   const times = items.map(({ phrase }) => cueTime(scene, phrase, voiceSeconds));
   return items.map((item, index) => {
     const from = times[index] ?? 0;
+    if (from < (times[index - 1] ?? 0)) {
+      throw new Error(`${scene.id}: "${item.phrase}" comes before the line above it`);
+    }
     return clip(`${scene.id}-${kind}-${index}`, kind, start + from, (times[index + 1] ?? seconds) - from, '', style(item));
   });
 }

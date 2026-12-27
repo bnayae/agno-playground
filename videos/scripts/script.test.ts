@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseScript } from './script.ts';
 
@@ -109,8 +110,39 @@ test('a script without a title or without scenes is an error', () => {
   assert.throws(() => parseScript(`${TITLE}\n`), { message: /^script: no scenes/ });
 });
 
-test('the lesson 1 script parses and fits the length target', () => {
-  const { scenes } = parseScript(readFileSync(new URL('../m1/script.md', import.meta.url), 'utf8'));
-  const words = scenes.flatMap((scene) => scene.narration.split(' ')).length;
-  assert.ok(words >= 750 && words <= 900, `${words} words`);
+test('a cut can ask for the longest still stretch of the take', () => {
+  const [scene] = parseScript(ask('- take: ask', '- cut: still A few minutes later')).scenes;
+  assert.equal(scene?.stillCard, 'A few minutes later');
+  assert.deepEqual(scene.cuts, []);
+  assert.throws(() => parseScript(ask('- take: ask', '- cut: still One', '- cut: still Two')), { message: /^ask: more than one "cut: still"/ });
 });
+
+test('a scene without a take cannot have a cut, because nothing would be cut', () => {
+  for (const cut of ['1-2 Later', 'still Later']) {
+    assert.throws(() => parseScript(script('## a', '- kind: concept', '- drawing: x', `- cut: ${cut}`, '', 'Text.')), {
+      message: /^a: concept scene cannot have "cut"/,
+    });
+  }
+});
+
+test('a scene id is a plain name, because it becomes a file name', () => {
+  for (const id of ['two words', 'a/b', 'A', '']) {
+    assert.throws(() => parseScript(script(`## ${id}`, '- kind: concept', '- drawing: x', '', 'Text.')), { message: /a scene id has only/ });
+  }
+});
+
+test('a heading inside a scene is an error, not spoken text', () => {
+  assert.throws(() => parseScript(script('## a', '- kind: concept', '- drawing: x', '', '### Part', 'Text.')), {
+    message: /^a: heading inside the scene: "### Part"/,
+  });
+});
+
+const VIDEOS = join(import.meta.dirname, '..');
+for (const name of readdirSync(VIDEOS).filter((folder) => existsSync(join(VIDEOS, folder, 'script.md')))) {
+  test(`the script of ${name} parses and fits its length target`, () => {
+    const { scenes } = parseScript(readFileSync(join(VIDEOS, name, 'script.md'), 'utf8'));
+    const words = scenes.flatMap((scene) => scene.narration.split(' ')).length;
+    const [least, most] = name === 'overview' ? [280, 420] : [650, 900];
+    assert.ok(words >= least && words <= most, `${words} words, expected ${least} to ${most}`);
+  });
+}

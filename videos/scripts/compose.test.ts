@@ -60,6 +60,11 @@ test('a mark is a box from its phrase to the next mark', () => {
   );
 });
 
+test('marks out of order stop the build', () => {
+  const marks = ['two', 'One'].map((phrase) => ({ x: 0, y: 0, width: 10, height: 10, phrase }));
+  assert.throws(() => html(timed({ ...TERMINAL, marks, narration: 'One two.' })), { message: /^a: "One" comes before the line above it/ });
+});
+
 test('a part of a drawing appears when the voice reaches its phrase', () => {
   assert.equal(cueTime({ id: 'a', narration: '0123456789 tools' }, 'tools', 16), 11);
   const text = html(timed(CONCEPT, { voiceSeconds: 16 }), { drawings: new Map([['d', '<p data-cue="tools">T</p>']]) });

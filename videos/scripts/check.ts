@@ -9,6 +9,8 @@ export type Measured = {
   codec: string;
   width: number;
   height: number;
+  /** Frames per second as ffprobe writes it, such as `30/1`. */
+  rate: string;
   hasAudio: boolean;
   longestSilence: number;
   captionsEnd: number;
@@ -20,6 +22,7 @@ const CHECKS: { name: string; problem: (m: Measured) => string | false }[] = [
   { name: 'size', problem: (m) => m.bytes > 60_000_000 && `${(m.bytes / 1e6).toFixed(1)} MB, the limit is 60 MB` },
   { name: 'codec', problem: (m) => m.codec !== 'h264' && `${m.codec}, expected h264` },
   { name: 'frame', problem: (m) => (m.width !== 1920 || m.height !== 1080) && `${m.width}x${m.height}, expected 1920x1080` },
+  { name: 'rate', problem: (m) => m.rate !== '30/1' && `${m.rate} frames per second, expected 30/1` },
   { name: 'audio', problem: (m) => !m.hasAudio && 'no audio stream' },
   { name: 'silence', problem: (m) => m.longestSilence > 3 && `${m.longestSilence.toFixed(1)} s without sound, the limit is 3 s` },
   {
@@ -73,7 +76,7 @@ function measure(video: string, captions: string): Measured {
   const probe = (stream: string, entries: string): string[] =>
     run('ffprobe', ['-v', 'error', ...(stream === '' ? [] : ['-select_streams', stream]), '-show_entries', entries, '-of', 'default=nw=1:nk=1', video])
       .stdout.trim().split('\n');
-  const [codec = '', width, height] = probe('v:0', 'stream=codec_name,width,height');
+  const [codec = '', width, height, rate = ''] = probe('v:0', 'stream=codec_name,width,height,r_frame_rate');
   const hasAudio = probe('a:0', 'stream=codec_name')[0] !== '';
   const seconds = Number(probe('', 'format=duration')[0]);
   const silence = hasAudio
@@ -85,6 +88,7 @@ function measure(video: string, captions: string): Measured {
     codec,
     width: Number(width),
     height: Number(height),
+    rate,
     hasAudio,
     longestSilence: silence,
     captionsEnd: lastCaptionEnd(readFileSync(captions, 'utf8')),

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { type Measured, lastCaptionEnd, longestSilence, videoProblems } from './check.ts';
 
 const GOOD: Measured = {
-  seconds: 360, bytes: 50_000_000, codec: 'h264', width: 1920, height: 1080,
+  seconds: 360, bytes: 50_000_000, codec: 'h264', width: 1920, height: 1080, rate: '30/1',
   hasAudio: true, longestSilence: 0, captionsEnd: 359.4, voiceEnd: 359.4,
 };
 
@@ -17,6 +17,7 @@ const BAD: [string, Partial<Measured>][] = [
   ['size', { bytes: 60_000_001 }],
   ['codec', { codec: 'av1' }],
   ['frame', { width: 1280, height: 720 }],
+  ['rate', { rate: '25/1' }],
   ['audio', { hasAudio: false }],
   ['silence', { longestSilence: 3.1 }],
   ['captions', { captionsEnd: 358.8 }],

@@ -28,9 +28,9 @@ docs-check: ## Check the site: types, tests, samples, capability map, pages, lin
 	@scripts/check-docs.sh all map_complete pages_strict
 
 # Stops unless L names a folder under videos/ that has a script.
-video_lesson = test -n "$(L)" -a -f "videos/$(L)/script.md" || { echo "usage: make $@ L=<lesson>  (a folder under videos/ with a script.md)"; exit 1; }
+video_lesson = { printf "%s" "$(L)" | grep -Eqx "[a-z0-9]+" && test -f "videos/$(L)/script.md"; } || { echo "usage: make $@ L=<lesson>  (a folder under videos/ with a script.md)"; exit 1; }
 
-video-takes: preflight ## Record the screen takes of one lesson (needs the cluster): make video-takes L=m1
+video-takes: ## Record the screen takes of one lesson (needs the cluster): make video-takes L=m1
 	@$(video_lesson)
 	@scripts/video-takes.sh "$(L)"
 

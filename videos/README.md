@@ -11,7 +11,7 @@ Each lesson video is built from files in this folder. Design: [the learning site
 | `scripts/video-takes.sh m1 ask` | Record one take again. |
 | `make videos L=m1` | Build the video and its captions in `out/`. Needs the takes, not the cluster. |
 | `node videos/scripts/build.ts m1 --drawings` | Preview: only the scenes that need no take. |
-| `make videos-check L=m1` | Measure a rendered video: length, size, format, sound, captions. Needs ffmpeg. |
+| `make videos-check L=m1` | Measure a rendered video: length, size, format, frame rate, sound, captions. Needs ffmpeg. |
 
 ## The script
 
@@ -23,7 +23,7 @@ Each lesson video is built from files in this folder. Design: [the learning site
 | `take` | `terminal`, `browser` | The name of a screen recording. Scenes in a row with the same take continue it. |
 | `drawing` | `concept` | The name of a drawing in `<lesson>/composition/` |
 | `sample` | `code` | `<tag>:<path>#L<a>-L<b>` |
-| `cut` | `terminal`, `browser`, may repeat | `14.0-96.0 About a minute later`: these seconds of the take become a card with this text |
+| `cut` | `terminal`, `browser`, may repeat | `14.0-96.0 About a minute later`: these seconds of the take become a card with this text. `still A few minutes later`: the build finds the longest wait in the take and cuts it. |
 | `focus` | `code`, may repeat | `12-16 @ The instructions say`: highlight these lines when the voice reaches this phrase |
 | `mark` | may repeat | `x,y,width,height @ Then you see`: a box on screen, in pixels, from this phrase until the next `mark` |
 

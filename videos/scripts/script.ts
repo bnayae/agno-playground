@@ -3,7 +3,8 @@ export type Cut = { from: number; to: number; card: string };
 export type Mark = { x: number; y: number; width: number; height: number; phrase: string };
 /** Lines of the file to highlight from the moment the voice reaches the phrase. */
 export type Focus = { first: number; last: number; phrase: string };
-type Base = { id: string; narration: string; cuts: Cut[]; marks: Mark[] };
+/** `stillCard` is the card that replaces the longest wait in the take. The build finds the seconds. */
+type Base = { id: string; narration: string; cuts: Cut[]; marks: Mark[]; stillCard?: string };
 export type Scene =
   | (Base & { kind: 'terminal' | 'browser'; take: string })
   | (Base & { kind: 'concept'; drawing: string })
@@ -13,6 +14,7 @@ export type Script = { title: string; scenes: Scene[] };
 const FIELD = /^-\s+([a-z]+):\s*(.*)$/;
 const NUMBER = String.raw`(\d+(?:\.\d+)?)`;
 const CUT = new RegExp(`^${NUMBER}-${NUMBER}\\s+(\\S.*)$`);
+const STILL = /^still\s+(\S.*)$/;
 const MARK = /^(\d+),(\d+),(\d+),(\d+) @ (\S.*)$/;
 const FOCUS = /^(\d+)-(\d+) @ (\S.*)$/;
 const SAMPLE = /^m[0-8]:\S+#L(\d+)-L(\d+)$/;
@@ -43,17 +45,27 @@ export function parseScript(markdown: string): Script {
 function parseScene(block: string): Scene {
   const [heading = '', ...lines] = block.split(/\r?\n/);
   const id = heading.trim();
+  if (!/^[a-z0-9-]+$/.test(id)) {
+    throw new Error(`"${id}": a scene id has only a-z, 0-9 and "-"`);
+  }
   const fields = new Map<string, string>();
   const cuts: Cut[] = [];
+  const stillCards: string[] = [];
   const marks: Mark[] = [];
   const focus: string[] = [];
   const spoken: string[] = [];
   for (const line of lines.map((text) => text.trim()).filter((text) => text !== '')) {
+    if (line.startsWith('#')) {
+      throw new Error(`${id}: heading inside the scene: "${line}"`);
+    }
     const [, name, value] = FIELD.exec(line) ?? [];
+    const card = STILL.exec(value ?? '')?.[1];
     if (name === undefined || value === undefined) {
       spoken.push(line);
     } else if (spoken.length > 0) {
       throw new Error(`${id}: field after the narration: "${line}"`);
+    } else if (name === 'cut' && card !== undefined) {
+      stillCards.push(card);
     } else if (name === 'cut') {
       cuts.push(parseCut(id, value));
     } else if (name === 'mark') {
@@ -71,8 +83,15 @@ function parseScene(block: string): Scene {
   if (spoken.length === 0) {
     throw new Error(`${id}: no narration`);
   }
-  const base = { id, narration: spoken.join(' '), cuts, marks };
   const kind = fields.get('kind');
+  const [stillCard, ...more] = stillCards;
+  if (more.length > 0) {
+    throw new Error(`${id}: more than one "cut: still"`);
+  }
+  if ((kind === 'concept' || kind === 'code') && (cuts.length > 0 || stillCard !== undefined)) {
+    throw new Error(`${id}: ${kind} scene cannot have "cut"`);
+  }
+  const base = { id, narration: spoken.join(' '), cuts, marks, ...(stillCard === undefined ? {} : { stillCard }) };
   if (focus.length > 0 && kind !== 'code') {
     throw new Error(`${id}: ${kind ?? 'unknown'} scene cannot have "focus"`);
   }
