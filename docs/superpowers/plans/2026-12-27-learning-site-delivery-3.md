@@ -71,9 +71,9 @@
 - [ ] A port-forward starts again when its pod is replaced, and stops with the script.
 - [ ] **Verify:** `make videos-test`; six fresh takes for `m1`; restart the app during a forward, and the next request answers. Commit `feat: recorder for pages of the demo`.
 
-### Tasks 3 to 5: The videos
+### How each video is made (Tasks 3 to 5)
 
-For each video, in this order:
+In this order:
 
 - [ ] Write `videos/<name>/script.md` from the lesson page, in the shape of the pilot: what Agno gives you, the run, the path, the technique, use it yourself. Write the drawings.
 - [ ] Fact check (see above). Apply the findings.
@@ -82,6 +82,8 @@ For each video, in this order:
 - [ ] `make videos L=<name>`, `make videos-check L=<name>`: all `PASS`.
 - [ ] Compare one frame per caption with the narration, and look for personal details.
 - [ ] Commit `feat: video of lesson <n>`.
+
+### The videos
 
 | Task | Video | Agno idea | Takes |
 | --- | --- | --- | --- |
@@ -95,7 +97,18 @@ For each video, in this order:
 | 5 | `m7` | Evals: accuracy, judge, reliability, performance | `evals` (still cut), `eval-runs`, `case` |
 | 5 | `m8` | LearningMachine: a store that later runs read | `mode`, `evaluate` (still cut), `prompt` |
 
-- [ ] **After Task 5:** put the cluster state back and show it: `printenv SYSTEM2_MODEL FEEDBACK_MODE`, and `/agents` answers 200 without a key.
+### Task 3: Overview, lessons 0 and 2
+
+- [ ] The steps above, for each of them.
+
+### Task 4: Lessons 3, 4 and 5
+
+- [ ] The steps above, for each of them.
+
+### Task 5: Lessons 6, 7 and 8
+
+- [ ] The steps above, for each of them.
+- [ ] **At the end:** put the cluster state back and show it: `printenv SYSTEM2_MODEL FEEDBACK_MODE`, and `/agents` answers 200 without a key.
 
 ### Task 6: All videos together
 

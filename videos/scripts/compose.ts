@@ -42,6 +42,11 @@ export function cueTime({ id, narration }: Pick<Scene, 'id' | 'narration'>, phra
   return round((voiceSeconds * at) / narration.length);
 }
 
+/** A browser ignores a second style attribute, so an element with a style of its own gets the new part inside it. */
+function withStyle(tag: string, style: string): string {
+  return tag.includes(' style="') ? tag.replace(' style="', ` style="${style};`) : tag.replace(/>$/, ` style="${style}">`);
+}
+
 function sceneHtml(title: string, timed: TimedScene, assets: Assets): string {
   const { scene, start, seconds, voiceSeconds, segments } = timed;
   const { id } = scene;
@@ -49,8 +54,8 @@ function sceneHtml(title: string, timed: TimedScene, assets: Assets): string {
   const parts = [`<audio id="${id}-voice" src="${voice}" ${span(start, voiceSeconds)}></audio>`];
   if (scene.kind === 'concept') {
     const drawing = need(assets.drawings.get(scene.drawing), id, 'drawing', scene.drawing).replaceAll(
-      /data-cue="([^"]+)"/g,
-      (cue, phrase: string) => `${cue} style="animation-delay:${cueTime(scene, phrase, voiceSeconds)}s"`,
+      /<[^>]*data-cue="([^"]+)"[^>]*>/g,
+      (tag, phrase: string) => withStyle(tag, `animation-delay:${cueTime(scene, phrase, voiceSeconds)}s`),
     );
     parts.push(clip(`${id}-drawing`, 'drawing', start, seconds, `${eyebrow(title)}${drawing}`));
   } else if (scene.kind === 'code') {

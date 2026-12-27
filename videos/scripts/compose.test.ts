@@ -96,3 +96,13 @@ test('code is escaped, numbered, and focused until the next focus', () => {
   assert.match(bands[0] ?? '', /--first:0;--lines:1.*data-start="100" data-duration="6"/);
   assert.match(bands[1] ?? '', /--first:1;--lines:2.*data-start="106" data-duration="4.6"/);
 });
+
+test('a cued element keeps its own style and still waits for its phrase', () => {
+  for (const attributes of ['style="color:red" data-cue="tools"', 'data-cue="tools" style="color:red"']) {
+    const text = html(timed(CONCEPT), { drawings: new Map([['d', `<p ${attributes}>x</p>`]]) });
+    const p = tags(text, 'p').find((tag) => tag.includes('data-cue')) ?? '';
+    assert.equal(p.match(/style=/g)?.length, 1, p);
+    assert.match(p, /color:red/);
+    assert.match(p, /animation-delay:6\.\d+s/);
+  }
+});

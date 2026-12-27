@@ -19,6 +19,12 @@ export function keptRunId(lesson: string): string {
   return runIdIn(readFileSync(join(import.meta.dirname, '..', '.takes', lesson, 'kept.txt'), 'utf8'));
 }
 
+/** The first page of the dashboard, without the banner about the open endpoint. */
+export async function openDashboard(page: Page): Promise<void> {
+  await page.goto(ASPIRE);
+  await page.getByLabel('Dismiss notification').click();
+}
+
 /** The Traces page at its newest rows, without the banner about the open endpoint. The list shows old runs first. */
 export async function openTraceList(page: Page, name: string): Promise<void> {
   await page.goto(`${ASPIRE}/traces`);

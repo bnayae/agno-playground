@@ -15,9 +15,15 @@ import { HYPERFRAMES, HYPERFRAMES_ENV, parseVoiceEnv, speak } from './voice.ts';
 const VIDEOS = join(import.meta.dirname, '..');
 const FONTS = join(VIDEOS, 'node_modules/hyperframes/dist/skills/hyperframes/assets/frame-presets/code-editorial/fonts');
 
+/** More lines run out of the picture. */
+const MOST_LINES = 22;
+
 function readSample(sample: string): CodeSample {
   const [, tag = '', path = '', first, last] = /^(m\d):(\S+)#L(\d+)-L(\d+)$/.exec(sample) ?? [];
   const lines = readAtTag(join(VIDEOS, '..'), tag, path).split('\n').slice(Number(first) - 1, Number(last));
+  if (lines.length > MOST_LINES) {
+    throw new Error(`${sample}: ${lines.length} lines, only ${MOST_LINES} fit on the screen`);
+  }
   return { title: `${path} (as of ${tag})`, first: Number(first), code: lines.join('\n') };
 }
 
