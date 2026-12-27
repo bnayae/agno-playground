@@ -1,0 +1,20 @@
+<style>
+  .map { display: grid; grid-template-columns: 1fr 90px 1fr 90px 1fr; gap: 20px 0; align-items: center; }
+  .map .panel { padding: 28px 34px; }
+  .map .arrow { text-align: center; font-size: 54px; color: var(--signal); }
+  .map .panel p { font-size: 29px; }
+</style>
+<main>
+  <h1>What make up did</h1>
+  <div class="map">
+    <div class="panel" data-cue="Docker built"><h2>Image</h2><p>Built on your machine</p></div><div class="arrow" data-cue="a small registry">&#8594;</div>
+    <div class="panel" data-cue="a small registry"><h2>Registry</h2><p>A local store for images</p></div><div class="arrow" data-cue="the cluster pulled">&#8594;</div>
+    <div class="panel" style="border-color:var(--signal)" data-cue="started the app"><h2>App</h2><p>AgentOS with the agents</p></div>
+    <div class="panel" data-cue="a job asked"><h2>Model job</h2><p>Runs once</p></div><div class="arrow" data-cue="a job asked">&#8594;</div>
+    <div class="panel" data-cue="download each model"><h2>ollama</h2><p>The model server</p></div><div class="arrow" data-cue="ollama for">&#8592;</div>
+    <div class="panel" data-cue="by name"><h2>By name</h2><p>The app finds each part by its name</p></div>
+    <div></div><div></div>
+    <div class="panel" data-cue="postgres for"><h2>postgres</h2><p>Sessions, runs and traces</p></div><div></div>
+    <div class="panel" data-cue="the dashboard for"><h2>aspire-dashboard</h2><p>Shows the traces</p></div>
+  </div>
+</main>

@@ -1,0 +1,14 @@
+<style>
+  .set { display: grid; grid-template-columns: 820px 1fr; gap: 30px 48px; align-items: center; }
+  .set .panel { padding: 28px 34px; font: 700 31px 'JetBrains Mono'; color: var(--calm); }
+  .set p { font-size: 36px; }
+</style>
+<main>
+  <h1>Settings, not code</h1>
+  <div class="set">
+    <div class="panel" data-cue="One setting holds">OLLAMA_HOST</div><p data-cue="One setting holds">Where the model server is</p>
+    <div class="panel" data-cue="One holds the name">SYSTEM2_MODEL</div><p data-cue="One holds the name">Which model the agents use</p>
+    <div class="panel" data-cue="One says where">OTEL_EXPORTER_OTLP_ENDPOINT</div><p data-cue="One says where">Where the traces go</p>
+    <div class="panel" data-cue="This demo turns">AGNO_TELEMETRY=false</div><p data-cue="This demo turns">No usage events to Agno</p>
+  </div>
+</main>
