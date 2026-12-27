@@ -22,7 +22,7 @@ Now ask the agent yourself. This is a normal web request to AgentOS, the server 
 - kind: terminal
 - take: ask
 
-Always compare the answer with the tool result. The numbers in the result come from Yahoo Finance. The sentences come from a very small model, and it can misread those numbers. If there is no tool line at all, the model did not look anything up, and its numbers do not come from real prices. To find out what happened inside a run, open its trace.
+Compare the answer with the tool result. The numbers in the result come from Yahoo Finance. The sentences come from a very small model, and it can misread those numbers. If there is no tool line at all, the model did not look anything up, and its numbers do not come from real prices. To find out what happened inside a run, open its trace.
 
 ## open-the-trace
 - kind: browser
@@ -76,4 +76,4 @@ There is also a web page for AgentOS, called the control plane. You sign in with
 - kind: concept
 - drawing: your-agent
 
-Use the same pattern for your own work, and remember three things. First, the name, type hints and docstring of your function go to the model, so write them for the model. Second, keep tool results short, because they go back into the prompt. Third, when a tool finds nothing, return a clear sentence that says so. Now open lesson one, run the commands, and find the spans of your own run.
+Use the same pattern for your own work, and remember three things. First, the name, type hints and docstring of your function go to the model, so write them for the model. Second, keep tool results short, because they go back into the prompt. Third, when a tool finds nothing, return a clear sentence that says so. Now open lesson one, and find the spans of your own run.
