@@ -38,9 +38,9 @@ The voice sets the length of a scene. A take that is too short holds its last fr
 - **Terminal:** a VHS tape, `<take>.tape`. It starts with `Source videos/theme/terminal.tape`, which sets the look and a prompt without names or paths. VHS ignores most settings after that line. The tape has its own timing: `Sleep` lines wait for the voice.
 - **Browser:** a Playwright script, `<take>.ts`. It calls `record` from `scripts/browser.ts`. The actions follow the voice: `await at('a phrase')` waits until the voice reaches that phrase. One browser take belongs to one scene and is as long as its narration. Every take uses a new browser profile.
 
-A take is out of date when its source file or the shared files change. A browser take is also out of date when its narration or the voice changes.
+A take is out of date when its source file or the shared files change, or when a terminal take before it was recorded again. A browser take is also out of date when its narration or the voice changes. `make video-takes` records all of these again, in the order of the script. Do not send other questions to the agent in between: the browser takes show the newest run.
 
-The answer of the model differs from run to run, and so does its time. After a recording, look at the frames before you build: check that the text fits the narration, that each `mark` surrounds the right lines, and that no personal details show. After a new `ask` take, record the browser takes of lesson 1 again, because they show the newest run.
+The answer of the model differs from run to run, and so does its time. After a recording, look at the frames before you build: check that the text fits the narration, that each `mark` surrounds the right lines, and that no personal details show.
 
 ## Voice
 
@@ -84,4 +84,4 @@ On 2026-12-27, on an Apple silicon Mac:
 - **Terminal.** VHS records H.264 at 1920x1080. It wrote 25 frames per second although the tape asked for 30. It needed no other program.
 - **Browser.** Playwright's `.mp4` was too short: 2.8 seconds for a 4 second recording. Its `.webm` had steady 25 frames per second, so browser takes use `.webm`.
 - **Browser size.** The recording ignores `deviceScaleFactor`. The browser flag `--force-device-scale-factor` gives sharp, larger text at 1920x1080.
-- **Pilot.** Lesson 1 is 5 minutes long and 14.7 MB. All its takes need about 3 minutes to record, and one render needs about 3 minutes.
+- **Pilot.** Lesson 1 is 5 minutes long and about 16 MB. All its takes need about 3 minutes to record, and one render needs about 3 minutes.

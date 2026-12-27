@@ -10,7 +10,7 @@ An Agno agent joins three things: a model, instructions, and tools. The instruct
 - kind: terminal
 - take: smoke
 
-The demo already runs in your local Kubernetes: that was lesson zero. In a second terminal, make ports is running. It opens the app on your machine, and a dashboard for later. Now send one test question to the agent with make smoke. The model runs without a graphics card, so this takes between twenty seconds and three minutes. The word PASS tells you two things. The model called a tool, and it gave an answer that is not empty.
+The demo already runs in your local Kubernetes: that was lesson zero. In a second terminal, make ports is running. It opens the app on your machine, and a dashboard for later. Now send one test question to the agent with make smoke. The model runs without a graphics card, so on your machine this can take up to three minutes. The word PASS tells you two things. The model called a tool, and it gave an answer that is not empty.
 
 ## ask-the-agent
 - kind: terminal
@@ -36,7 +36,7 @@ A trace is the record of one run. This demo sends its traces to the Aspire dashb
 - take: model-call
 - mark: 1020,342,885,118 @ The first is
 - mark: 1020,460,885,118 @ The second is
-- mark: 1020,579,885,59 @ The one tool here
+- mark: 1020,579,885,59 @ list of tool
 - mark: 1020,460,885,118 @ Now look at the output
 
 Open the first model call. Agno sent three things. The first is a system message, which Agno built from the settings of the agent, such as its role and its instructions. The second is your question, unchanged. The third is the list of tool definitions. The one tool here is price trend, with two parameters: symbol, which is the ticker, and window, the period: week, quarter or year. Now look at the output. There is no answer yet. The model asks for the tool and fills in the arguments. It only asks. It cannot run anything itself.
@@ -73,7 +73,7 @@ Here is the whole path. Your question goes to the agent. The model asks for a to
 - focus: 12-16 @ The instructions say
 - focus: 30-30 @ The database is
 
-Now the code. This is the first version of the agent, so its tools differ from the trace you saw. An agent is a list of settings. The id becomes part of the web address. The model is one argument, so it is easy to change. The tools come from a toolkit, a ready-made set of functions in Agno, with only two turned on. Later, price trend replaced them. Fewer tools mean a shorter prompt, and an easier choice for a small model. The instructions say: call the tools before you answer. The database is where Agno saves the runs.
+Now the code. This is the first version of the agent, so its tools differ from the trace you saw. An agent is a list of settings. The id becomes part of the web address. The model is one argument, so it is easy to change. The tools come from a toolkit, a ready-made set of functions in Agno, with only two turned on. Fewer tools mean a shorter prompt, and an easier choice for a small model. Later, price trend replaced them, because a full price history was too long for the model. The instructions say: call the tools before you answer. The database is where Agno saves the runs.
 
 ## agentos-serves-it
 - kind: code

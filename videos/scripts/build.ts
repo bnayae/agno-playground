@@ -37,7 +37,7 @@ function compose(lesson: string, title: string, scenes: readonly Scene[], projec
       continue;
     }
     const files = takeFiles(lesson, scene);
-    const state = stateOf(VIDEOS, lesson, scene);
+    const state = stateOf(VIDEOS, lesson, scenes.filter((other) => 'take' in other), scene);
     if (state === 'fresh') {
       takes.set(scene.take, files.file.replace(`.takes/${lesson}`, 'takes'));
       takeSeconds.set(scene.take, secondsOf(join(VIDEOS, files.file)));

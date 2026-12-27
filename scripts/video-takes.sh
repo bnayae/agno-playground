@@ -42,7 +42,9 @@ forward app 7777 7777
 forward aspire-dashboard "$ASPIRE_PORT" 18888
 
 mkdir -p "videos/.takes/$lesson"
-while IFS=$'\t' read -r take state source file hash_file hash; do
+for take in $(cut -f1 <<<"$takes"); do
+  # Read the state again for each take: a new terminal take makes the takes after it stale.
+  IFS=$'\t' read -r _ state source file hash_file hash < <(node videos/scripts/takes.ts "$lesson" | grep "^$take"$'\t')
   [[ -n "$only" && "$take" != "$only" ]] && continue
   if [[ -z "$only" && "$state" == fresh ]]; then
     echo "KEEP $take"
@@ -59,4 +61,4 @@ while IFS=$'\t' read -r take state source file hash_file hash; do
   mv "$part" "videos/$file"
   echo "$hash" >"videos/$hash_file"
   echo "DONE $take"
-done <<<"$takes"
+done

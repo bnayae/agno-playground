@@ -25,10 +25,19 @@ export async function openSpan(page: Page, name: string, index: number): Promise
   await page.waitForTimeout(SETTLE);
 }
 
+/** Selects the text of the detail filter. This takes about two seconds in a recording, and changes no rows. */
+export async function selectDetailFilter(page: Page): Promise<void> {
+  await page.getByPlaceholder('Filter...').nth(1).click();
+  await page.keyboard.press('ControlOrMeta+A');
+}
+
+/** Replaces the selected filter: only rows whose name or value holds `text` stay. */
+export async function typeDetailFilter(page: Page, text: string): Promise<void> {
+  await page.getByPlaceholder('Filter...').nth(1).pressSequentially(text, { delay: 60 });
+}
+
 /** Shows only the rows of the open span whose name or value holds `text`. */
 export async function filterDetails(page: Page, text: string): Promise<void> {
-  const box = page.getByPlaceholder('Filter...').nth(1);
-  await box.click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await box.pressSequentially(text, { delay: 60 });
+  await selectDetailFilter(page);
+  await typeDetailFilter(page, text);
 }

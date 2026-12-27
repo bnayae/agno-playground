@@ -6,7 +6,8 @@ Enter
 # "Now send one test question"
 Sleep 8500ms
 Type "make smoke"
-Sleep 1s
+Sleep 300ms
 Enter
-Wait+Screen@10m /(PASS|FAIL) smoke/
+# Not FAIL: the recording then stops with an error, because the voice says that it passed.
+Wait+Screen@4m /PASS smoke/
 Sleep 1s

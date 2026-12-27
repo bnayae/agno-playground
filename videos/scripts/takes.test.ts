@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sourceHash, takeFiles, takeState } from './takes.ts';
+import { sourceHash, stateOf, takeFiles, takeState } from './takes.ts';
 
 test('a take without a file is missing, even when a hash was recorded', () => {
   assert.equal(takeState('abc', 'abc', false), 'missing');
@@ -42,7 +42,7 @@ test('a change of the shared recorder or look makes the takes that use it stale'
     writeFileSync(join(videos, file), 'code');
   }
   writeShared(videos);
-  const hash = (kind: 'terminal' | 'browser'): string => sourceHash(videos, 'm1', { kind, take: 'a', narration: 'One.' });
+  const hash = (kind: 'terminal' | 'browser'): string => sourceHash(videos, 'm1', [], { kind, take: 'a', narration: 'One.' });
   const changes = (file: string): string[] => {
     const before = { terminal: hash('terminal'), browser: hash('browser') };
     writeFileSync(join(videos, file), 'changed');
@@ -61,11 +61,39 @@ test('a browser take follows the voice, so new narration or a new voice makes it
   writeShared(videos);
   const hash = (kind: 'terminal' | 'browser', narration: string, voice: string): string => {
     writeFileSync(join(videos, 'voice.env'), voice);
-    return sourceHash(videos, 'm1', { kind, take: 'a', narration });
+    return sourceHash(videos, 'm1', [], { kind, take: 'a', narration });
   };
   const browser = hash('browser', 'One.', 'VOICE=a');
   assert.equal(hash('browser', 'One.', 'VOICE=a'), browser);
   assert.notEqual(hash('browser', 'Two.', 'VOICE=a'), browser);
   assert.notEqual(hash('browser', 'One.', 'VOICE=b'), browser);
   assert.equal(hash('terminal', 'One.', 'VOICE=a'), hash('terminal', 'Two.', 'VOICE=b'));
+});
+
+test('a new recording of a terminal take makes the takes after it stale, because they show its run', () => {
+  const videos = mkdtempSync(join(tmpdir(), 'takes-'));
+  mkdirSync(join(videos, 'm1', 'takes'), { recursive: true });
+  mkdirSync(join(videos, '.takes', 'm1'), { recursive: true });
+  writeFileSync(join(videos, 'voice.env'), 'VOICE=a');
+  writeShared(videos);
+  const smoke = { kind: 'terminal', take: 'smoke', narration: 'One.' } as const;
+  const ask = { kind: 'terminal', take: 'ask', narration: 'Two.' } as const;
+  const trace = { kind: 'browser', take: 'trace', narration: 'Three.' } as const;
+  const scenes = [smoke, ask, { ...ask, narration: 'More.' }, trace];
+  const recordTake = (scene: (typeof scenes)[number], picture: string): void => {
+    const files = takeFiles('m1', scene);
+    writeFileSync(join(videos, files.source), 'code');
+    writeFileSync(join(videos, files.file), picture);
+    writeFileSync(join(videos, files.hash), sourceHash(videos, 'm1', scenes, scene));
+  };
+  const states = (): string[] => scenes.map((scene) => stateOf(videos, 'm1', scenes, scene));
+  for (const scene of [smoke, ask, trace]) {
+    recordTake(scene, 'run A');
+  }
+  assert.deepEqual(states(), ['fresh', 'fresh', 'fresh', 'fresh']);
+  recordTake(ask, 'run B');
+  assert.deepEqual(states(), ['fresh', 'fresh', 'fresh', 'stale']);
+  recordTake(trace, 'run B');
+  recordTake(smoke, 'run C');
+  assert.deepEqual(states(), ['fresh', 'stale', 'stale', 'stale']);
 });
