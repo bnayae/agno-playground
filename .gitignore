@@ -15,3 +15,10 @@ site/src/content/docs/reference/decisions/
 
 # Database file that the example scripts of the lessons make
 agno.db
+
+# Videos: raw takes, builds, rendered files and tools
+videos/.takes/
+videos/.build/
+videos/out/
+videos/node_modules/
+videos/.venv/
