@@ -44,8 +44,11 @@ function recordingsBefore(videos: string, lesson: string, scenes: readonly TakeS
  * and for a browser take the narration that it follows. `scenes` are the scenes with a take, in script order.
  */
 export function sourceHash(videos: string, lesson: string, scenes: readonly TakeScene[], scene: TakeScene): string {
-  const hash = createHash('sha256').update(readFileSync(join(videos, takeFiles(lesson, scene).source)));
-  for (const file of SHARED[scene.kind]) {
+  const source = readFileSync(join(videos, takeFiles(lesson, scene).source), 'utf8');
+  const hash = createHash('sha256').update(source);
+  const helpers = [...source.matchAll(/(?:\.\.\/\.\.\/|Source videos\/|source videos\/)((?:scripts|theme)\/[a-z-]+\.(?:ts|sh|tape))/g)].map((match) => match[1] ?? '');
+  const shared = SHARED[scene.kind];
+  for (const file of [...shared, ...helpers.filter((helper) => !shared.includes(helper))]) {
     hash.update(readFileSync(join(videos, file)));
   }
   for (const recording of recordingsBefore(videos, lesson, scenes, scene.take)) {

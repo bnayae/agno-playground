@@ -99,3 +99,17 @@ test('a new recording of a terminal take makes the takes after it stale, because
   recordTake(smoke, 'run C');
   assert.deepEqual(states(), ['fresh', 'stale', 'stale', 'stale']);
 });
+
+test('a change of a local module that a browser take imports makes it stale', () => {
+  const videos = mkdtempSync(join(tmpdir(), 'takes-'));
+  mkdirSync(join(videos, 'm1', 'takes'), { recursive: true });
+  writeFileSync(join(videos, 'voice.env'), 'VOICE=a');
+  writeShared(videos);
+  writeFileSync(join(videos, 'scripts/dashboard.ts'), 'one');
+  writeFileSync(join(videos, 'm1/takes/a.ts'), "import { x } from '../../scripts/dashboard.ts';\nimport { y } from '../../scripts/browser.ts';\n");
+  const hash = (): string => sourceHash(videos, 'm1', [], { kind: 'browser', take: 'a', narration: 'One.' });
+  const before = hash();
+  assert.equal(hash(), before);
+  writeFileSync(join(videos, 'scripts/dashboard.ts'), 'two');
+  assert.notEqual(hash(), before);
+});

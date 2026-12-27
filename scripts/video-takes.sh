@@ -29,7 +29,16 @@ forward() {
     echo "ERROR: port $2 is in use. Stop make ports, or the program that uses it" >&2
     exit 1
   fi
-  kubectl --context "$KUBE_CONTEXT" -n "$NS" port-forward "svc/$1" "$2:$3" >/dev/null 2>&1 &
+  # Some takes restart the app. The forward ends with its pod, so it starts again.
+  (
+    trap 'kill "$child" 2>/dev/null; exit' TERM
+    while true; do
+      kubectl --context "$KUBE_CONTEXT" -n "$NS" port-forward "svc/$1" "$2:$3" >/dev/null 2>&1 &
+      child=$!
+      wait "$child" || true
+      sleep 1
+    done
+  ) &
   pids+=($!)
   for _ in $(seq 1 30); do
     curl -s -o /dev/null "http://localhost:$2/" && return 0

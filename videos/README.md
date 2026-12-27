@@ -38,6 +38,8 @@ The voice sets the length of a scene. A take that is too short holds its last fr
 - **Terminal:** a VHS tape, `<take>.tape`. It starts with `Source videos/theme/terminal.tape`, which sets the look and a prompt without names or paths. VHS ignores most settings after that line. The tape has its own timing: `Sleep` lines wait for the voice.
 - **Browser:** a Playwright script, `<take>.ts`. It calls `record` from `scripts/browser.ts`. The actions follow the voice: `await at('a phrase')` waits until the voice reaches that phrase. One browser take belongs to one scene and is as long as its narration. Every take uses a new browser profile.
 
+A tape that needs the id of an evaluation later runs `source videos/theme/keep.sh <lesson>` in its hidden part. `make evaluate` then also saves its output, and `$(kept_run)` in a tape or `keptRunId` from `scripts/dashboard.ts` in a browser take gives the id.
+
 A take is out of date when its source file or the shared files change, or when a terminal take before it was recorded again. A browser take is also out of date when its narration or the voice changes. `make video-takes` records all of these again, in the order of the script. Do not send other questions to the agent in between: the browser takes show the newest run.
 
 The answer of the model differs from run to run, and so does its time. After a recording, look at the frames before you build: check that the text fits the narration, that each `mark` surrounds the right lines, and that no personal details show.
