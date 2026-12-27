@@ -24,6 +24,10 @@ Each lesson video is built from files in this folder. Design: [the learning site
 
 The voice sets the length of a scene. A take that is too short holds its last frame. A take that is too long stops the build: add a `cut` or more text.
 
+## Voice
+
+`voice.env` sets one Kokoro voice and one speed for all videos. Spoken text is cached in `.build/voice/`, so only changed scenes are spoken again. A name that Kokoro says wrong gets a spoken form in `scripts/voice.ts`. The captions keep the real name.
+
 ## Install
 
 Homebrew, npm and `uv` are needed first. The Python packages go into `videos/.venv`, so the repo's own environment does not change.
