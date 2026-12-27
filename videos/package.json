@@ -1,5 +1,9 @@
 {
   "name": "videos",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "hyperframes": "0.10.77",
+    "playwright": "1.66.1"
+  }
 }

@@ -23,3 +23,41 @@ Each lesson video is built from files in this folder. Design: [the learning site
 | `mark` | may repeat | `x,y,width,height @ 2.0-6.0`: a box on screen, in pixels, during these seconds of the scene |
 
 The voice sets the length of a scene. A take that is too short holds its last frame. A take that is too long stops the build: add a `cut` or more text.
+
+## Install
+
+Homebrew, npm and `uv` are needed first. The Python packages go into `videos/.venv`, so the repo's own environment does not change.
+
+```bash
+brew install ffmpeg vhs
+cd videos
+npm ci
+npx --no-install hyperframes browser ensure     # the browser that renders
+npx --no-install playwright install chromium    # the browser that records
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+```
+
+The first spoken sentence also downloads the Kokoro voice model, about 350 MB.
+
+| Tool | Version | Licence |
+| --- | --- | --- |
+| ffmpeg | 9.1 | GPL-3.0-or-later (Homebrew build) |
+| VHS | 2.0.1 | MIT |
+| HyperFrames | 0.10.77 | Apache-2.0 |
+| Playwright | 1.66.1 | Apache-2.0 |
+| `kokoro-onnx`, `soundfile` | 0.7.0, 0.14.0 | MIT, BSD-3-Clause |
+| `phonemizer` (needed by `kokoro-onnx`) | 3.6.0 | GPL-3.0-or-later |
+| Kokoro-82M model | v1.0 | Apache-2.0 |
+
+These tools run on your machine only. Nothing of them is published with a video.
+
+## What we measured
+
+On 2026-12-27, on an Apple silicon Mac:
+
+- **Voice.** Kokoro spoke 9 seconds of text in about 5 seconds. A second run gave the same sound data.
+- **Render.** Two local renders of a 10 second test with `--no-browser-gpu` gave the same file, byte for byte. Each took 20 to 30 seconds.
+- **Clips.** HyperFrames places recorded clips from an offset, next to a voice file. A clip that ends early holds its last frame.
+- **Terminal.** VHS records H.264 at 1920x1080. It wrote 25 frames per second although the tape asked for 30. It needed no other program.
+- **Browser.** Playwright's `.mp4` was too short: 2.8 seconds for a 4 second recording. Its `.webm` had steady 25 frames per second, so browser takes use `.webm`.
