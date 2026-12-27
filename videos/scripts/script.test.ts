@@ -43,8 +43,19 @@ test('concept and code scenes keep their drawing and sample', () => {
   );
   assert.deepEqual(scenes, [
     { id: 'a', kind: 'concept', drawing: 'agent', cuts: [], marks: [], narration: 'One.' },
-    { id: 'b', kind: 'code', sample: 'm1:src/a.py#L1-L2', cuts: [], marks: [], narration: 'Two.' },
+    { id: 'b', kind: 'code', sample: 'm1:src/a.py#L1-L2', focus: [], cuts: [], marks: [], narration: 'Two.' },
   ]);
+});
+
+test('a code scene can focus on lines when the voice reaches a phrase', () => {
+  const code = (...focus: string[]) =>
+    parseScript(script('## c', '- kind: code', '- sample: m1:src/a.py#L10-L20', ...focus, '', 'The id comes first.'));
+  const [scene] = code('- focus: 12-14 @ The id').scenes;
+  assert.ok(scene?.kind === 'code');
+  assert.deepEqual(scene.focus, [{ first: 12, last: 14, phrase: 'The id' }]);
+  assert.throws(() => code('- focus: 12-21 @ The id'), { message: /^c: focus 12-21 is outside the sample/ });
+  assert.throws(() => code('- focus: later'), { message: /^c: malformed focus "later"/ });
+  assert.throws(() => parseScript(ask('- take: ask', '- focus: 1-2 @ Ask')), { message: /^ask: terminal scene cannot have "focus"/ });
 });
 
 test('a scene id that appears twice is an error', () => {

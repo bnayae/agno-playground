@@ -1,17 +1,20 @@
 export type Cut = { from: number; to: number; card: string };
 export type Mark = { x: number; y: number; width: number; height: number; from: number; to: number };
+/** Lines of the file to highlight from the moment the voice reaches the phrase. */
+export type Focus = { first: number; last: number; phrase: string };
 type Base = { id: string; narration: string; cuts: Cut[]; marks: Mark[] };
 export type Scene =
   | (Base & { kind: 'terminal' | 'browser'; take: string })
   | (Base & { kind: 'concept'; drawing: string })
-  | (Base & { kind: 'code'; sample: string });
+  | (Base & { kind: 'code'; sample: string; focus: Focus[] });
 export type Script = { title: string; scenes: Scene[] };
 
 const FIELD = /^-\s+([a-z]+):\s*(.*)$/;
 const NUMBER = String.raw`(\d+(?:\.\d+)?)`;
 const CUT = new RegExp(`^${NUMBER}-${NUMBER}\\s+(\\S.*)$`);
 const MARK = new RegExp(`^(\\d+),(\\d+),(\\d+),(\\d+) @ ${NUMBER}-${NUMBER}$`);
-const SAMPLE = /^m[0-8]:\S+#L\d+-L\d+$/;
+const FOCUS = /^(\d+)-(\d+) @ (\S.*)$/;
+const SAMPLE = /^m[0-8]:\S+#L(\d+)-L(\d+)$/;
 /** The field that names what each kind of scene shows. */
 const SOURCES = ['take', 'drawing', 'sample'];
 
@@ -42,6 +45,7 @@ function parseScene(block: string): Scene {
   const fields = new Map<string, string>();
   const cuts: Cut[] = [];
   const marks: Mark[] = [];
+  const focus: string[] = [];
   const spoken: string[] = [];
   for (const line of lines.map((text) => text.trim()).filter((text) => text !== '')) {
     const [, name, value] = FIELD.exec(line) ?? [];
@@ -53,6 +57,8 @@ function parseScene(block: string): Scene {
       cuts.push(parseCut(id, value));
     } else if (name === 'mark') {
       marks.push(parseMark(id, value));
+    } else if (name === 'focus') {
+      focus.push(value);
     } else if (name !== 'kind' && !SOURCES.includes(name)) {
       throw new Error(`${id}: unknown field "${name}"`);
     } else if (fields.has(name)) {
@@ -66,6 +72,9 @@ function parseScene(block: string): Scene {
   }
   const base = { id, narration: spoken.join(' '), cuts, marks };
   const kind = fields.get('kind');
+  if (focus.length > 0 && kind !== 'code') {
+    throw new Error(`${id}: ${kind ?? 'unknown'} scene cannot have "focus"`);
+  }
   switch (kind) {
     case 'terminal':
     case 'browser':
@@ -74,10 +83,11 @@ function parseScene(block: string): Scene {
       return { ...base, kind, drawing: source(id, kind, fields, 'drawing') };
     case 'code': {
       const sample = source(id, kind, fields, 'sample');
-      if (!SAMPLE.test(sample)) {
+      const [, first, last] = SAMPLE.exec(sample) ?? [];
+      if (first === undefined || last === undefined) {
         throw new Error(`${id}: malformed sample "${sample}"`);
       }
-      return { ...base, kind, sample };
+      return { ...base, kind, sample, focus: focus.map((value) => parseFocus(id, value, Number(first), Number(last))) };
     }
     default:
       throw new Error(`${id}: unknown kind "${kind ?? ''}"`);
@@ -111,6 +121,18 @@ function parseMark(id: string, value: string): Mark {
     throw new Error(`${id}: malformed mark "${value}"`);
   }
   return { x: Number(x), y: Number(y), width: Number(width), height: Number(height), ...range(id, 'mark', from, to) };
+}
+
+function parseFocus(id: string, value: string, start: number, end: number): Focus {
+  const [, first, last, phrase] = FOCUS.exec(value) ?? [];
+  if (first === undefined || last === undefined || phrase === undefined) {
+    throw new Error(`${id}: malformed focus "${value}"`);
+  }
+  const focus = { first: Number(first), last: Number(last), phrase };
+  if (focus.first < start || focus.last > end || focus.last < focus.first) {
+    throw new Error(`${id}: focus ${first}-${last} is outside the sample`);
+  }
+  return focus;
 }
 
 function range(id: string, name: string, from: string, to: string): { from: number; to: number } {

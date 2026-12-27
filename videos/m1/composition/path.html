@@ -1,0 +1,17 @@
+<style>
+  .path { display: grid; grid-template-columns: 640px 1fr; row-gap: 26px; column-gap: 48px; align-items: center; }
+  .path .span { background: var(--panel); border: 2px solid var(--edge); border-radius: 14px; padding: 24px 32px; font: 700 34px 'JetBrains Mono'; }
+  .path .child { margin-left: 72px; }
+  .path .tool { border-color: var(--signal); color: var(--signal); }
+  .path p { font-size: 38px; }
+</style>
+<main>
+  <h1>The path of one run</h1>
+  <div class="path">
+    <div class="span" data-cue="Your question">Market_Analyst.arun</div><p data-cue="Your question">Your question goes to the agent</p>
+    <div class="span child" data-cue="The model asks">Ollama.ainvoke</div><p data-cue="The model asks">The model asks for a tool</p>
+    <div class="span child tool" data-cue="Agno runs">price_trend</div><p data-cue="Agno runs">Agno runs the tool</p>
+    <div class="span child" data-cue="The model reads">Ollama.ainvoke</div><p data-cue="The model reads">The model reads the result and answers</p>
+  </div>
+  <p style="font-size:36px;color:var(--soft);margin-top:20px" data-cue="The model may">No tool call, or several, is also possible.</p>
+</main>

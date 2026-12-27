@@ -48,7 +48,7 @@ export function lastCaptionEnd(vtt: string): number {
 }
 
 /** Runs a tool and returns its output and its log. */
-function run(command: string, args: string[]): { stdout: string; stderr: string } {
+export function run(command: string, args: string[]): { stdout: string; stderr: string } {
   const { error, status, stdout, stderr } = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (error !== undefined) {
     throw new Error(`cannot run ${command}: ${error.message}`);

@@ -1,0 +1,47 @@
+@font-face { font-family: Inter; font-weight: 400; src: url(fonts/Inter-400.woff2); }
+@font-face { font-family: Inter; font-weight: 700; src: url(fonts/Inter-700.woff2); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; src: url(fonts/JetBrainsMono-400.woff2); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 700; src: url(fonts/JetBrainsMono-700.woff2); }
+
+:root {
+  --ground: #0f1624; --panel: #18233a; --edge: #2f4064;
+  --text: #eef2fa; --soft: #a9b8d4; --signal: #ffb547; --calm: #72c8f5;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--ground); color: var(--text); font: 400 34px/1.4 Inter; }
+#root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
+.clip { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+.eyebrow { position: absolute; left: 110px; top: 64px; font-size: 28px; color: var(--soft); }
+h1 { font-size: 64px; line-height: 1.15; letter-spacing: -0.02em; }
+.mono { font-family: 'JetBrains Mono'; }
+
+/* Parts of a drawing appear when the voice names them. */
+[data-cue] { animation: appear 0.4s ease-out both; }
+@keyframes appear { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Screen takes */
+.take { object-fit: contain; background: #171717; }
+.card { display: grid; place-items: center; background: var(--ground); font-size: 56px; font-weight: 700; }
+.card p { border-left: 8px solid var(--signal); padding-left: 32px; }
+.clip.mark { inset: auto; border: 5px solid var(--signal); border-radius: 10px; box-shadow: 0 0 0 2000px rgb(8 12 20 / 45%); }
+
+/* Code: a focus band lies on the lines, so both use the same line height. */
+.file { position: absolute; left: 110px; top: 118px; font: 700 30px 'JetBrains Mono'; color: var(--calm); }
+.lines { position: absolute; left: 110px; top: 190px; width: 1700px; font: 400 28px/40px 'JetBrains Mono'; font-variant-ligatures: none; }
+.line { height: 40px; white-space: pre; }
+.number { display: inline-block; width: 76px; color: #7185ab; }
+.keyword { color: #c9a5ff; }
+.string { color: #9fdc9a; }
+.comment { color: var(--soft); }
+.clip.focus {
+  inset: auto; left: 90px; top: calc(190px + var(--first) * 40px); width: 1740px; height: calc(var(--lines) * 40px);
+  background: rgb(255 181 71 / 14%); border-left: 8px solid var(--signal);
+}
+
+/* Drawings */
+.drawing main { position: absolute; inset: 150px 110px 90px; display: flex; flex-direction: column; gap: 44px; }
+.row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 32px; }
+.panel { background: var(--panel); border: 2px solid var(--edge); border-radius: 18px; padding: 34px 38px; }
+.panel h2 { font-size: 42px; line-height: 1.25; margin-bottom: 12px; }
+.panel p { color: var(--soft); }
+.panel .mono { font-size: 29px; color: var(--calm); }

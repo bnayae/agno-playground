@@ -57,12 +57,20 @@ Here is the whole path. Your question goes to the agent. The model asks for a to
 ## agent-is-settings
 - kind: code
 - sample: m1:src/agno_demo/analysts/market.py#L12-L32
+- focus: 25-25 @ The id becomes
+- focus: 27-27 @ The model is one
+- focus: 19-20 @ The tools come from
+- focus: 12-16 @ The instructions say
+- focus: 30-30 @ The database is
 
 Now the code. This is the first version of the agent, so its tools differ from the trace you saw. An agent is a list of settings. The id becomes part of the web address. The model is one argument, so it is easy to change. The tools come from a toolkit, a ready-made set of functions in Agno, with only two turned on. Later, price trend replaced them. Fewer tools mean a shorter prompt, and an easier choice for a small model. The instructions say: call the tools before you answer. The database is where Agno saves the runs.
 
 ## agentos-serves-it
 - kind: code
 - sample: m1:src/agno_demo/app.py#L11-L19
+- focus: 16-16 @ you give AgentOS
+- focus: 19-19 @ Its get app
+- focus: 17-17 @ With tracing on
 
 To serve the agent, you give AgentOS a list of agents. Its get app method returns a normal FastAPI app, with the web routes for those agents. In this demo it runs as one pod in Kubernetes. With tracing on, AgentOS saves the steps of each run in the database. A little extra code also sends them to Aspire.
 

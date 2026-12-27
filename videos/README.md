@@ -2,11 +2,13 @@
 
 Each lesson video is built from files in this folder. Design: [the learning site spec](../docs/superpowers/specs/2026-12-23-learning-site-design.md), "Video pipeline".
 
-**Status:** the script format, the captions, the timeline and the checks work. Recording (`make video-takes`) and rendering (`make videos`) are not built yet.
+**Status:** voice, drawings, code scenes, captions and rendering work. Recording (`make video-takes`) is not built yet, so `make videos` stops and names the missing takes.
 
 | Command | What it does |
 | --- | --- |
 | `make videos-test` | Unit tests and type check of the scripts. Needs no cluster. |
+| `make videos L=m1` | Build the video and its captions in `out/`. Needs the takes, not the cluster. |
+| `node videos/scripts/build.ts m1 --drawings` | Preview: only the scenes that need no take. |
 | `make videos-check L=m1` | Measure a rendered video: length, size, format, sound, captions. Needs ffmpeg. |
 
 ## The script
@@ -20,7 +22,10 @@ Each lesson video is built from files in this folder. Design: [the learning site
 | `drawing` | `concept` | The name of a drawing in `<lesson>/composition/` |
 | `sample` | `code` | `<tag>:<path>#L<a>-L<b>` |
 | `cut` | `terminal`, `browser`, may repeat | `14.0-96.0 About a minute later`: these seconds of the take become a card with this text |
+| `focus` | `code`, may repeat | `12-16 @ The instructions say`: highlight these lines when the voice reaches this phrase |
 | `mark` | may repeat | `x,y,width,height @ 2.0-6.0`: a box on screen, in pixels, during these seconds of the scene |
+
+A drawing is an HTML fragment. A part with `data-cue="a phrase"` appears when the voice reaches that phrase of the narration. Colours, type and layouts for all videos are in `theme/theme.css`.
 
 The voice sets the length of a scene. A take that is too short holds its last frame. A take that is too long stops the build: add a `cut` or more text.
 
