@@ -146,9 +146,9 @@ How M3 builds it (agno 3.3.4, `qwen3:1.7b` on CPU):
 | News | M3 | `DuckDuckGoTools` (`search_news`), `hn_stories` (HN Algolia search) |
 | Market | M1 | `price_trend(symbol, window)`: a short summary of Yahoo price history (start, end, change, min, max, 10 samples) |
 | Sentiment | M3 | `hn_comments` (HN Algolia search), `DuckDuckGoTools` (`web_search`) |
-| Fundamentals | M5 | `YFinanceTools`: `get_stock_fundamentals`, `get_analyst_recommendations` (about 300 characters each). Not `get_key_financial_ratios`: 9.9k characters for NVDA overflow the 8k context. In an evaluation both use the ticker of the run. |
+| Fundamentals | M5 | `YFinanceTools`: `get_stock_fundamentals`, `get_analyst_recommendations` (about 300 characters each). Not `get_key_financial_ratios`: 9.9k characters for NVDA overflow the 8k context. In an evaluation both use the ticker of the run, and both results name it. |
 | Risk | M5 | `DuckDuckGoTools` (`search_news`, `web_search`): lawsuits, regulation |
-| Peer | M5 | `peer_fundamentals(symbol)`: Yahoo's similar symbols (top 3) with name, industry, market cap and P/E. These are "people also watch" tickers, not true competitors: NVDA gets TSLA, AMZN, AAPL. In an evaluation it uses the ticker of the run. |
+| Peer | M5 | `peer_fundamentals(symbol)`: Yahoo's similar symbols (top 3) with name, industry, market cap and P/E. These are "people also watch" tickers, not true competitors: NVDA gets TSLA, AMZN, AAPL. In an evaluation it uses the ticker of the run, and the result names it. |
 
 ### Scorecard
 

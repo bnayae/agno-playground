@@ -18,7 +18,8 @@ def _fundamentals(symbol: str) -> str:
 
 def test_peer_fundamentals_lists_three() -> None:
     text = peer_lines("NVDA", lambda _: ["AMD", "INTC", "AVGO", "QCOM", "TSM"], _fundamentals)
-    lines = text.splitlines()
+    header, *lines = text.splitlines()
+    assert header == "Companies similar to NVDA:"
     assert len(lines) == PEER_LIMIT == 3
     assert lines[0].startswith("AMD: AMD Inc, Semiconductors")
     assert "P/E 20.5" in lines[0]
@@ -35,8 +36,8 @@ def test_peer_fundamentals_skips_bad_peer() -> None:
             raise RuntimeError("rate limited")
         return _fundamentals(symbol)
 
-    lines = peer_lines("NVDA", lambda _: ["AMD", "INTC", "AVGO"], fundamentals).splitlines()
-    assert [line.split(":")[0] for line in lines] == ["AMD", "AVGO"]
+    text = peer_lines("NVDA", lambda _: ["AMD", "INTC", "AVGO"], fundamentals)
+    assert [line.split(":")[0] for line in text.splitlines()[1:]] == ["AMD", "AVGO"]
 
 
 def test_peer_fundamentals_skips_error_text() -> None:

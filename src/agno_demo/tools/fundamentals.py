@@ -27,6 +27,9 @@ class RunFundamentalsTools(YFinanceTools):
         Args:
             symbol (str): The stock symbol.
         """
-        return super().get_analyst_recommendations(
-            run_symbol("get_analyst_recommendations", symbol, run_context)
-        )
+        symbol = run_symbol("get_analyst_recommendations", symbol, run_context)
+        result = super().get_analyst_recommendations(symbol)
+        # agno's JSON has only periods and counts. Its error text already names the company.
+        if not result.startswith("{"):
+            return result
+        return f"Analyst recommendations for {symbol}:\n{result}"

@@ -72,11 +72,13 @@ def _analyst(case: Case, symbol: str) -> tuple[Agent, ScriptedModel]:
     return agent, model
 
 
-def _check_tool(output: object, case: Case) -> None:
+def _check_tool(output: object, case: Case, company: str) -> None:
     assert isinstance(output, RunOutput)
     [tool] = output.tools or []
     assert tool.tool_name == case.tool
     assert tool.tool_call_error is False
+    # The model asked for another company, so the result must say which one it is about.
+    assert company in (tool.result or "")
 
 
 def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -88,7 +90,7 @@ def test_wrong_symbol_looks_up_the_ticker_of_the_run(
     case: Case, looked_up: list[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     agent, _ = _analyst(case, "NVDA")
-    _check_tool(run_with_ticker(agent, TASK, "AMD"), case)
+    _check_tool(run_with_ticker(agent, TASK, "AMD"), case, "AMD")
     assert looked_up == ["AMD"]
     assert _warnings(caplog) == [f"{case.tool}: the model asked for NVDA, the run is on AMD"]
 
@@ -99,7 +101,7 @@ def test_without_a_run_ticker_the_model_picks_the_symbol(
 ) -> None:
     # A chat with the standalone Analyst in AgentOS.
     agent, _ = _analyst(case, "JNJ")
-    _check_tool(run_with_ticker(agent, "What about Johnson & Johnson?", None), case)
+    _check_tool(run_with_ticker(agent, "What about Johnson & Johnson?", None), case, "JNJ")
     assert looked_up == ["JNJ"]
     assert _warnings(caplog) == []
 
@@ -125,5 +127,5 @@ def test_member_tool_gets_the_ticker_of_the_team_run(case: Case, looked_up: list
     output = run_with_ticker(team, "Evaluate this company.", "AMD")
     assert isinstance(output, TeamRunOutput)
     [member] = output.member_responses
-    _check_tool(member, case)
+    _check_tool(member, case, "AMD")
     assert looked_up == ["AMD"]

@@ -87,7 +87,10 @@ def peer_lines(
             continue
         if line is not None:
             lines.append(line)
-    return "\n".join(lines) or f"no peers found for {symbol}"
+    if not lines:
+        return f"no peers found for {symbol}"
+    # The model may have asked for another company: say whose peers these are.
+    return "\n".join([f"Companies similar to {symbol}:", *lines])
 
 
 # agno fills run_context and leaves it out of the schema that the model sees.

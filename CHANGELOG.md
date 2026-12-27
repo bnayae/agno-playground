@@ -5,7 +5,8 @@
 - In an evaluation, `get_stock_fundamentals`, `get_analyst_recommendations` and `peer_fundamentals` now also use the run's ticker, whatever `symbol` the model passes. They log the same warning as `price_trend` when the two differ. Without a ticker in the run, they use the model's `symbol`, as before.
 - The schemas that the model sees are unchanged.
 - The warning now comes from the logger `agno_demo.tools.run_ticker` (was `agno_demo.tools.prices`).
-- No breaking change.
+- The results of `get_analyst_recommendations` and `peer_fundamentals` now start with a line that names the company: `Analyst recommendations for AMD:` and `Companies similar to AMD:`. The error texts and `no peers found for <ticker>` are unchanged.
+- Breaking: the result of `get_analyst_recommendations` is no longer plain JSON. Code that parses it must skip the first line.
 
 ## Fix: prices of the wrong company (2026-12-24)
 
