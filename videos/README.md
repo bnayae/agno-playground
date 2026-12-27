@@ -54,6 +54,7 @@ Homebrew, npm and `uv` are needed first. The Python packages go into `videos/.ve
 brew install ffmpeg vhs
 cd videos
 npm ci
+export HYPERFRAMES_NO_TELEMETRY=1 HYPERFRAMES_NO_UPDATE_CHECK=1
 npx --no-install hyperframes browser ensure     # the browser that renders
 npx --no-install playwright install chromium    # the browser that records
 uv venv --python 3.12 .venv

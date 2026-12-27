@@ -27,6 +27,8 @@ test('a terminal take comes from a tape, a browser take from a script', () => {
   });
 });
 
+type Take = Parameters<typeof sourceHash>[3];
+
 function writeShared(videos: string): void {
   mkdirSync(join(videos, 'scripts'));
   mkdirSync(join(videos, 'theme'));
@@ -76,11 +78,11 @@ test('a new recording of a terminal take makes the takes after it stale, because
   mkdirSync(join(videos, '.takes', 'm1'), { recursive: true });
   writeFileSync(join(videos, 'voice.env'), 'VOICE=a');
   writeShared(videos);
-  const smoke = { kind: 'terminal', take: 'smoke', narration: 'One.' } as const;
-  const ask = { kind: 'terminal', take: 'ask', narration: 'Two.' } as const;
-  const trace = { kind: 'browser', take: 'trace', narration: 'Three.' } as const;
+  const smoke: Take = { kind: 'terminal', take: 'smoke', narration: 'One.' };
+  const ask: Take = { kind: 'terminal', take: 'ask', narration: 'Two.' };
+  const trace: Take = { kind: 'browser', take: 'trace', narration: 'Three.' };
   const scenes = [smoke, ask, { ...ask, narration: 'More.' }, trace];
-  const recordTake = (scene: (typeof scenes)[number], picture: string): void => {
+  const recordTake = (scene: Take, picture: string): void => {
     const files = takeFiles('m1', scene);
     writeFileSync(join(videos, files.source), 'code');
     writeFileSync(join(videos, files.file), picture);
