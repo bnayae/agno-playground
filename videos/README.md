@@ -2,11 +2,13 @@
 
 Each lesson video is built from files in this folder. Design: [the learning site spec](../docs/superpowers/specs/2026-12-23-learning-site-design.md), "Video pipeline".
 
-**Status:** voice, drawings, code scenes, captions and rendering work. Recording (`make video-takes`) is not built yet, so `make videos` stops and names the missing takes.
+**Status:** lesson 1 builds from start to end. It is the pilot: the other videos wait for the owner's approval of its look, voice and pace.
 
 | Command | What it does |
 | --- | --- |
 | `make videos-test` | Unit tests and type check of the scripts. Needs no cluster. |
+| `make video-takes L=m1` | Record the screen takes that are missing or out of date. Needs the cluster. Stop `make ports` first: it uses the same port. |
+| `scripts/video-takes.sh m1 ask` | Record one take again. |
 | `make videos L=m1` | Build the video and its captions in `out/`. Needs the takes, not the cluster. |
 | `node videos/scripts/build.ts m1 --drawings` | Preview: only the scenes that need no take. |
 | `make videos-check L=m1` | Measure a rendered video: length, size, format, sound, captions. Needs ffmpeg. |
@@ -23,11 +25,22 @@ Each lesson video is built from files in this folder. Design: [the learning site
 | `sample` | `code` | `<tag>:<path>#L<a>-L<b>` |
 | `cut` | `terminal`, `browser`, may repeat | `14.0-96.0 About a minute later`: these seconds of the take become a card with this text |
 | `focus` | `code`, may repeat | `12-16 @ The instructions say`: highlight these lines when the voice reaches this phrase |
-| `mark` | may repeat | `x,y,width,height @ 2.0-6.0`: a box on screen, in pixels, during these seconds of the scene |
+| `mark` | may repeat | `x,y,width,height @ Then you see`: a box on screen, in pixels, from this phrase until the next `mark` |
 
 A drawing is an HTML fragment. A part with `data-cue="a phrase"` appears when the voice reaches that phrase of the narration. Colours, type and layouts for all videos are in `theme/theme.css`.
 
 The voice sets the length of a scene. A take that is too short holds its last frame. A take that is too long stops the build: add a `cut` or more text.
+
+## Takes
+
+`<lesson>/takes/` holds one source file per take. The recordings go to `.takes/`, which is not in git.
+
+- **Terminal:** a VHS tape, `<take>.tape`. It starts with `Source videos/theme/terminal.tape`, which sets the look and a prompt without names or paths. VHS ignores most settings after that line. The tape has its own timing: `Sleep` lines wait for the voice.
+- **Browser:** a Playwright script, `<take>.ts`. It calls `record` from `scripts/browser.ts`. The actions follow the voice: `await at('a phrase')` waits until the voice reaches that phrase. One browser take belongs to one scene and is as long as its narration. Every take uses a new browser profile.
+
+A take is out of date when its source file or the shared files change. A browser take is also out of date when its narration or the voice changes.
+
+The answer of the model differs from run to run, and so does its time. After a recording, look at the frames before you build: check that the text fits the narration, that each `mark` surrounds the right lines, and that no personal details show. After a new `ask` take, record the browser takes of lesson 1 again, because they show the newest run.
 
 ## Voice
 
@@ -70,3 +83,5 @@ On 2026-12-27, on an Apple silicon Mac:
 - **Clips.** HyperFrames places recorded clips from an offset, next to a voice file. A clip that ends early holds its last frame.
 - **Terminal.** VHS records H.264 at 1920x1080. It wrote 25 frames per second although the tape asked for 30. It needed no other program.
 - **Browser.** Playwright's `.mp4` was too short: 2.8 seconds for a 4 second recording. Its `.webm` had steady 25 frames per second, so browser takes use `.webm`.
+- **Browser size.** The recording ignores `deviceScaleFactor`. The browser flag `--force-device-scale-factor` gives sharp, larger text at 1920x1080.
+- **Pilot.** Lesson 1 is 5 minutes long and 14.7 MB. All its takes need about 3 minutes to record, and one render needs about 3 minutes.

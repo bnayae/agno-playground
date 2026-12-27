@@ -27,24 +27,34 @@ Compare the answer with the tool result. The numbers in the result come from Yah
 ## open-the-trace
 - kind: browser
 - take: trace
+- mark: 96,181,1810,172 @ Here you see four
 
 A trace is the record of one run. This demo sends its traces to the Aspire dashboard. Open the Traces page and choose the newest row for the market analyst. Each line in the trace is a span, which is one timed step of the run. Here you see four: the agent, a first model call, the tool, and a second model call.
 
 ## first-model-call
 - kind: browser
-- take: trace
+- take: model-call
+- mark: 1020,342,885,118 @ The first is
+- mark: 1020,460,885,118 @ The second is
+- mark: 1020,579,885,59 @ The one tool here
+- mark: 1020,460,885,118 @ Now look at the output
 
 Open the first model call. Agno sent three things. The first is a system message, which Agno built from the settings of the agent, such as its role and its instructions. The second is your question, unchanged. The third is the list of tool definitions. The one tool here is price trend, with two parameters: symbol, which is the ticker, and window, the period: week, quarter or year. Now look at the output. There is no answer yet. The model asks for the tool and fills in the arguments. It only asks. It cannot run anything itself.
 
 ## tool-call
 - kind: browser
-- take: trace
+- take: tool-call
+- mark: 1020,342,885,118 @ The span shows
 
 Agno runs the tool. It is a normal Python function inside the app. The span shows the arguments that went in and the result that came out. When an answer looks wrong, start here. You can see if the tool got the right arguments, and what data it gave back.
 
 ## second-model-call
 - kind: browser
-- take: trace
+- take: second-call
+- mark: 1020,402,885,118 @ the system message
+- mark: 1020,520,885,118 @ your question
+- mark: 1020,637,885,234 @ the tool request
+- mark: 1020,871,885,176 @ and the tool result
 
 Then Agno calls the model again. The model remembers nothing between calls, so Agno sends everything once more: the system message, your question, the tool request, and the tool result. In this run the model now writes text, and the run ends. This agent has a database, so Agno also saves the run there.
 
@@ -73,12 +83,6 @@ Now the code. This is the first version of the agent, so its tools differ from t
 - focus: 17-17 @ With tracing on
 
 To serve the agent, you give AgentOS a list of agents. Its get app method returns a normal FastAPI app, with the web routes for those agents. In this demo it runs as one pod in Kubernetes. With tracing on, AgentOS saves the steps of each run in the database. A little extra code also sends them to Aspire.
-
-## control-plane
-- kind: browser
-- take: control-plane
-
-There is also a web page for AgentOS, called the control plane. You sign in with an Agno account, and your browser connects directly to the app on your machine. You can chat with the agent here, and open the trace of that run. This part is optional: the rest of the lesson needs no account.
 
 ## use-it-yourself
 - kind: concept

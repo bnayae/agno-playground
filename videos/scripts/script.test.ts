@@ -14,7 +14,7 @@ test('a terminal scene is read with its take, cuts, marks and narration', () => 
       '- kind: terminal',
       '- take: ask',
       '- cut: 14.0-96.0 About a minute later',
-      '- mark: 80,420,900,60 @ 2.0-6.0',
+      '- mark: 80,420,900,60 @ The reply',
       '',
       'Now ask the agent yourself.',
       'The reply shows the model.',
@@ -30,7 +30,7 @@ test('a terminal scene is read with its take, cuts, marks and narration', () => 
         kind: 'terminal',
         take: 'ask',
         cuts: [{ from: 14, to: 96, card: 'About a minute later' }],
-        marks: [{ x: 80, y: 420, width: 900, height: 60, from: 2, to: 6 }],
+        marks: [{ x: 80, y: 420, width: 900, height: 60, phrase: 'The reply' }],
         narration: 'Now ask the agent yourself. The reply shows the model. Then it shows the answer.',
       },
     ],
@@ -92,9 +92,9 @@ test('a scene without narration is an error', () => {
   assert.throws(() => parseScript(script('## ask', '- kind: terminal', '- take: ask')), { message: /^ask: no narration/ });
 });
 
-test('a cut or mark that ends before it starts is an error', () => {
+test('a cut that ends before it starts is an error', () => {
   assert.throws(() => parseScript(ask('- take: ask', '- cut: 96-14 Later')), { message: /^ask: cut ends before it starts/ });
-  assert.throws(() => parseScript(ask('- take: ask', '- mark: 1,2,3,4 @ 6-2')), { message: /^ask: mark ends before it starts/ });
+  assert.throws(() => parseScript(ask('- take: ask', '- mark: 1,2 @ Ask')), { message: /^ask: malformed mark "1,2 @ Ask"/ });
 });
 
 test('a malformed cut or sample is an error', () => {

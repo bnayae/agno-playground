@@ -1,5 +1,6 @@
 export type Cut = { from: number; to: number; card: string };
-export type Mark = { x: number; y: number; width: number; height: number; from: number; to: number };
+/** A box on screen, from the moment the voice reaches the phrase until the next mark. */
+export type Mark = { x: number; y: number; width: number; height: number; phrase: string };
 /** Lines of the file to highlight from the moment the voice reaches the phrase. */
 export type Focus = { first: number; last: number; phrase: string };
 type Base = { id: string; narration: string; cuts: Cut[]; marks: Mark[] };
@@ -12,7 +13,7 @@ export type Script = { title: string; scenes: Scene[] };
 const FIELD = /^-\s+([a-z]+):\s*(.*)$/;
 const NUMBER = String.raw`(\d+(?:\.\d+)?)`;
 const CUT = new RegExp(`^${NUMBER}-${NUMBER}\\s+(\\S.*)$`);
-const MARK = new RegExp(`^(\\d+),(\\d+),(\\d+),(\\d+) @ ${NUMBER}-${NUMBER}$`);
+const MARK = /^(\d+),(\d+),(\d+),(\d+) @ (\S.*)$/;
 const FOCUS = /^(\d+)-(\d+) @ (\S.*)$/;
 const SAMPLE = /^m[0-8]:\S+#L(\d+)-L(\d+)$/;
 /** The field that names what each kind of scene shows. */
@@ -112,15 +113,18 @@ function parseCut(id: string, value: string): Cut {
   if (from === undefined || to === undefined || card === undefined) {
     throw new Error(`${id}: malformed cut "${value}"`);
   }
-  return { ...range(id, 'cut', from, to), card };
+  if (Number(to) <= Number(from)) {
+    throw new Error(`${id}: cut ends before it starts`);
+  }
+  return { from: Number(from), to: Number(to), card };
 }
 
 function parseMark(id: string, value: string): Mark {
-  const [, x, y, width, height, from, to] = MARK.exec(value) ?? [];
-  if (from === undefined || to === undefined) {
+  const [, x, y, width, height, phrase] = MARK.exec(value) ?? [];
+  if (phrase === undefined) {
     throw new Error(`${id}: malformed mark "${value}"`);
   }
-  return { x: Number(x), y: Number(y), width: Number(width), height: Number(height), ...range(id, 'mark', from, to) };
+  return { x: Number(x), y: Number(y), width: Number(width), height: Number(height), phrase };
 }
 
 function parseFocus(id: string, value: string, start: number, end: number): Focus {
@@ -133,11 +137,4 @@ function parseFocus(id: string, value: string, start: number, end: number): Focu
     throw new Error(`${id}: focus ${first}-${last} is outside the sample`);
   }
   return focus;
-}
-
-function range(id: string, name: string, from: string, to: string): { from: number; to: number } {
-  if (Number(to) <= Number(from)) {
-    throw new Error(`${id}: ${name} ends before it starts`);
-  }
-  return { from: Number(from), to: Number(to) };
 }

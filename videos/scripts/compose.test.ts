@@ -49,11 +49,14 @@ test('takes, cards and holds become clips at their times in the video', () => {
   assert.match(text, /data-start="7" data-duration="1.5"[^>]*>.*Later &lt;b&gt;/);
 });
 
-test('a mark is a box at its pixels and times', () => {
-  const marks = [{ x: 80, y: 420, width: 900, height: 60, from: 2, to: 6 }];
+test('a mark is a box from its phrase to the next mark', () => {
+  const marks = [
+    { x: 80, y: 420, width: 900, height: 60, phrase: 'Text' },
+    { x: 0, y: 0, width: 10, height: 10, phrase: '.' },
+  ];
   assert.match(
     html(timed({ ...TERMINAL, marks }, { start: 5 })),
-    /<div[^>]*class="clip mark"[^>]*style="left:80px;top:420px;width:900px;height:60px"[^>]*data-start="7" data-duration="4"/,
+    /<div[^>]*class="clip mark"[^>]*style="left:80px;top:420px;width:900px;height:60px"[^>]*data-start="5" data-duration="8"/,
   );
 });
 

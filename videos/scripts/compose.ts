@@ -56,21 +56,25 @@ function sceneHtml(title: string, timed: TimedScene, assets: Assets): string {
   } else if (scene.kind === 'code') {
     const sample = need(assets.samples.get(id), id, 'sample', scene.sample);
     parts.push(clip(`${id}-code`, 'code', start, seconds, `${eyebrow(title)}${codeHtml(sample)}`));
-    const times = scene.focus.map(({ phrase }) => cueTime(scene, phrase, voiceSeconds));
-    for (const [index, { first, last }] of scene.focus.entries()) {
-      const from = times[index] ?? 0;
-      const style = `--first:${first - sample.first};--lines:${last - first + 1}`;
-      parts.push(clip(`${id}-focus-${index}`, 'focus', start + from, (times[index + 1] ?? seconds) - from, '', style));
-    }
+    parts.push(...highlights(timed, 'focus', scene.focus, ({ first, last }) => `--first:${first - sample.first};--lines:${last - first + 1}`));
   } else if (segments.length > 0) {
     const take = need(assets.takes.get(scene.take), id, 'take', scene.take);
     parts.push(...segments.map((segment, index) => segmentHtml(`${id}-${index}`, start, segment, take)));
   }
-  for (const [index, { x, y, width, height, from, to }] of scene.marks.entries()) {
-    const style = `left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
-    parts.push(clip(`${id}-mark-${index}`, 'mark', start + from, to - from, '', style));
-  }
+  parts.push(
+    ...highlights(timed, 'mark', scene.marks, ({ x, y, width, height }) => `left:${x}px;top:${y}px;width:${width}px;height:${height}px`),
+  );
   return parts.join('\n');
+}
+
+/** Each highlight lasts from its phrase until the next one, or until the end of the scene. */
+function highlights<T extends { phrase: string }>(timed: TimedScene, kind: string, items: readonly T[], style: (item: T) => string): string[] {
+  const { scene, start, seconds, voiceSeconds } = timed;
+  const times = items.map(({ phrase }) => cueTime(scene, phrase, voiceSeconds));
+  return items.map((item, index) => {
+    const from = times[index] ?? 0;
+    return clip(`${scene.id}-${kind}-${index}`, kind, start + from, (times[index + 1] ?? seconds) - from, '', style(item));
+  });
 }
 
 function segmentHtml(id: string, sceneStart: number, segment: Segment, take: string): string {

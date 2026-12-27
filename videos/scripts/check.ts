@@ -59,6 +59,16 @@ export function run(command: string, args: string[]): { stdout: string; stderr: 
   return { stdout, stderr };
 }
 
+/** The length of a sound or video file. */
+export function secondsOf(file: string): number {
+  const text = run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]).stdout;
+  const seconds = Number(text);
+  if (!(seconds > 0)) {
+    throw new Error(`${file} has no length`);
+  }
+  return seconds;
+}
+
 function measure(video: string, captions: string): Measured {
   const probe = (stream: string, entries: string): string[] =>
     run('ffprobe', ['-v', 'error', ...(stream === '' ? [] : ['-select_streams', stream]), '-show_entries', entries, '-of', 'default=nw=1:nk=1', video])

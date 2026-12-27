@@ -10,5 +10,5 @@
     "typeRoots": ["../../site/node_modules/@types"],
     "types": ["node"]
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "../*/takes/*.ts"]
 }

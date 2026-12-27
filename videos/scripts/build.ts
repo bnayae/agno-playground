@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readAtTag } from '../../site/scripts/check-samples.ts';
 import { toVtt } from './captions.ts';
-import { run } from './check.ts';
+import { secondsOf } from './check.ts';
 import { type CodeSample, toHtml } from './compose.ts';
 import { type Scene, parseScript } from './script.ts';
 import { stateOf, takeFiles } from './takes.ts';
@@ -13,15 +13,6 @@ import { HYPERFRAMES, HYPERFRAMES_ENV, parseVoiceEnv, speak } from './voice.ts';
 
 const VIDEOS = join(import.meta.dirname, '..');
 const FONTS = join(VIDEOS, 'node_modules/hyperframes/dist/skills/hyperframes/assets/frame-presets/code-editorial/fonts');
-
-function secondsOf(file: string): number {
-  const text = run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]).stdout;
-  const seconds = Number(text);
-  if (!(seconds > 0)) {
-    throw new Error(`${file} has no length`);
-  }
-  return seconds;
-}
 
 function readSample(sample: string): CodeSample {
   const [, tag = '', path = '', first, last] = /^(m\d):(\S+)#L(\d+)-L(\d+)$/.exec(sample) ?? [];
@@ -46,7 +37,7 @@ function compose(lesson: string, title: string, scenes: readonly Scene[], projec
       continue;
     }
     const files = takeFiles(lesson, scene);
-    const state = stateOf(VIDEOS, files);
+    const state = stateOf(VIDEOS, lesson, scene);
     if (state === 'fresh') {
       takes.set(scene.take, files.file.replace(`.takes/${lesson}`, 'takes'));
       takeSeconds.set(scene.take, secondsOf(join(VIDEOS, files.file)));
