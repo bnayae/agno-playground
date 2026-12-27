@@ -1,0 +1,16 @@
+<style>
+  .chain { display: grid; grid-template-columns: 1fr 110px 1.3fr 110px 1fr; align-items: center; margin-top: 40px; }
+  .chain .panel { min-height: 330px; }
+  .chain .arrow { text-align: center; font-size: 60px; color: var(--signal); }
+  .chain .agno { border-color: var(--signal); }
+</style>
+<main>
+  <h1>Agno sits between your code and the model</h1>
+  <div class="chain">
+    <div class="panel" data-cue="your code"><h2>Your code</h2><p>Asks a question and gets the answer</p></div>
+    <div class="arrow" data-cue="It builds">&#8644;</div>
+    <div class="panel agno" data-cue="Agno is"><h2>Agno</h2><p>Builds the message, runs the tools, returns the answer</p></div>
+    <div class="arrow" data-cue="It builds">&#8644;</div>
+    <div class="panel" data-cue="a model with"><h2>Model</h2><p>Writes the text and asks for tools</p></div>
+  </div>
+</main>

@@ -1,0 +1,21 @@
+<style>
+  .flow { display: grid; gap: 22px; }
+  .flow .step { display: grid; grid-template-columns: 560px 1fr; gap: 44px; align-items: center; }
+  .flow .panel { padding: 22px 34px; }
+  .flow .panel h2 { margin: 0; font-size: 38px; }
+  .flow .wait { border-color: var(--signal); }
+  .flow p { font-size: 34px; }
+  .sample { font-size: 34px; color: var(--soft); margin: 0 0 20px; }
+</style>
+<main>
+  <h1>One run of the demo</h1>
+  <p class="sample" data-cue="evaluates a company">The sample: evaluate a company, in one workflow</p>
+  <div class="flow">
+    <div class="step" data-cue="a small agent"><div class="panel"><h2>1. Classify</h2></div><p>One small agent, four typed answers</p></div>
+    <div class="step" data-cue="a team goes"><div class="panel"><h2>2. Study</h2></div><p>A leader asks its analysts</p></div>
+    <div class="step" data-cue="Another agent"><div class="panel"><h2>3. Score</h2></div><p>One more agent writes the scores</p></div>
+    <div class="step" data-cue="waits for you"><div class="panel wait"><h2>4. Wait</h2></div><p>You approve or reject</p></div>
+    <div class="step" data-cue="the result is saved"><div class="panel"><h2>5. Save</h2></div><p>The result goes to the database</p></div>
+    <div class="step" data-cue="You can rate"><div class="panel"><h2>6. Rate</h2></div><p>The next run reads your notes</p></div>
+  </div>
+</main>
