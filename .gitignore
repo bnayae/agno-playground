@@ -13,6 +13,7 @@ deploy/.model-server
 site/node_modules/
 site/dist/
 site/.astro/
+site/.docs.lock
 site/src/content/docs/reference/glossary.md
 site/src/content/docs/reference/decisions/
 

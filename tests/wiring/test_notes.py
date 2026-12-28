@@ -3,7 +3,7 @@
 import re
 
 from tests.wiring.conftest import Client, Sql
-from tests.wiring.fake_ollama import FakeOllama
+from tests.wiring.fake_ollama import ASKED_ANALYSTS, FakeOllama
 from tests.wiring.steps import evaluate, evaluate_and_approve, random_word, rate_market, references
 
 MARKET_DIGEST = "Feedback Digest (market)"
@@ -38,9 +38,11 @@ def test_recall_stays_in_the_sector(client: Client, ollama: FakeOllama, sql: Sql
 
     ollama.reset()
     evaluate(app, "AMD")
-    found = [references(r.prompt) for r in ollama.requests]
-    assert any(same_sector in notes for notes in found)
-    assert not any(other_sector in notes for notes in found)
+    # An Analyst must get the note: the Leader alone is not enough. The other note reaches nobody.
+    analysts = [references(r.prompt) for r in ollama.requests if r.role in ASKED_ANALYSTS]
+    everyone = [references(r.prompt) for r in ollama.requests]
+    assert any(same_sector in notes for notes in analysts)
+    assert not any(other_sector in notes for notes in everyone)
 
 
 def test_learning_mode(client: Client, ollama: FakeOllama, sql: Sql) -> None:

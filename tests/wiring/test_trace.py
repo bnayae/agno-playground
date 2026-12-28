@@ -1,5 +1,9 @@
 """What one evaluation leaves in Postgres, and which company its tools look up."""
 
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
 from tests.wiring.conftest import Client, Sql
 from tests.wiring.fake_ollama import WRONG_SYMBOL, FakeOllama
 from tests.wiring.fake_web import PEERS, WebCalls
@@ -30,6 +34,18 @@ def test_trace_and_session(client: Client, sql: Sql) -> None:
         f" where session_id = '{run.team_session_id}'"
         " and session_type = 'team' and team_id = 'evaluation-team'"
     ) == [(1,)]
+
+
+def test_spans_reach_the_otlp_exporter(client: Client, exported: InMemorySpanExporter) -> None:
+    app = client("digest")
+    exported.clear()
+    evaluate(app, "NVDA")
+
+    provider = trace.get_tracer_provider()
+    assert isinstance(provider, TracerProvider)
+    assert provider.force_flush()  # this exporter gets its spans in batches
+    names = {span.name for span in exported.get_finished_spans()}
+    assert {"Evaluation_Workflow.run", "Market_Analyst.run", "Ollama.invoke"} - names == set()
 
 
 def test_tools_get_the_ticker_of_the_run(client: Client, ollama: FakeOllama, web: WebCalls) -> None:

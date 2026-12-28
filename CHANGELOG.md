@@ -2,8 +2,8 @@
 
 ## Fast tests of the whole app (2026-12-28)
 
-- New `make test-fast`. It runs `make check`, `scripts/check-docs.sh all` and the new wiring tests at the same time. The target is 3 minutes. It needs Postgres in the cluster, but no model.
-- The wiring tests in `tests/wiring/` run the real app, agno and Postgres. Only Ollama, Yahoo and web search are fake. They cover review, traces, the ticker of the run, the digest, recall, learnings and tool confirmation.
+- New `make test-fast`. It runs `make check`, `scripts/check-docs.sh all` and the new wiring tests at the same time. The target is 3 minutes. It needs Postgres in the cluster, but no model. The first run in a new folder also needs the internet, because it runs `npm ci` in `site/`.
+- The wiring tests in `tests/wiring/` run the real app, agno and Postgres. Only Ollama, Yahoo, web search and Hacker News are fake. They cover review, traces, the ticker of the run, the digest, recall, learnings and tool confirmation.
 - Each run makes its own database `test_<8 letters>` and deletes it at the end. The database `agno` is not used. Without Postgres the run fails, it never skips.
 - Plain `pytest` and `make check` leave out the wiring tests (pytest marker `wiring`) and still need no cluster.
 

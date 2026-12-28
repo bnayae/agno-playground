@@ -155,10 +155,17 @@ def web(web_calls: WebCalls) -> WebCalls:
 
 
 @pytest.fixture(scope="session")
+def exported() -> InMemorySpanExporter:
+    """Holds the spans that the app would send to Aspire."""
+    return InMemorySpanExporter()
+
+
+@pytest.fixture(scope="session")
 def apps(
     database: psycopg.Connection,
     ollama_server: FakeOllama,
     web_calls: WebCalls,
+    exported: InMemorySpanExporter,
 ) -> Iterator[Client]:
     """Builds the app once for each feedback mode, as `uvicorn agno_demo.main:app` does."""
 
@@ -177,7 +184,7 @@ def apps(
         return f'[{{"title": "A fixed {kind}"}}]'
 
     def exporter(endpoint: str) -> InMemorySpanExporter:
-        return InMemorySpanExporter()
+        return exported
 
     started: dict[FeedbackMode, TestClient] = {}
     with pytest.MonkeyPatch.context() as patch, ExitStack() as running:

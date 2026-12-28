@@ -106,7 +106,7 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | `make evals`                       | M7 eval report: Classifier accuracy, team reliability, performance (10 to 12 min).                |
 | `make auth-on` / `make auth-off`   | Turn `OS_SECURITY_KEY` on or off (lesson, ADR 0007). With it on, browser forms get 401.           |
 | `make check`                       | Lint, type check, unit tests. No cluster needed.                                                  |
-| `make test-fast`                   | `make check`, the site checks and tests of the whole app with a fake model. Needs Postgres only.  |
+| `make test-fast`                   | `make check`, site checks, whole app with a fake model. Needs Postgres in the cluster, no model.  |
 | `make videos-test`                 | Unit tests and type check of the video scripts. No cluster needed.                                |
 | `make video-takes L=m1`            | Record the screen takes of a lesson video. See [videos/README.md](videos/README.md).              |
 | `make videos L=m1`                 | Build a lesson video and its captions in `videos/out/`.                                           |

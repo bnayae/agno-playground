@@ -19,6 +19,8 @@ source "$ROOT/scripts/test-env.sh"
 
 JOBS=(check docs wiring)
 JOB_PIDS=()
+# How long the site checks wait for another run in this folder.
+DOCS_WAIT_S="${DOCS_WAIT_S:-300}"
 OUT="$(mktemp -d)" || exit 1
 load() { uptime | sed 's/.*averages*: *//'; }
 
@@ -50,9 +52,12 @@ cleanup() {
   rm -rf "$OUT"
 }
 trap cleanup EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+exit_on_signals() {
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+exit_on_signals
 
 # timed <job> <command>...: saves the seconds of a job.
 timed() {
@@ -66,20 +71,30 @@ timed() {
 
 # The site checks write into site/ (npm ci, generated pages, dist), so two runs in one folder
 # would disturb each other. The second one waits. The system frees the lock when the job ends,
-# also after kill -9. Its time counts the wait.
+# also after kill -9. Its time counts the wait. The lock file is in the folder itself: the path of
+# the folder can be typed in two ways.
 docs_job() {
   python3 -c '
-import fcntl, os, sys
+import fcntl, os, sys, time
+limit = int(sys.argv[2])
+end = time.monotonic() + limit
 lock = os.open(sys.argv[1], os.O_CREAT | os.O_RDWR, 0o600)
 os.set_inheritable(lock, True)
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
     os.write(3, b"docs: waiting for another run in this folder\n")
-    fcntl.flock(lock, fcntl.LOCK_EX)
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if time.monotonic() > end:
+                sys.exit(f"No site check ran: another run in this folder still has {sys.argv[1]} after {limit} s.")
+            time.sleep(0.5)
 os.close(3)
-os.execvp(sys.argv[2], sys.argv[2:])' \
-    "${TMPDIR:-/tmp}/agno-demo-docs-$(cksum <<<"$ROOT" | cut -d ' ' -f 1).lock" \
+os.execvp(sys.argv[3], sys.argv[3:])' \
+    "$ROOT/site/.docs.lock" "$DOCS_WAIT_S" \
     "$ROOT/scripts/check-docs.sh" all
 }
 
@@ -96,14 +111,22 @@ if ! { port="$(free_port)" && create_test_db && forward postgres "$port" 5432; }
 fi
 
 # With set -m, bash starts each job in its own process group.
+# A signal in this part waits until all jobs are in JOB_PIDS, or the cleanup would miss one.
+stopped=0
+trap 'stopped=129' HUP
+trap 'stopped=130' INT
+trap 'stopped=143' TERM
 set -m
-timed check make check </dev/null >"$OUT/check" 2>&1 &
+# Without the flags of an outer make: `make -i` would hide a failed check.
+timed check env -u MAKEFLAGS -u MFLAGS make check </dev/null >"$OUT/check" 2>&1 &
 JOB_PIDS+=("$!")
 timed docs docs_job </dev/null 3>&2 >"$OUT/docs" 2>&1 &
 JOB_PIDS+=("$!")
 timed wiring wiring_job </dev/null >"$OUT/wiring" 2>&1 &
 JOB_PIDS+=("$!")
 set +m
+exit_on_signals
+[[ "$stopped" -eq 0 ]] || exit "$stopped"
 
 failed=()
 for i in "${!JOBS[@]}"; do
