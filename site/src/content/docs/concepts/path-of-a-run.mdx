@@ -1,8 +1,79 @@
 ---
 title: "The path of a run"
-description: "The steps a run goes through."
+description: "The spans of an agent run, a team run and a workflow run, and how to read their names."
 ---
 
-:::caution
-This page is not written yet.
-:::
+A run is one call of an agent, a team or a workflow. Agno records it as a tree of spans, and a span is one timed step. There are only a few kinds of span, so you can learn to read any run from three pictures.
+
+## An agent run
+
+```text
+Market_Analyst.arun            the agent
+├── Ollama.ainvoke             the model asks for a tool
+├── price_trend                Agno runs the tool
+└── Ollama.ainvoke             the model answers
+```
+
+This is a loop. Agno calls the model, runs the tools that it asks for, and calls it again with the results. The loop ends when the model asks for no more tools. An agent without tools, such as the [Classifier](/agno-playground/reference/glossary/), has one model call. [Lesson 1](/agno-playground/lessons/1-agent/#follow-the-path) opens each of these spans.
+
+## A team run
+
+```text
+Evaluation_Team.run            the team
+├── Ollama.invoke              the Leader asks for a member
+├── delegate_task_to_member    a tool that Agno gives to the Leader
+│   └── Market_Analyst.run     a full agent run, as above
+│       ├── Ollama.invoke
+│       ├── price_trend
+│       └── Ollama.invoke
+└── Ollama.invoke              the Leader sums up
+```
+
+It is the same loop. The only new thing is the tool: behind it is another agent. There is one `delegate_task_to_member` span for each task that Agno hands to a member. This is the mode `coordinate`. In `tasks` mode the tools have other names, as [lesson 3](/agno-playground/lessons/3-team/#another-team-mode) shows.
+
+## A workflow run
+
+```text
+Evaluation_Workflow.run        the workflow
+├── classify.execute           step 1
+│   └── Classifier.run         once for each of four questions
+│       └── Ollama.invoke
+└── evaluate.execute           step 2
+    ├── Evaluation_Team.run    a full team run, as above
+    └── Scorecard_Writer.run
+        └── Ollama.invoke
+
+store.execute                  step 3, after an approval, in its own trace
+```
+
+Here there is no loop and no model at the top. The order comes from your code. [Lesson 4](/agno-playground/lessons/4-workflow/#follow-the-path) follows this path.
+
+The last step stands alone because the run paused before it. A trace ends when the call to `run` returns. After a person approves, the code calls `continue_run`, and the step gets a new trace. See [lesson 6](/agno-playground/lessons/6-control/#the-resumed-step-has-its-own-trace).
+
+## How to read a name
+
+| Name | Meaning |
+| --- | --- |
+| `Market_Analyst.run` | The name of the agent, team or workflow, with `_` for each space |
+| `classify.execute` | The name of a workflow step |
+| `Ollama.invoke` | One call to a chat model |
+| `price_trend` | One tool call, with the name of the function |
+| `arun`, `ainvoke` | The async form. You see it when AgentOS starts the run |
+| `Ollama.ainvoke_stream` | The answer was sent in small pieces (streamed) |
+| `Guarded_Analyst.acontinue_run` | A paused agent run that goes on |
+
+## What the tree leaves out
+
+Not all work has a span. In the demo, these parts have none:
+
+- the search for [Recall](/agno-playground/reference/glossary/) notes, and the call to the embedding model for it ([lesson 5](/agno-playground/lessons/5-knowledge/#follow-the-path));
+- your own plain code inside a step function, such as the request to Yahoo Finance in `classify`;
+- a tool call that Agno refused because of `tool_call_limit` ([lesson 3](/agno-playground/lessons/3-team/#follow-the-path)).
+
+You see only their effect: a longer step, or some text in the next model call.
+
+## The trade-off
+
+The three forms fit into each other: a workflow can hold a team, and a team holds agents. Each level adds model calls or steps, so it adds time and places where something can go wrong. A deep tree is not better than a flat one. Start with one agent, and add a level only when you need it.
+
+[Tracing](/agno-playground/concepts/tracing/) explains where the spans come from and where they are stored.

@@ -1,8 +1,50 @@
 ---
 title: "Agents and tools"
-description: "What agents and tools are and how they work together."
+description: "How an Agno agent and its tools share the work, and what you should not leave to the model."
 ---
 
-:::caution
-This page is not written yet.
-:::
+An Agno `Agent` is a model with settings: instructions, tools, a database and more. A tool is a Python function that the model can ask for. The model never runs it. It sends a name and arguments, Agno calls the function, and the result goes back to the model as text.
+
+This is what makes an agent different from one model call. The model decides the next action, and the run goes on until it answers. [The path of a run](/agno-playground/concepts/path-of-a-run/) shows this loop.
+
+## What the model knows about a tool
+
+The model does not see your code. Agno builds a tool definition from the function: its name, its type hints and its docstring. The model sees this definition, and what your instructions say about the tool. A vague docstring can lead to wrong calls.
+
+Some things can stay hidden. If a function has a parameter `run_context`, Agno fills it and leaves it out of the definition.
+
+## The tools of the demo
+
+| Kind | Example | Used by |
+| --- | --- | --- |
+| A plain function | `price_trend`, `hn_stories`, `peer_fundamentals` | Market, News and Peer Analysts |
+| A [toolkit](https://docs.agno.com/tools/toolkits/overview) from Agno, a ready-made group of tools | `DuckDuckGoTools` | News, Sentiment and Risk Analysts |
+| A toolkit that the demo changed | `RunFundamentalsTools`, built on `YFinanceTools` | Fundamentals Analyst |
+
+Each [Analyst](/agno-playground/reference/glossary/) has one or two tools for its own [Dimension](/agno-playground/reference/glossary/). A short list makes the prompt smaller and the choice easier. An agent can also have no tools at all, such as the [Classifier](/agno-playground/reference/glossary/).
+
+The demo wrote its own functions where the ready-made ones did not fit. The full price history was too long for the model's context, so `price_trend` returns a summary. Agno's Hacker News toolkit cannot search, so the demo has `hn_stories` and `hn_comments`.
+
+## When a tool fails
+
+If a tool raises an ordinary exception, the run does not stop. Agno sends the text of the error to the model as the result, and the model goes on. The span of the tool shows the error, but the run ends as completed.
+
+The same is true for a result such as `No price data for ZZZZQQ (year)`. The model can report it, or it can ignore it and invent an answer. So check the tool calls in the run, not only the final text.
+
+## The trade-off
+
+An agent is flexible because the model chooses. For the same reason, you cannot be sure what it chooses. An instruction such as "Always call price_trend before you answer" is a request, not a rule. The demo keeps the choice where it is useful and gives the rest to code:
+
+| The question | Who decides in the demo |
+| --- | --- |
+| Which tool, and when? | The model |
+| Which [Trend Window](/agno-playground/reference/glossary/)? | The model |
+| Which company, in an evaluation? | Code, for the Yahoo tools: they take the ticker of the run ([lesson 3](/agno-playground/lessons/3-team/#use-it-yourself)) |
+| How many tool calls can the [Leader](/agno-playground/reference/glossary/) make? | Code: `tool_call_limit`, or `max_iterations` in `tasks` mode ([lesson 3](/agno-playground/lessons/3-team/#a-limit-on-the-leader)) |
+| May this tool run now? | A person, for the price tool of the [Guarded Analyst](/agno-playground/reference/glossary/) ([lesson 6](/agno-playground/lessons/6-control/#an-agent-can-wait-before-a-tool-call)) |
+
+A good question for each argument of a tool is: what happens if the model gets this wrong? If the answer is "a wrong result that looks right", let your code set the value.
+
+If you already know which function must run, you do not need an agent for it. Call the function in your code, or make it a step of a [workflow](/agno-playground/concepts/workflows/).
+
+[Lesson 1](/agno-playground/lessons/1-agent/) builds an agent with one tool and follows its calls.

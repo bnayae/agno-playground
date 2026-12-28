@@ -1,8 +1,42 @@
 ---
 title: "Evals"
-description: "How to score the answers of agents."
+description: "How Agno Evals measure an agent or a team, which kind of check to choose, and what a score does not tell you."
 ---
 
-:::caution
-This page is not written yet.
-:::
+A trace shows what happened in one run. An Eval measures a run: most kinds compare it with something that you decided before. In the demo, do not mix it up with an Evaluation. An [Eval](/agno-playground/reference/glossary/) measures the system, and an Evaluation scores a company.
+
+## Choose the check by the question
+
+A model can answer the same question in different ways, so a simple test is often not enough. Agno has four classes for this, and [lesson 7](/agno-playground/lessons/7-evals/#four-kinds-of-eval) compares them. The important difference is who decides:
+
+- **Code decides.** `ReliabilityEval` reads the tool calls of a finished run, and `PerformanceEval` measures the time and the memory of a function. No judge takes part.
+- **A model decides.** In `AccuracyEval` and `AgentAsJudgeEval`, one more model call reads the answer and judges it. This judge can be wrong.
+
+The best check is often none of these. If there is one right answer, compare it in plain Python.
+
+## What the demo does
+
+`make evals` measures three things:
+
+- **The [Classifier](/agno-playground/reference/glossary/)** names the sector of eight companies, from facts that were saved once. The main result is a plain comparison with the right label. The score of a judge stands beside it, so you can see where the two differ. The same questions also go to the larger model of the demo, to compare the two models. This larger model is the judge too.
+- **The [Evaluation Team](/agno-playground/reference/glossary/)** runs once, and only when the team mode is `coordinate`. `ReliabilityEval` checks that the [Leader](/agno-playground/reference/glossary/) asked the Market Analyst, and that its price tool ran. The demo's own code then checks more details, such as the period of the prices.
+- **The time** of the calls.
+
+The result is a report, not a gate: a bad score does not make the command fail. If you want an Eval to stop a build, compare the score with a limit, or call `assert_passed()` on the result of a `ReliabilityEval`.
+
+## The trade-off
+
+**A strict check is reliable but narrow.** It sees only what you asked. In our runs, Agno's check of the team passed while the demo's own check failed. Both were right. Agno's check asked if the price tool ran, and it did. Only the second check looked at the period, and the period was wrong.
+
+**A judge is flexible but less certain.** It can accept many forms of a right answer. But it costs one more model call for each case, and it makes mistakes. A judge is weaker still when it scores its own answers. In the demo this happens for the larger model. Without a `model`, Agno takes a judge from OpenAI, and then your data leaves your machine.
+
+**More cases cost more time.** On CPU, one team run takes minutes, so the demo makes only one. That can show that a problem exists, but not how often. The same is true for eight companies: a small change in the score can be chance.
+
+So start with a few cases that you understand, keep their input frozen, and add a case each time you find a new mistake.
+
+## Where to see it
+
+- [Lesson 7](/agno-playground/lessons/7-evals/#print-the-report) runs the report and reads it line by line. [What this report does not tell you](/agno-playground/lessons/7-evals/#what-this-report-does-not-tell-you) lists its limits.
+- [Trace one case](/agno-playground/lessons/7-evals/#trace-one-case) in lesson 7 shows the two model calls behind one score. `make evals` itself writes no traces.
+- [ADR 0002](/agno-playground/reference/decisions/0002-system-one-decision-model-port/) shows how the demo compared two models for the Classifier.
+- Agno docs: [What are Evals?](https://docs.agno.com/evals/overview)

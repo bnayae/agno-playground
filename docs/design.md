@@ -1,6 +1,6 @@
 # Agno Playground: Company Evaluation Demo
 
-Status: accepted design, 2026-12-16. No code yet.
+Status: accepted design, 2026-12-16. Built in milestones M0 to M8.
 
 ## Goal
 
@@ -80,6 +80,7 @@ See [ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md) and [ADR 0002]
 | --- | --- | --- |
 | **System 2**, **Leader** | `qwen3:1.7b` | Thinking on. |
 | **System 2**, **Analysts** | `qwen3:1.7b` | `request_params={"think": False}` to save CPU. Fall back to `qwen2.5:1.5b` (not pulled by default) if bug [#12421](https://github.com/agno-agi/agno/issues/12421) empties answers. |
+| **System 2**, **Scorecard Writer** | `qwen3:1.7b` | No tools, `output_schema`, thinking off. |
 | **System 1**, Classifier | `gemma3:270m` | No tools. Answers typed **Decision Questions** through an `output_schema`. |
 | Embeddings (M5) | `nomic-embed-text` | **Recall** over feedback notes. 768 dimensions. Alias of `hf.co/nomic-ai/nomic-embed-text-v1.5-GGUF:Q8_0` (146 MB). Measured: 4.6 s cold, 0.35 s warm per embedding. `OLLAMA_MAX_LOADED_MODELS=3` keeps it loaded next to qwen3 and gemma3. |
 
@@ -89,7 +90,7 @@ Why these models: they are the smallest that keep each feature. `qwen3:1.7b` has
 
 Ollama turns the output schema into a grammar. It enforces enums, so a Choice answer is always one of its labels. It ignores numeric bounds (`ge`/`le`): gemma gives confidences like `95` or `-1`. The adapter asks one question per call and normalises numbers in code (measured in M2).
 
-Ollama memory tuning: `OLLAMA_CONTEXT_LENGTH=8192` (big enough for tool prompts), `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=2`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0` (halves the context cache). Pod limit `6Gi`: a `tasks`-mode team run peaked at about 3.96 GiB and was OOMKilled at 4Gi.
+Ollama memory tuning: `OLLAMA_CONTEXT_LENGTH=8192` (big enough for tool prompts), `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=3`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0` (halves the context cache). Pod limit `6Gi`: a `tasks`-mode team run peaked at about 3.96 GiB and was OOMKilled at 4Gi.
 
 Model source: Hugging Face GGUF builds, aliased to the short names above ([ADR 0001](adr/0001-local-models-cpu-ollama-in-kubernetes.md)). Measured: both loaded use 2.5 GB; qwen3 answers a short prompt in about 20 s on CPU.
 
@@ -133,9 +134,9 @@ This is the part that is not deterministic, on purpose ([ADR 0003](adr/0003-team
 
 How M3 builds it (agno 3.3.4, `qwen3:1.7b` on CPU):
 
-- The Leader has no `output_schema`. Ollama rejects a JSON schema together with tools (HTTP 400), and `tasks` mode skips agno's `parser_model`. A tool-free **Scorecard Writer** agent (`output_schema`) turns the Leader's text plus each Analyst's reply into a Scorecard draft. Code then clamps scores, removes duplicate dimensions and keeps only the dimensions of Analysts that replied. If no Analyst replied, the Writer scores all three dimensions from the Leader's text alone; `members_called: []` in the reply marks such a Scorecard as not based on tool data, and the M3 `delegation` check fails.
+- The Leader has no `output_schema`. Ollama rejects a JSON schema together with tools (HTTP 400), and `tasks` mode skips agno's `parser_model`. A tool-free **Scorecard Writer** agent (`output_schema`) turns the Leader's text plus each Analyst's reply into a Scorecard draft. Code then clamps scores, removes duplicate dimensions and keeps only the dimensions of Analysts that replied. If no Analyst replied, the Writer scores all six dimensions from the Leader's text alone; `members_called: []` in the reply marks such a Scorecard as not based on tool data, and the M3 `delegation` check fails.
 - A failed team run does not raise in agno: it returns `status=error` with the error text as content. `run_team` raises `TeamRunError`, and the route returns 502.
-- `Team.tool_call_limit` caps the Leader: 3 calls in `coordinate`, 1 in `broadcast`. Since M5 there are six Analysts, so in `coordinate` the Leader can ask at most 3 of them: it must pick ([ADR 0003](adr/0003-team-inside-workflow.md)). One `broadcast` call reaches all six. In `tasks` mode agno applies that limit per iteration, so `max_iterations=4` caps the loop instead (agno's default is 10). Without the cap, one live run delegated all three Analysts 5 times (512 s).
+- `Team.tool_call_limit` caps the Leader: 3 calls in `coordinate`, 1 in `broadcast`. Since M5 there are six Analysts, so in `coordinate` at most 3 of them run, also when the Leader asks for all six ([ADR 0003](adr/0003-team-inside-workflow.md)). One `broadcast` call reaches all six. In `tasks` mode agno applies that limit per iteration, so `max_iterations=4` caps the loop instead (agno's default is 10). Without the cap, one live run delegated all three Analysts 5 times (512 s).
 - In `tasks` mode the Leader gets one more rule: pass the task id to `execute_task` without square brackets. agno prints `Task created: [350d446d]`, and one live run copied the brackets, so no Analyst ran.
 - Each evaluation runs in its own session (`eval-<ticker>-<id>`), because the same Team object also serves chat in AgentOS.
 
@@ -192,7 +193,7 @@ See [ADR 0004](adr/0004-feedback-digest-before-knowledge.md).
    | Ratings without a note | counted in the average | not stored (no text to learn) |
    | Leader | every digest | nothing |
    | Where in the prompt | an instruction line `Feedback Digest (market): …` | a `<relevant_learnings>` block in the system message |
-   | Cost per Analyst run | one SQL query | one embedding call + one vector search |
+   | Cost per Analyst run | two SQL queries | one embedding call + one vector search |
    | Trace evidence | `scripts/verify-m4.sh digest_in_trace` | `scripts/verify-m8.sh learning_in_trace` |
 
    Facts we rely on (agno 3.3.4): `LearningMode.ALWAYS` runs an extraction model call after every run; on qwen3:1.7b it took 130 s and saved invented learnings, so we never use it. AGENTIC's default guidance tells the model to call `search_learnings`/`save_learning`, so a tool-less store must return empty `instructions()`. A save whose title exists returns `True` and writes nothing, so every title holds a note id. A save whose vector write fails (embedder or Postgres down) also returns `True`, so `LearningNoteIndex` checks the row by its title (`name_exists`) and raises, and the page says indexing failed. Agent learning is silently off without `db`. A recall error is logged and swallowed: only the trace proves delivery.
@@ -280,7 +281,7 @@ tests/
 
 - Python 3.12, `uv`, `pytest`, `ruff`, `pyright` strict.
 - Unit tests cover pure logic (schemas, digest building, scoring) with stubbed models.
-- `make smoke` runs the full workflow on one ticker against the cluster.
+- `make smoke` asks the Market Analyst one question through the cluster.
 - `make check` runs lint, type check and unit tests.
 
 ## Agno 3.x facts we rely on

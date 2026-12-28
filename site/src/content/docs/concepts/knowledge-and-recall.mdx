@@ -1,8 +1,48 @@
 ---
 title: "Knowledge and recall"
-description: "How stored knowledge is found and used."
+description: "Three ways to bring saved notes into a prompt: a digest from your own code, a search in Agno Knowledge, and Agno learnings."
 ---
 
-:::caution
-This page is not written yet.
-:::
+A model does not remember earlier runs. If a note from last week must count today, something has to put it into the prompt again. The demo does this in three ways, so that you can compare them. They differ in one question: **who chooses which notes the model reads?**
+
+## What Agno gives you
+
+- **`Knowledge`** stores texts and finds them by meaning. The search by meaning needs an embedding model, which turns a text into numbers, and a vector database, which finds the nearest ones. The demo uses `PgVector`, a table in Postgres.
+- **`LearningMachine`** is built for what an agent learns over time. Its store for learned knowledge uses a `Knowledge` object inside. So it is the same kind of search, with its own rules for saving, grouping and showing the texts.
+- **Instructions from a function** need neither. Your code reads its own table and writes a line of text.
+
+## The three ways side by side
+
+A person rates a [Scorecard](/agno-playground/reference/glossary/) and writes a note. The demo saves this note in three places, and the [Analysts](/agno-playground/reference/glossary/) can get it back in three ways:
+
+| | [Feedback Digest](/agno-playground/reference/glossary/) | [Recall](/agno-playground/reference/glossary/) | [Learnings](/agno-playground/reference/glossary/) |
+| --- | --- | --- | --- |
+| Built with | The demo's own code | Agno `Knowledge` | Agno `LearningMachine` |
+| Which notes can match | Notes on the Analyst's own Dimension. The Leader gets all six digests. | Notes from the same sector, on every Dimension | Notes on the Analyst's own Dimension |
+| Which of them arrive | The 5 newest | The 3 nearest to the task | The 5 nearest to the task |
+| Ratings | The average | No | No |
+| Place in the prompt | System message, in the instructions | User message, in `<references>` | System message, in `<relevant_learnings>` |
+| Who reads it | The Analysts and the Leader | The Analysts | The Analysts |
+| If the store fails | The prompt says `unavailable.` | No block, an error in the log | No block, a line in the log |
+| When it is on | `FEEDBACK_MODE=digest`, the default | In both modes | `FEEDBACK_MODE=learning` |
+
+A [Dimension](/agno-playground/reference/glossary/) is the part of a company that one Analyst studies, such as news or market.
+
+Recall and the learnings both search by meaning. The real difference is the filter in front of the search. For Recall it is the sector, which the [Classifier](/agno-playground/reference/glossary/) chose, so it can be wrong. For learnings it is the Dimension, which the code sets.
+
+## The trade-off
+
+**A digest is easy to predict.** Each digest costs two database queries, and you know exactly what the model will read. But it does not look at the task. When there are many notes, a good old one is lost behind five new ones.
+
+**A search fits the task better, but it hides more.** It needs an embedding call for each Analyst run. The nearest note can still be a bad match, because "nearest" does not mean "near". And when nothing is found, the run looks normal.
+
+[ADR 0004](/agno-playground/reference/decisions/0004-feedback-digest-before-knowledge/) explains why the demo started with the digest: first see how a note reaches the prompt, then let Agno do it.
+
+One limit is the same for all three. A trace proves that a note arrived. It does not prove that the model used it.
+
+## Where to see it
+
+- [Lesson 4](/agno-playground/lessons/4-workflow/#your-own-data-goes-in-through-the-instructions) builds the digest.
+- [Lesson 5](/agno-playground/lessons/5-knowledge/#the-filter-decides-which-notes-count) explains the search and the sector filter.
+- [Lesson 8](/agno-playground/lessons/8-learnings/#a-store-that-only-finds) uses the `LearningMachine` without letting the model save anything.
+- Agno docs: [Knowledge](https://docs.agno.com/knowledge/overview) and [Learning Machines](https://docs.agno.com/learning/overview).

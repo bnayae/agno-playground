@@ -1,8 +1,52 @@
 ---
 title: "Tracing"
-description: "How to see what happened inside a run."
+description: "How Agno records what happened inside a run, where the demo sends it, and what a trace cannot prove."
 ---
 
-:::caution
-This page is not written yet.
-:::
+The answer of an agent does not tell you how the agent got there. A trace does. It shows each model call with its messages, each tool call with its arguments and result, and how long each one took.
+
+## What it is in Agno
+
+Agno uses [OpenTelemetry](https://opentelemetry.io/), a common standard for traces. One call, [`setup_tracing(db=...)`](https://docs.agno.com/tracing/overview), turns it on for all agents, teams and workflows in the program. The call does two things:
+
+- It turns on an instrumentor, a library that creates a span for each run, model call, tool call and workflow step.
+- It writes these spans to your database, where AgentOS reads them for its **Traces** page.
+
+Your agents need no extra code.
+
+## How the demo uses it
+
+The demo wants the same spans in a second place, a local page that needs no account. So it adds a second exporter to the one that Agno made.
+
+```text
+agents, team, workflow
+        │  spans
+        ▼
+one tracer provider, made by setup_tracing
+        ├──► Postgres ──────────► Traces page of AgentOS
+        └──► Aspire dashboard ──► its own web page
+```
+
+| | Postgres | Aspire dashboard |
+| --- | --- | --- |
+| Who set it up | Agno | The demo |
+| When a span arrives | At once, when the span ends | In groups, every few seconds |
+| After a restart | The traces stay | The traces are lost |
+| Good for | A search with SQL, for example by `run_id` | Looking at one run on screen |
+
+The order is important. `setup_tracing` does nothing if the program already has a tracer provider of its own. And AgentOS shows its Traces page as enabled only when Agno's provider is the active one. So the demo lets Agno go first, and then adds to it. [ADR 0005](/agno-playground/reference/decisions/0005-dual-trace-export/) tells how this was found.
+
+## What a trace does not show
+
+- **The output schema.** It goes to Ollama in the field `format`, and the span of the model call does not record this field ([lesson 2](/agno-playground/lessons/2-typed-answers/#follow-the-path)).
+- **The thoughts of the model.** Agno does not read the field in which Ollama returns them ([lesson 1](/agno-playground/lessons/1-agent/#thinking-stays-outside-agno)).
+- **Whether the model used a text.** You can prove that a note arrived in the prompt. You cannot prove that it changed the answer ([lesson 4](/agno-playground/lessons/4-workflow/#follow-the-path)).
+- **Whether an evaluation failed.** A failed evaluation can look finished, because Agno stores the run as completed. Trust the HTTP reply ([lesson 4](/agno-playground/lessons/4-workflow/#make-a-step-fail)).
+
+## The trade-off
+
+Traces hold the full text of the prompts and the answers. This is why they are useful, and also why you must protect them. In this demo the dashboard has no login, because only your own machine can reach it. In a real product, a trace can hold the data of your customers.
+
+The second exporter has a price too. It depends on how Agno sets up its provider, and an upgrade of Agno can change that. So the demo has a test for it, and `scripts/verify-m1.sh` checks that new spans arrive in both places.
+
+[The path of a run](/agno-playground/concepts/path-of-a-run/) explains the names of the spans. Most lessons have a section "Follow the path" that reads a real trace.

@@ -1,8 +1,54 @@
 ---
 title: "Human in the loop"
-description: "How a person can check and approve a run."
+description: "How an Agno run stops, waits in the database for a person, and goes on later, and where to put the pause."
 ---
 
-:::caution
-This page is not written yet.
-:::
+Human in the loop means that a run stops at a fixed point and goes on only after a person decides. In Agno, this is not an open request that waits. The run ends for now, and a second call continues it.
+
+## One mechanism, several places
+
+```text
+first call    ──►  work  ──►  pause: status "paused", run saved in the database
+
+              a person decides, minutes or days later
+
+second call   ──►  load the run  ──►  confirm or reject  ──►  the rest of the work
+```
+
+Because the paused run is a row in the database, no thread waits for the person. The app can even restart in between. A workflow needs a `db` for this. An agent needs one when another request or process continues the run. Your code must keep the ids of the run.
+
+Agno can pause a run in several places. The demo shows two of them:
+
+| | Before a step of a workflow | Before a tool call of an agent |
+| --- | --- | --- |
+| Setting | `HumanReview` on the `Step` | `requires_confirmation` on the tool |
+| Who decides that the run reaches this point | Your code | The model, when it asks for the tool |
+| What the person checks | The work so far | The tool and its arguments |
+| After "no" | By default, the step is skipped and the run goes on | The model is told that the call was rejected, and it answers without the result |
+| In the demo | The [Review](/agno-playground/reference/glossary/), before the step `store` | The price tool of the [Guarded Analyst](/agno-playground/reference/glossary/) |
+
+A yes or no is not the only kind of pause. A tool or a step can also ask the person for missing values. A step can show its output for a check after it has run.
+
+## Where to put the pause
+
+The demo puts the Review after the slow work and just before the only step that writes to its table of evaluations. The person sees the finished [Scorecard](/agno-playground/reference/glossary/), and a "yes" takes no new model call. A pause before the work would leave nothing to judge.
+
+For a tool, put the confirmation on the action that costs something: pay, send, delete. Tools that only read can usually run freely. The price tool of the demo only reads. It asks for a confirmation to show how this works.
+
+## The trade-off
+
+**You get a real stop.** An instruction such as "ask before you pay" is only a request, and a model can ignore it. A confirmation is enforced by code. The tool does not run without it.
+
+**You pay with waiting.** Each pause needs a person who has time, and a page or a message that tells them. If every small action asks, people start to click "yes" without reading.
+
+**You must handle more states.** A run can wait forever, or two people can decide at the same moment. A step can have a `timeout`, but Agno checks it only when somebody continues the run. No clock ends the run by itself. The demo sets no timeout, and it lets only one decision run at a time.
+
+**"Completed" does not mean "approved".** After a rejected Review, the status of the run is `completed` too. Look for the step in the results.
+
+A person is not the only control. A check that needs no person is a [guardrail](/agno-playground/concepts/guardrails/).
+
+## Where to see it
+
+- [Lesson 6](/agno-playground/lessons/6-control/#review-a-workflow-run) has both pauses. [The paused run is a row in the database](/agno-playground/lessons/6-control/#the-paused-run-is-a-row-in-the-database) explains the second call.
+- [Workflows](/agno-playground/concepts/workflows/) says why the saved steps do not run again.
+- Agno docs: [Human in the loop](https://docs.agno.com/hitl/overview) and [Workflows that wait](https://docs.agno.com/workflows/hitl/overview).

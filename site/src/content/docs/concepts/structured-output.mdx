@@ -1,8 +1,53 @@
 ---
 title: "Structured output"
-description: "How a model answer gets a fixed shape."
+description: "How a model's answer becomes a typed object, who checks what, and what no schema can promise."
 ---
 
-:::caution
-This page is not written yet.
-:::
+Text is good for people. Code needs fields with known types. With `output_schema`, an Agno agent returns an object of your own Pydantic class (a Python class that describes and checks data). You give the class to the agent, and the object is in the `content` of the run.
+
+## Three checks, not one
+
+Between the model and your code there are three layers. Each one catches something different.
+
+| Layer | What it does | What gets through |
+| --- | --- | --- |
+| The model server | Ollama turns the schema into rules for the text. In our runs, a label was always one from the list. | Decimal numbers outside your limits |
+| Agno, with Pydantic | Turns the JSON text into your object and checks types and limits. | A failed check: no error is raised, and `content` stays a string |
+| Your code | Checks the type of `content`, and corrects or refuses values. | An answer that is well formed but wrong |
+
+The second row is easy to miss. After a failed check, the run still has the status `completed`. So always test `isinstance(content, YourClass)` before you use a field.
+
+## How the demo uses it
+
+Two agents return typed answers:
+
+- The [Classifier](/agno-playground/reference/glossary/) answers one short question in each call, with a label or a number ([lesson 2](/agno-playground/lessons/2-typed-answers/)).
+- The [Scorecard Writer](/agno-playground/reference/glossary/) turns the texts of the team into a [Scorecard](/agno-playground/reference/glossary/) ([lesson 3](/agno-playground/lessons/3-team/#a-writer-without-tools)).
+
+Both use the same technique: a loose class for the model, and a strict one for the rest of the program.
+
+```text
+model ──► loose draft ──► code corrects it ──► strict object ──► your program
+          any number      cut to the range     a number in the range
+```
+
+The draft asks for a plain number. If it had limits and the model went over them, Pydantic would refuse the whole answer, with all the good fields in it. The code can save it with one small correction.
+
+For the confidence of a Scorecard, the demo avoids the number. The model picks `low`, `medium` or `high`, and the code turns the word into 0.3, 0.6 or 0.9.
+
+## Schema and tools together
+
+The Ollama version in the demo's cluster refuses a request that has both tools and a schema. The [Leader](/agno-playground/reference/glossary/) needs tools to give out work, so it cannot return a Scorecard itself. There are two ways out:
+
+- **A second agent without tools.** The demo does this. Its Writer reads the Leader's text and also the replies of the [Analysts](/agno-playground/reference/glossary/).
+- **Agno's `parser_model`.** You set a second model on the same agent, and it turns the final text into your class. This is less code, but by default this model reads only the final text. If the Leader left something out, it is lost. And in `tasks` mode, a team skips this model.
+
+Both cost one more model call. With another provider you may need neither: the Agno docs say that structured output [works alongside tools](https://docs.agno.com/input-output/structured-output/agent).
+
+## The trade-off
+
+A schema makes an answer easy to use. It does not make it true, and it can hide a problem. A model that must choose from a list always chooses, also when no label fits. In free text it could say "I am not sure". In a typed answer, it can say so only if you give it a place, for example the label `other`.
+
+So use a schema when code reads the answer. Use text when a person reads it, or when another model does: the Analysts of the demo reply to the Leader in text.
+
+To find out how often a typed answer is right, you need an [Eval](/agno-playground/reference/glossary/): see [lesson 7](/agno-playground/lessons/7-evals/).

@@ -1,8 +1,42 @@
 ---
 title: "Why local models"
-description: "Why the demo runs its models on your machine."
+description: "Why the demo runs its models on your machine, what that costs, and what still goes to the internet."
 ---
 
-:::caution
-This page is not written yet.
-:::
+Agno does not care where a model runs. It has [model classes](https://docs.agno.com/models/overview) for many providers, and the model is one argument of the agent. The demo could use a cloud model with a small change in the code. It uses models on your own machine instead, served by Ollama.
+
+## What you get
+
+- **No account and no API key.** You can start each lesson without a payment or a sign-up.
+- **All parts are in view.** The model server is one more part of the system, next to the app and the database. You can read its log and change its settings.
+- **Your prompts stay with you.** No model provider gets them.
+
+Local does not mean offline. The demo asks Yahoo Finance, DuckDuckGo and Hacker News, so the ticker and the search words leave your machine. The demo turns off the telemetry of Agno.
+
+## What it costs
+
+**Quality.** The models must be small enough for a laptop. The demo takes the smallest ones that still have the features it needs: tool calls, thinking and typed answers. They make mistakes that a larger model makes less often. They misread a number, forget a detail in a task, or call no tool. This has one good side for learning: you see early why an app needs checks, limits and traces.
+
+**Memory.** When it is loaded, `qwen3:0.6b` takes about 0.5 GB, and `qwen3:1.7b` about 2 GB. The default is the first one, so that the demo fits next to other work in Docker. For a team it was too weak, so [lesson 3](/agno-playground/lessons/3-team/#switch-to-the-larger-model) switches to the second.
+
+**Speed.** Docker Desktop for Mac cannot give the graphics chip to a container. In the cluster, the models therefore run on the CPU, and one evaluation takes minutes.
+
+## Cluster or your own machine
+
+You can choose where Ollama runs:
+
+| | `cluster` (the default) | `host` |
+| --- | --- | --- |
+| Where Ollama runs | In a pod, on the CPU | Directly on your machine, with its graphics chip if Ollama supports it |
+| What you install | Nothing more | Ollama |
+| System 2 model | `qwen3:0.6b` | `qwen3:1.7b` |
+
+We measured two evaluations each way, all with `qwen3:1.7b`, on a Mac with an M1 Pro and 32 GB. In the pod they took 187 and 110 seconds. With Ollama on the Mac they took 47 and 23 seconds. The machine was busy, so take this as a direction, not as an exact factor. We did not test `host` on other machines.
+
+The Agno code is the same in both cases. Only two settings change: the address of Ollama and the name of the model. [Set up your machine](/agno-playground/start/setup/#choose-where-the-models-run) helps you choose.
+
+## When a cloud model is better
+
+The demo is for learning, so slow and sometimes wrong is acceptable. For a real product, ask what you need most. A strong cloud model would lead the team better, but it needs a key, and your prompts leave your network. You can also mix them, because each agent has its own model: for example, a cloud model for the [Leader](/agno-playground/reference/glossary/) and local models for the [Analysts](/agno-playground/reference/glossary/). The demo looked at this option and did not take it, to keep the models in the cluster.
+
+[ADR 0001](/agno-playground/reference/decisions/0001-local-models-cpu-ollama-in-kubernetes/) and [ADR 0008](/agno-playground/reference/decisions/0008-choose-where-the-models-run/) record the two decisions. [The model inside Agno](/agno-playground/concepts/the-model/) shows which model does which job.
