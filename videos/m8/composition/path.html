@@ -1,0 +1,18 @@
+<style>
+  .flow { display: grid; gap: 22px; }
+  .flow .step { display: grid; grid-template-columns: 460px 1fr; gap: 44px; align-items: center; }
+  .flow .panel { padding: 22px 34px; }
+  .flow .panel h2 { margin: 0; font-size: 38px; }
+  .flow p { font-size: 34px; }
+</style>
+<main>
+  <h1>The path of a learning</h1>
+  <div class="flow">
+    <div class="step" data-cue="You write"><div class="panel"><h2>You</h2></div><p>Write a note in the feedback form</p></div>
+    <div class="step" data-cue="your code saves"><div class="panel"><h2>Your code</h2></div><p>Saves it with a namespace</p></div>
+    <div class="step" data-cue="the leader gives"><div class="panel"><h2>Task</h2></div><p>The text to search with</p></div>
+    <div class="step" data-cue="Agno uses"><div class="panel"><h2>Agno</h2></div><p>Finds the nearest notes in one namespace</p></div>
+    <div class="step" data-cue="adds them to"><div class="panel"><h2>System message</h2></div><p>Holds at most five learnings</p></div>
+  </div>
+  <p style="font-size:36px;color:var(--soft)" data-cue="After the run">The run adds nothing to the store.</p>
+</main>
