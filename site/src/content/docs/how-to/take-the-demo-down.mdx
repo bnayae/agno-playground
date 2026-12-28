@@ -1,8 +1,96 @@
 ---
 title: "Take the demo down"
-description: "Steps to stop and remove the demo."
+description: "Stop the demo and keep your data with make down, or delete the demo and all its data with make nuke."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Goal: stop the demo, and decide what happens to your data.
+
+- **`make down`** stops the demo and keeps the models and your data. This is the usual choice.
+- **`make nuke`** deletes the demo from the cluster, with all its data.
+
+## What each command deletes
+
+| | `make down` | `make nuke` |
+| --- | --- | --- |
+| Running parts: app, Postgres, Aspire, Ollama | Deleted | Deleted |
+| Traces in the Aspire dashboard | Deleted | Deleted |
+| Postgres data: evaluations, feedback, sessions, stored traces | Kept | **Deleted** |
+| Models in the cluster | Kept | **Deleted** |
+| Settings in the cluster | Kept, but the next `make up` resets them | **Deleted** |
+| The key of `make auth-on` | Kept | **Deleted** |
+| Your code and the files in the folder | Kept | Kept |
+| Your choice of [where the models run](/agno-playground/start/setup/#choose-where-the-models-run) | Kept | Kept |
+| Models in Ollama on your own machine | Kept | Kept |
+| Docker images and the local registry `agno-registry` | Kept | Kept |
+
+With both commands, a run that is still working is lost. A run that waits for review survives `make down`, because it is stored in Postgres.
+
+If you chose `host`, Ollama on your machine keeps running. Quit it yourself if you do not need it.
+
+## Stop the demo and keep your data
+
+<Steps>
+
+1. Press Ctrl-C in the terminal where `make ports` runs.
+
+2. Remove the running parts.
+
+   ```bash
+   make down
+   ```
+
+3. Check what is left.
+
+   ```bash
+   make status
+   ```
+
+   You should see `postgres-data` and `ollama-data`, and no Services. Pods can show `Terminating` for a short time.
+
+</Steps>
+
+To go back, run `make up`. By default it also checks the models, so you need the network.
+
+`make up` applies the settings from the files again. A model, team mode or feedback mode that you changed with a command goes back to its default. For lessons 4 to 8, [switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model) again.
+
+## Delete the demo and its data
+
+<Aside type="danger" title="You cannot undo this">
+`make nuke` deletes the namespace `agno-demo` with all evaluations, feedback notes, sessions and stored traces. There is no backup. If you want to keep your data, use `make down`.
+</Aside>
+
+<Steps>
+
+1. Press Ctrl-C in the terminal where `make ports` runs.
+
+2. Start the command.
+
+   ```bash
+   make nuke
+   ```
+
+3. It asks `Delete namespace agno-demo and all data? [y/N]`. Type a small `y` and press Enter. Any other answer stops with `Aborted.` and deletes nothing.
+
+4. Check that the namespace is gone.
+
+   ```bash
+   kubectl --context docker-desktop get namespace agno-demo
+   ```
+
+   You should see an error that ends with `not found`.
+
+</Steps>
+
+`make up` builds a new, empty demo. If the models run in the cluster, it downloads them again.
+
+### Remove the local registry too
+
+The registry is a Docker container outside the cluster. It starts again with Docker. After `make nuke`, you can remove it with the images in it:
+
+```bash
+docker rm -f -v agno-registry
+```
+
+The next `make up` or `make app` creates it again.

@@ -1,8 +1,83 @@
 ---
 title: "Turn on auth"
-description: "Steps to turn on authentication."
+description: "Protect the app with a key, call it with that key, and know which parts stay open."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Goal: the app runs agents and shows data only for requests that carry a key.
+
+AgentOS reads the key from the setting `OS_SECURITY_KEY`. Auth is off by default, because only your own machine can reach the demo. [Lesson 6](/agno-playground/lessons/6-control/#a-key-for-the-whole-app) explains the idea.
+
+## Before you start
+
+`make up` finished without an error, and you are in the `agno-playground` folder.
+
+<Aside type="caution">
+`make auth-on` and `make auth-off` restart the app. A run that is still working is lost. A run that waits for review is safe, because it is stored in Postgres.
+</Aside>
+
+## Steps
+
+<Steps>
+
+1. Turn auth on.
+
+   ```bash
+   make auth-on
+   ```
+
+   This makes a random key and stores it in the cluster, in the Secret `os-security`. You should see `Auth on.` and a command that reads the key. Do not share what that command prints.
+
+2. Open the ports in a second terminal. If `make ports` already runs there, stop it with Ctrl-C first: its connection ended with the old pod.
+
+   ```bash
+   make ports
+   ```
+
+</Steps>
+
+## Check that it worked
+
+Send a request without the key:
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' http://localhost:7777/agents
+```
+
+You should see `401`. Send it again with a script that adds the key:
+
+```bash
+scripts/app-curl.sh -sS -o /dev/null -w '%{http_code}\n' http://localhost:7777/agents
+```
+
+You should see `200`. For your own client, send the header `Authorization: Bearer <key>`.
+
+## What the key protects
+
+| Part | With auth on |
+| --- | --- |
+| `/`, `/health`, `/info`, `/docs`, `/redoc`, `/openapi.json` | Open. They show the app's name, the number of agents and the list of routes, but no runs. |
+| All other AgentOS routes, such as agents, teams, sessions and traces | Need the key |
+| The demo's own routes: `/profile`, `/evaluate`, `/review`, `/feedback` | Need the key |
+| Aspire dashboard, Postgres, Ollama | Not changed: the key is only for the app |
+
+- **Aspire and Postgres stay open while `make ports` runs.** Both hold the questions and the answers. Aspire has no login, and the Postgres password is in the repository.
+- **The review and feedback pages stop working in the browser.** A browser does not send the key. `make review` still works, because it sends the key. The feedback form has no such command: turn auth off to use it.
+- **There is one key for everybody.** Whoever has it can do everything. Agno's docs describe [other ways](https://docs.agno.com/agent-os/security/overview) for users with different rights.
+
+This is not enough to open the demo to a network.
+
+## How long it stays on
+
+Auth stays on after `make up`, `make app` and `make down`. `make nuke` deletes the key, so a new demo starts with auth off.
+
+If you run `make auth-on` again, you get a new key and the old one stops working. A new key does not remove [service account tokens](https://docs.agno.com/agent-os/security/authorization/service-accounts) that somebody made with the old key. They are stored in Postgres and keep working until they expire or are revoked.
+
+## Go back
+
+```bash
+make auth-off
+```
+
+This deletes the key and restarts the app. Stop `make ports` and start it again. The first `curl` command above should now print `200`.
