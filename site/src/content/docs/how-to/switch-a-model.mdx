@@ -1,24 +1,77 @@
 ---
 title: "Switch a model"
-description: "Steps to use a different model."
+description: "Steps to give the agents another Ollama model, from the list of the demo or a new one from Hugging Face."
 ---
 
-:::caution
-This page is not written yet.
-Only the part below is ready.
-:::
+Goal: make the Leader, the Analysts and the Scorecard Writer use another model.
 
-## Which file holds the model
+## Before you start
 
-The model of the agents is the setting `SYSTEM2_MODEL`. Its file depends on [where the models run](/agno-playground/start/setup/#choose-where-the-models-run):
+- `make up` finished without an error.
+- The new model must support tool calls, because the agents use tools.
+- No evaluation runs. `make up` restarts the app, and a running evaluation is lost. A run that waits for review stays in the database.
+
+The model is the setting `SYSTEM2_MODEL`. Its file depends on [where the models run](/agno-playground/start/setup/#choose-where-the-models-run):
 
 | Choice | File | Value now |
 | --- | --- | --- |
 | `cluster` (the default) | `deploy/base/app.yaml` | `qwen3:0.6b` |
 | `host` | `deploy/host/kustomization.yaml` | `qwen3:1.7b` |
 
-`make up` applies the file of your choice and restarts the app.
+`qwen3:0.6b` and `qwen3:1.7b` are both downloaded already. For one of them, skip the next section. To try `qwen3:1.7b` only until the next `make up`, use the commands of [lesson 3](/agno-playground/lessons/3-team/#switch-to-the-larger-model).
 
-The list of models is the same for both: `deploy/base/models.env`. After you add a model there, run `make pull-models`. With `cluster`, it downloads into the pod. With `host`, it downloads into Ollama on your machine. It asks first, and it never replaces a model that you already have.
+## Add a new model
 
-To change where the models run, use `make model-server M=host` or `make model-server M=cluster`. We tested `host` only on a Mac with an M1 Pro.
+The example is `qwen2.5:1.5b`. The README names it as the way out when `qwen3` returns empty answers. We did not test it in the demo, also not whether it accepts the setting `think: false` that the demo sends.
+
+1. Open `deploy/base/models.env`. The list is the same for `cluster` and `host`. Add the model at the end of the line that starts with `MODELS=`, after a space. The form is `<short name>=<source>`:
+
+   ```text
+   qwen2.5:1.5b=hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M
+   ```
+
+2. Download it, about 1 GB.
+
+   ```bash
+   make pull-models
+   ```
+
+   With `cluster`, it downloads into the pod and does not ask. You should see `job/ollama-pull complete`. With `host`, it downloads into Ollama on your machine. It asks first, and it never replaces a model that you already have. Then `ollama list` shows the new name.
+
+## Use the model
+
+1. In the file from the table, set the short name:
+
+   ```yaml
+   SYSTEM2_MODEL: qwen2.5:1.5b
+   ```
+
+2. Apply it. This also puts the [team mode](/agno-playground/how-to/compare-team-modes/) and the [feedback mode](/agno-playground/how-to/switch-feedback-mode/) back to the values in the files.
+
+   ```bash
+   make up
+   ```
+
+3. Check the setting in the new pod.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv SYSTEM2_MODEL
+   ```
+
+   You should see the name of your model.
+
+4. Ask one real question.
+
+   ```bash
+   make smoke
+   ```
+
+   You should see `PASS smoke`: the model called a tool and wrote an answer. This does not prove that it can lead the team. For that, run `make evaluate T=NVDA` and check that `members_called` is not empty. Then discard the run with `make review R=<run_id> D=reject`.
+
+If `make ports` was running, stop it and start it again, because the app has a new pod.
+
+## Go back
+
+Put the old value back in the same file and run `make up`. You can leave the new model in `models.env`: it only takes disk space. If you remove it from the list, run `make pull-models` before `make up`.
+
+[The model inside Agno](/agno-playground/concepts/the-model/) shows which agent uses which model.
