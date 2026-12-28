@@ -461,7 +461,9 @@ EOF
   fi
   if [[ "$feedback" != "$wanted" ]]; then
     STOP="the app in the cluster uses the feedback mode $feedback, not $wanted"
-    echo "ERROR: $STOP. Run make feedback-mode M=$wanted, and run this again." >&2
+    # A new run starts in digest, also when this one stopped at evaluation 3.
+    [[ "$wanted" == digest ]] || echo "This script itself switches the app to $wanted for evaluation 3, but the app does not use it." >&2
+    echo "ERROR: $STOP. Run make feedback-mode M=digest, and run this again." >&2
     return 1
   fi
 }
