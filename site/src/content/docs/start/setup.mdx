@@ -16,7 +16,7 @@ Tested on a clean checkout: not yet.
 ## What you need
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Kubernetes turned on. The Kubernetes context must be `docker-desktop`. The demo was built on the `kind` mode of Docker Desktop Kubernetes.
-- Enough memory for Docker: 8 GB is not enough. The demo's pods reserve about 8.3 GB, and the pods of Kubernetes itself need some too. About 11.7 GB is known to work.
+- Enough memory for Docker: at least 9.6 GiB. The demo's pods reserve 8.25 GiB, Kubernetes itself needs about 0.3 GiB, and each restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work.
 - `git`, `kubectl` and `make`. Some `make` targets also use `curl` and `python3`.
 - [`uv`](https://docs.astral.sh/uv/), only if you want to run `make check` (the lint and unit tests).
 
@@ -31,7 +31,7 @@ Ollama is the program that runs the models. You can choose where it works. You c
 | Where Ollama runs | In a pod in the cluster, on the CPU | Directly on your machine |
 | Good for | Every machine with enough memory for Docker | A Mac with Apple silicon, or a PC with a GPU that Ollama supports. Also a machine where Docker has little memory. |
 | What you install | Nothing else | [Ollama](https://ollama.com/download) |
-| Memory that the demo's pods reserve | About 8.3 GB | About 2.3 GB. Ollama also uses memory of your machine, about 2.7 GB in our test. |
+| Memory that the demo's pods reserve | 8.25 GiB | 2.25 GiB. Ollama also uses memory of your machine, about 2.7 GB in our test. |
 | Model of the agents | `qwen3:0.6b` | `qwen3:1.7b`, which is larger |
 | Used in the lessons | Yes | The lessons have a short note where a command is different. |
 

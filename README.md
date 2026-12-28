@@ -7,7 +7,7 @@ Design: [docs/design.md](docs/design.md). Terms: [docs/GLOSSARY.md](docs/GLOSSAR
 ## Prerequisites
 
 - Docker Desktop with Kubernetes turned on (context `docker-desktop`).
-- Enough memory for Docker: 8 GB is not enough. The pods reserve about 8.3 GB, and Kubernetes itself needs some too. About 11.7 GB is known to work. With `make model-server M=host` the pods reserve about 2.3 GB.
+- Enough memory for Docker: at least 9.6 GiB. The pods reserve 8.25 GiB, Kubernetes needs about 0.3 GiB, and a restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work. With `make model-server M=host` the pods reserve 2.25 GiB.
 - `kubectl`, `make`, `uv` (for `make check`).
 
 Every `make` target and every script in `scripts/` refuses any kube context except `docker-desktop`, and any namespace except `agno-demo`.
