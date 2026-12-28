@@ -1,0 +1,17 @@
+<style>
+  .flow { display: grid; gap: 22px; }
+  .flow .step { display: grid; grid-template-columns: 460px 1fr; gap: 44px; align-items: center; }
+  .flow .panel { padding: 22px 34px; }
+  .flow .panel h2 { margin: 0; font-size: 38px; }
+  .flow p { font-size: 34px; }
+</style>
+<main>
+  <h1>The path of one case</h1>
+  <div class="flow">
+    <div class="step" data-cue="The model under test"><div class="panel"><h2>Model under test</h2></div><p>Answers a question about frozen facts</p></div>
+    <div class="step" data-cue="Your code compares"><div class="panel"><h2>Your code</h2></div><p>Compares two texts, without a model</p></div>
+    <div class="step" data-cue="Then Agno asks"><div class="panel"><h2>Judge</h2></div><p>Gives a score and a reason</p></div>
+    <div class="step" data-cue="stores the result"><div class="panel"><h2>Database</h2></div><p>Keeps one row for each eval</p></div>
+  </div>
+  <p style="font-size:36px;color:var(--soft)" data-cue="Use a check">Use a judge only when many answers can be right.</p>
+</main>
