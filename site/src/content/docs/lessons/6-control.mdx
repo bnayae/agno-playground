@@ -487,7 +487,7 @@ The guardrail reads only the input of the run. It does not see tool results, or 
 
 AgentOS reads the setting `OS_SECURITY_KEY`. If it is set, each request to a protected route needs the header `Authorization: Bearer <key>`. Agno needs the Python package `pyjwt` for this; without it, every request fails.
 
-- **The key also protects your own routes.** `/evaluate`, `/review` and `/feedback` are routes of the demo, and they answer with 401 too. `/health`, `/`, `/info` and `/docs` stay open, so Kubernetes can still check the app.
+- **The key also protects your own routes.** `/evaluate`, `/review` and `/feedback` are routes of the demo, and they answer with 401 too. `/health`, `/`, `/info`, `/docs`, `/redoc` and `/openapi.json` stay open. So Kubernetes can still check the app, and anyone who reaches it can read the list of its routes.
 - **A plain HTML form cannot send the header.** That is why the review page stops working in the browser, while `make review` still works. A real product needs a login in front of such pages.
 - **There is one key for everybody.** All who have it can do everything. For users with different rights, Agno's docs describe other ways in [Security](https://docs.agno.com/agent-os/security/overview).
 

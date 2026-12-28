@@ -67,7 +67,7 @@ You write no code for these. The app has many more: `/docs` lists all of them.
 
 ### With auth on
 
-After `make auth-on`, a request needs the header `Authorization: Bearer <key>`. Without it, the app answers with the status 401, also on the demo's own routes. `/health`, `/`, `/info` and `/docs` stay open. The `make` targets and the scripts send the key for you. A browser form cannot send it, so the review and feedback pages stop working until `make auth-off`. See [Turn on auth](/agno-playground/how-to/turn-on-auth/).
+After `make auth-on`, a request needs the header `Authorization: Bearer <key>`. Without it, the app answers with the status 401, also on the demo's own routes. `/health`, `/`, `/info`, `/docs`, `/redoc` and `/openapi.json` stay open. The `make` targets and the scripts send the key for you. A browser form cannot send it, so the review and feedback pages stop working until `make auth-off`. See [Turn on auth](/agno-playground/how-to/turn-on-auth/).
 
 ## Inside the cluster
 

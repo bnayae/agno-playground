@@ -1,6 +1,6 @@
 # Sourced by scripts that call the app (M6, ADR 0007). Needs KUBECTL (an array) to be set.
 # When `make auth-on` created Secret os-security, app_curl sends its key as a bearer token;
-# otherwise app_curl is plain curl. AgentOS then guards every route but /health.
+# otherwise app_curl is plain curl. AgentOS then guards every route but /health, /, /info and the API docs.
 # The key is never printed. It does show in this machine's process list while curl runs.
 
 APP_AUTH=()
