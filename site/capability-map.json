@@ -220,5 +220,17 @@
     "match": "`LearningMachine`",
     "page": "lessons/8-learnings",
     "section": "A LearningMachine is a set of stores"
+  },
+  {
+    "list": "facts",
+    "match": "`DuckDuckGoTools` methods",
+    "page": "reference/agno-facts",
+    "section": "Toolkits"
+  },
+  {
+    "list": "facts",
+    "match": "\"Culture\" was removed",
+    "page": "reference/agno-facts",
+    "section": "Culture"
   }
 ]

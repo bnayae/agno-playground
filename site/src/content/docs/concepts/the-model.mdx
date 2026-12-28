@@ -1,8 +1,59 @@
 ---
 title: "The model inside Agno"
-description: "How Agno uses a model."
+description: "Which model does which job in the demo, and what Agno sends to a model on each call."
 ---
 
-:::caution
-This page is not written yet.
-:::
+In Agno, a model is one argument of an agent or a team. In this demo, the model only reads text and writes text. Agno does the rest: it builds each request, runs the tools, and keeps the results. So you can change the model and keep the rest of the agent, if the new model supports what the agent needs, such as tool calls.
+
+A model remembers nothing between calls. What it knows about your run is what Agno puts into the request.
+
+## Which model does which job
+
+Every chat model in the demo is an object of Agno's [`Ollama` class](https://docs.agno.com/models/providers/local/ollama/overview). The [System 2](/agno-playground/reference/glossary/) model comes from one setting, `SYSTEM2_MODEL`.
+
+| Job | Model | Thinking |
+| --- | --- | --- |
+| [Leader](/agno-playground/reference/glossary/) of the team | System 2 model | On |
+| [Analysts](/agno-playground/reference/glossary/), and the [Guarded Analyst](/agno-playground/reference/glossary/) | System 2 model | Off |
+| [Scorecard Writer](/agno-playground/reference/glossary/) | System 2 model | Off |
+| [Classifier](/agno-playground/reference/glossary/) | `gemma3:270m` | It has none |
+| Search for [Recall](/agno-playground/reference/glossary/) and [Learnings](/agno-playground/reference/glossary/) | `nomic-embed-text` | It turns text into numbers and writes no text |
+
+The System 2 model is `qwen3:0.6b` by default. It is `qwen3:1.7b` if you [run the models on your own machine](/agno-playground/start/setup/#choose-where-the-models-run). Lessons 3 to 8 also use `qwen3:1.7b`, because the default was too small to lead a team.
+
+## What Agno sends
+
+One request to the model has several parts. Each one comes from a different place in your code.
+
+| Part | Where it is in the request | Lesson that shows it |
+| --- | --- | --- |
+| Role and instructions | System message | [Lesson 1](/agno-playground/lessons/1-agent/#follow-the-path) |
+| Your own data, such as the [Feedback Digest](/agno-playground/reference/glossary/) | System message, as one more instruction | [Lesson 4](/agno-playground/lessons/4-workflow/#your-own-data-goes-in-through-the-instructions) |
+| Learnings | System message, in `<relevant_learnings>` | [Lesson 8](/agno-playground/lessons/8-learnings/#follow-the-path) |
+| The input of the run | User message | [Lesson 1](/agno-playground/lessons/1-agent/#follow-the-path) |
+| Notes from Knowledge (Recall) | User message, in `<references>` | [Lesson 5](/agno-playground/lessons/5-knowledge/#follow-the-path) |
+| Tool requests and results from this run | More messages after the user message | [Lesson 1](/agno-playground/lessons/1-agent/#follow-the-path) |
+| Tool definitions | The field `tools` | [Lesson 1](/agno-playground/lessons/1-agent/#follow-the-path) |
+| Output schema | The field `format` | [Lesson 2](/agno-playground/lessons/2-typed-answers/#how-the-schema-reaches-ollama) |
+
+No single request in the demo has all of these. For example, the Classifier has a schema but no tools.
+
+## Thinking on or off
+
+`qwen3` can write down its thoughts before it answers. This costs time on every call. The demo pays for it only in the Leader, which must decide who works. For all other System 2 agents it sends `think: false`.
+
+There is a catch. Agno does not read the field in which Ollama returns the thoughts. They may help the answer, but you cannot read them in the run or in the trace. [Lesson 1](/agno-playground/lessons/1-agent/#thinking-stays-outside-agno) says more.
+
+## Context length
+
+The context length is the amount of text, counted in tokens, that the model can work with in one call. A token is a word or a part of a word. All the parts in the table above share this space, except the output schema. The thoughts and the answer of the model need space too. Each tool result makes the next request longer.
+
+The demo sends the length itself, with every chat request: `options={"num_ctx": 8192}`. Without it, the Ollama server uses its own default. That default can be too small for the prompts with tools, and it can differ between two servers.
+
+The demo also makes the texts short, so that they fit: `price_trend` returns a summary, not the full price history, and a search for notes returns only a few.
+
+## The trade-off
+
+Because Agno hides the request, you write little code, and it is easy to forget what the model really got. When an answer is strange, read the messages in the [trace](/agno-playground/concepts/tracing/) before you change the model.
+
+To use another model, see [Switch a model](/agno-playground/how-to/switch-a-model/).

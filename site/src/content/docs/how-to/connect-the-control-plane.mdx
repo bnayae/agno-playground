@@ -1,8 +1,67 @@
 ---
 title: "Connect the AgentOS control plane"
-description: "Steps to connect the AgentOS control plane."
+description: "Sign in at os.agno.com, connect it to the app on your machine, and fix a connection that the browser blocks."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Goal: use Agno's web page, [os.agno.com](https://os.agno.com), to chat with the agents on your own cluster and to read their traces.
+
+The control plane is optional. Every lesson also works from the terminal.
+
+## Before you start
+
+- `make up` finished without an error.
+- You need an account to sign in. Agno's [Free plan](https://www.agno.com/pricing) covers a local AgentOS.
+- These steps are for auth off, which is the default. If you turned it on, `make auth-off` is the simple way. It restarts the app, and a run that is still working is lost. Agno's docs say that a connection can also [use the security key](https://docs.agno.com/faq/rbac-auth-failed), but we did not test this.
+- Use Chrome, Edge or Firefox. Your browser connects directly to the app on your machine, and Agno's docs say that [Safari and Brave can block this](https://docs.agno.com/faq/agentos-connection).
+
+<Aside type="caution">
+These steps come from Agno's documentation, checked on 2026-12-28. We did not run them, so your screen can differ.
+</Aside>
+
+## Steps
+
+<Steps>
+
+1. Open the ports, and leave the command running.
+
+   ```bash
+   make ports
+   ```
+
+2. Open [os.agno.com](https://os.agno.com) and sign in.
+
+3. Choose **Connect OS**. One page of Agno's docs calls it **Connect Existing OS**. If you connected an app before, open the AgentOS selector and choose **New AgentOS → Connect**.
+
+4. Select **Local**.
+
+5. Enter `http://localhost:7777` as the endpoint. If you started the ports with `make ports APP_PORT=7778`, use port 7778 here.
+
+6. Name the connection **Local AgentOS** and choose **Connect**.
+
+7. If the browser asks for access to your local network, select **Allow**.
+
+</Steps>
+
+## Check that it worked
+
+Open **Chat**, select **Market Analyst** and ask: "What is the NVDA price trend over the last year?" The answer comes from your own cluster, so it can take some minutes on a CPU. Then open **Traces** and find the run.
+
+[Lesson 1](/agno-playground/lessons/1-agent/#from-the-control-plane) shows what to look for in the trace.
+
+## If it does not connect
+
+| What you see | What to do |
+| --- | --- |
+| `http://localhost:7777/health` does not open in the same browser | Stop `make ports` and start it again. After each restart of the app, the old connection is dead. |
+| The health page opens, but the control plane does not connect | Allow access to the local network in the browser's settings for `os.agno.com`, then reload the page. |
+| The app answers with the status 401 | Auth is on. Run `make auth-off`, then stop `make ports` and start it again. |
+
+<Aside type="danger" title="Do not use a tunnel for this app">
+For browsers that block the connection, Agno's docs also suggest a tunneling service. The demo has no login, so a tunnel would open it to other people. Use another browser instead.
+</Aside>
+
+## Go back
+
+Press Ctrl-C in the terminal of `make ports`. The control plane cannot reach the app any more. The connection **Local AgentOS** is still in the control plane: this step does not remove it. Your sessions and traces stay in Postgres on your cluster.

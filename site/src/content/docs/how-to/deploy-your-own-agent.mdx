@@ -1,8 +1,136 @@
 ---
 title: "Deploy your own agent to the cluster"
-description: "Steps to deploy your own agent to the local cluster."
+description: "Add an Agno agent to the demo app, build the image, and see the agent answer from the cluster."
 ---
 
-:::caution
-This page is not written yet.
-:::
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Goal: your own Agno agent runs in the cluster, next to the agents of the demo.
+
+The pattern is the Market Analyst: a function that returns an `Agent`, and a place in the `agents` list of `AgentOS`. [Lesson 1](/agno-playground/lessons/1-agent/#the-agent-is-a-list-of-settings) explains the main settings.
+
+## Before you start
+
+- `make up` finished without an error.
+- You are in the `agno-playground` folder. The file below is not in the repository: you create it.
+
+<Aside type="caution">
+`make app` restarts the app. An agent or evaluation that is running at that moment is lost. A run that waits for review is safe, because it is stored in Postgres.
+</Aside>
+
+## Steps
+
+<Steps>
+
+1. Create the agent in a new file.
+
+   ```python title="src/agno_demo/support_agent.py"
+   """Support Agent: looks up support tickets."""
+
+   from agno.agent import Agent
+   from agno.db.base import BaseDb
+
+   from agno_demo.config import Settings
+   from agno_demo.models import system2_model
+
+
+   def ticket_status(ticket_id: str) -> str:
+       """Look up the status of a support ticket.
+
+       Args:
+           ticket_id: The ticket number, for example T-100.
+       """
+       return f"{ticket_id} is open and waits for the customer."
+
+
+   def build_support_agent(settings: Settings, db: BaseDb | None) -> Agent:
+       return Agent(
+           id="support-agent",
+           name="Support Agent",
+           model=system2_model(settings, think=False),
+           tools=[ticket_status],
+           instructions=["Always call ticket_status before you answer."],
+           db=db,
+           markdown=True,
+           telemetry=False,
+       )
+   ```
+
+2. In `src/agno_demo/app.py`, import the function.
+
+   ```python
+   from agno_demo.support_agent import build_support_agent
+   ```
+
+3. In the same file, add the agent to the `agents` list of `AgentOS(...)`.
+
+   ```python
+   agents=[
+       build_market_analyst(settings, db),
+       build_guarded_analyst(settings, db),
+       build_support_agent(settings, db),
+   ],
+   ```
+
+4. Build the image, push it and restart the app.
+
+   ```bash
+   make app
+   ```
+
+   You should see `deployment "app" successfully rolled out`.
+
+5. Open the ports in a second terminal. If `make ports` already runs there, stop it with Ctrl-C first: its connection ended with the old pod.
+
+   ```bash
+   make ports
+   ```
+
+</Steps>
+
+## Check that it worked
+
+List the agents:
+
+```bash
+scripts/app-curl.sh -sS http://localhost:7777/agents | python3 -c '
+import json, sys
+for agent in json.load(sys.stdin):
+    print(agent["id"])'
+```
+
+You should see `support-agent` in the list. Now ask it something:
+
+```bash
+scripts/app-curl.sh -sS -m 600 http://localhost:7777/agents/support-agent/runs \
+  -F 'message=What is the status of ticket T-100?' \
+  -F stream=false | python3 -c '
+import json, sys
+run = json.load(sys.stdin)
+for tool in run.get("tools") or []:
+    print(tool["tool_name"], tool["tool_args"], tool["result"])
+print(run.get("content"))'
+```
+
+You should see the call of `ticket_status`, then the answer. The words change from run to run. If there is no `ticket_status` line, the model did not call the tool. Ask again.
+
+## If the app does not start
+
+If the image does not build, read the error in the terminal. If the new pod does not start, `make app` stops after 3 minutes and the old app keeps running. Read the log of the new pod:
+
+```bash
+kubectl --context docker-desktop -n agno-demo logs -l app=app --prefix --tail=50
+```
+
+Each line starts with the name of its pod.
+
+## Go back
+
+Remove your lines from `src/agno_demo/app.py`. Then delete the file and deploy again:
+
+```bash
+rm src/agno_demo/support_agent.py
+make app
+```
+
+This restarts the app again. Stop `make ports` and start it again. The stored runs of your agent stay in Postgres.

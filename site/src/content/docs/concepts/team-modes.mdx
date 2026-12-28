@@ -1,8 +1,50 @@
 ---
 title: "Team modes"
-description: "The ways a team of agents can work."
+description: "How the mode of an Agno team decides who picks the members, who writes the answer, and what ends the run."
 ---
 
-:::caution
-This page is not written yet.
-:::
+An Agno `Team` is a model that leads other agents. The `mode` is one setting of the team, and it decides how much the leading model is free to choose. The same agents can work in every mode.
+
+## A mode is a set of tools and rules
+
+In three of the modes, sharing work is only a tool call: the leading model calls a tool, and the tool starts a member. In `tasks` mode, Agno also runs a loop around the leading model until the task list is done or a limit is reached. The mode decides which tools the leading model gets, and which rules Agno writes into its prompt.
+
+| Mode | Tool for the leading model | Who works | Who writes the answer |
+| --- | --- | --- | --- |
+| `coordinate`, the default | `delegate_task_to_member` | The members it picks, each with its own task | The leading model |
+| `route` | `delegate_task_to_member` | One member. This is a rule in the prompt, not a limit in the code. | That member |
+| `broadcast` | `delegate_task_to_members` | Every member, with the same task | The leading model |
+| `tasks` | Tools for a task list, such as `create_task` and `execute_task` | The members it gives tasks to | The leading model, after a loop |
+
+So a mode is partly a request. In `broadcast`, the code sends the task to every member. But in `coordinate`, the choice of members is only as good as the model that makes it.
+
+## What the demo does
+
+The leading model of the [Evaluation Team](/agno-playground/reference/glossary/) is the [Leader](/agno-playground/reference/glossary/), and its six members are the [Analysts](/agno-playground/reference/glossary/). The setting `TEAM_MODE` chooses `coordinate`, `broadcast` or `tasks`. It does not use `route`, which is meant to give the whole company to one Analyst.
+
+Each mode needs its own brake, because a small model can repeat the same calls:
+
+| Mode | Brake in the demo | One evaluation of NVIDIA |
+| --- | --- | --- |
+| `coordinate` | 3 tool calls | 202 seconds, three Analysts |
+| `broadcast` | 1 tool call | No reply within 600 seconds |
+| `tasks` | 4 rounds of the loop | 376 seconds, all six Analysts |
+
+These are single runs with `qwen3:1.7b` on CPU, from [ADR 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/). Your times will differ. In `tasks` mode, Agno counts `tool_call_limit` again in each round. That is why the demo limits the rounds there, with `max_iterations`.
+
+## The trade-off
+
+- **`coordinate` is flexible, but the choice can be poor.** In our runs for lesson 3, the Leader asked for all six Analysts, and the limit cut the list after three. The result looks like a choice, but it is not one. ADR 0003 still says that the Leader does choose: it was written before we read these traces.
+- **`route` hands everything over.** The run ends with the reply of the member, so the leading model cannot check or improve it. Use it when one member can answer alone.
+- **`broadcast` leaves nobody out, and you pay for everybody.** With `run`, the members work one after the other. With `arun`, Agno starts them together, but they still share one model server.
+- **`tasks` can plan work in several parts.** It also asks the most of the model, which must use the right task ids and know when to stop.
+
+By default, a member does not see the conversation in any mode. It gets only the task that the leading model writes. If a value must be right, let your code pass it to the tools with `dependencies`, as [lesson 3](/agno-playground/lessons/3-team/#use-it-yourself) shows.
+
+If you already know which agents must run, and in which order, you do not need a mode. Use a [workflow](/agno-playground/concepts/workflows/).
+
+## Where to see it
+
+- [Lesson 3](/agno-playground/lessons/3-team/#follow-the-path) follows a `coordinate` run in the trace, and its section [Another team mode](/agno-playground/lessons/3-team/#another-team-mode) switches to `tasks`.
+- [Lesson 7](/agno-playground/lessons/7-evals/#the-reliability-check-reads-the-tool-calls) checks which members the Leader asked.
+- Agno docs: [Delegation](https://docs.agno.com/teams/delegation).

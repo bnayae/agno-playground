@@ -1,8 +1,55 @@
 ---
 title: "Guardrails"
-description: "How checks stop unwanted input or output."
+description: "How an Agno guardrail stops a run before the model is called, what it can see, and what it misses."
 ---
 
-:::caution
-This page is not written yet.
-:::
+A guardrail is a check in code that can stop a run. It needs no person, and it does not ask the model to behave well. In Agno, you give it to an agent or a team in the list `pre_hooks`, and it reads the input before the first model call.
+
+## A hook that is allowed to stop the run
+
+A hook is a function that Agno calls at a fixed point of a run: `pre_hooks` before the model, `post_hooks` after the answer. Only two errors from a hook stop the run, `InputCheckError` and `OutputCheckError`. Agno logs any other error, and the run goes on.
+
+So a guardrail that crashes does not protect you. This is also true for `OpenAIModerationGuardrail`: if OpenAI does not answer, the text goes to the model unchecked. If your own check calls another service, decide what happens when that service is down.
+
+Agno has three ready-made guardrails:
+
+| Guardrail | What it looks for | How |
+| --- | --- | --- |
+| `PromptInjectionGuardrail` | Text that tries to replace the instructions | A list of fixed phrases |
+| `PIIDetectionGuardrail` | Personal data, such as an email address or a card number | Text patterns. It can also mask the data and let the run go on. |
+| `OpenAIModerationGuardrail` | Content that breaks OpenAI's rules | A call to OpenAI, so the text leaves your machine |
+
+All three check the **input**. To check an answer, write a function of your own for `post_hooks` and raise `OutputCheckError`. At that point the model has already run, and the answer can still be in the result.
+
+In both cases, `run` does not raise an error to your code. It returns a run with the status `error`, so look at the status first.
+
+**Use one agent or team object with `run` or with `arun`, not with both.** Agno prepares the guardrails once, for the first of the two that you call. After a first `arun`, a later `run` skips the guardrail with only a warning in the log, and the text reaches the model. The demo is not affected: evaluations use `run` on the shared team, and AgentOS uses `arun` on a new copy for each chat request.
+
+## What the demo does
+
+The [Evaluation Team](/agno-playground/reference/glossary/) and the [Guarded Analyst](/agno-playground/reference/glossary/) both have the `PromptInjectionGuardrail`. It sees less than you may expect:
+
+| Text that reaches a model | Checked? |
+| --- | --- |
+| A chat message to the team or to the Guarded Analyst | Yes |
+| A chat message to the Market Analyst | No |
+| The message that starts an evaluation, with the company name and the [Company Profile](/agno-playground/reference/glossary/) | Yes |
+| The result of a tool, such as a news search | No |
+| Notes from people: the [Feedback Digest](/agno-playground/reference/glossary/), [Recall](/agno-playground/reference/glossary/) and [Learnings](/agno-playground/reference/glossary/) | No |
+| The company description that the [Classifier](/agno-playground/reference/glossary/) reads | No |
+
+The unchecked rows matter most: a web page or a note can hold an instruction too.
+
+## The trade-off
+
+**It is fast and always the same.** The check for prompt injection compares text. It costs no model call.
+
+**It is also simple.** Another wording passes. And a harmless question that holds one of the phrases is stopped. Your own list of phrases can be longer, but then it stops more good questions too.
+
+So treat a guardrail as a first filter, not as a lock. What an agent can do depends on its tools. If a tool pays, sends or deletes, protect the tool itself, with a [confirmation by a person](/agno-playground/concepts/human-in-the-loop/). Then a text that passes the filter still cannot start this tool alone.
+
+## Where to see it
+
+- [Lesson 6](/agno-playground/lessons/6-control/#send-a-text-that-the-guardrail-stops) stops a run and shows that the trace has no model call. [Stop a harmless question](/agno-playground/lessons/6-control/#stop-a-harmless-question) shows the other side.
+- [Lesson 4](/agno-playground/lessons/4-workflow/#use-it-yourself) says why notes from people are input that you do not control.
+- Agno docs: [Guardrails](https://docs.agno.com/guardrails/overview) and [Hooks](https://docs.agno.com/hooks/overview).

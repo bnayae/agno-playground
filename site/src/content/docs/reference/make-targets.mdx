@@ -60,7 +60,7 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 | `make preflight` | Refuse any cluster but docker-desktop; warn on low Docker RAM |
 | `make image-check` | Find out how local images reach the kind node |
 
-- `make preflight` warns when Docker has less than 8 GB. No warning does not mean that you have enough: the demo's pods reserve about 8.3 GB. [Set up your machine](/agno-playground/start/setup/) says more.
+- `make preflight` warns when Docker has less than 8 GB. No warning does not mean that you have enough: the demo needs at least 9.6 GiB. [Set up your machine](/agno-playground/start/setup/) says more.
 - The kind node is the container in which Docker Desktop runs Kubernetes. `make image-check` starts a small test pod on it. You do not need this target to use the demo.
 
 ## Work on this site

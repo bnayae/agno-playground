@@ -1,19 +1,29 @@
 ---
 title: "Run on a small machine"
-description: "Steps to run the demo with less memory."
+description: "Steps to run the demo when Docker has little memory: keep the small model, make room, or move the models out of Docker."
 ---
 
-:::caution
-This page is not written yet.
-Only the part below is ready.
-:::
+Goal: run the demo when Docker has too little memory, or when the `ollama` pod is killed.
+
+## Before you start
+
+Docker needs at least 9.6 GiB for the whole demo. The pods of the demo reserve 8.25 GiB, 6 of them for `ollama`. Kubernetes needs about 0.3 GiB, and each restart of the app needs 1 GiB more for a short time. A Docker with 11.7 GiB is known to work. See how much yours has:
+
+```bash
+docker info --format '{{.MemTotal}}'
+```
+
+The command prints bytes: 9.6 GiB is about 10300000000. If your number is smaller, move the models out of Docker. If it is larger, but a pod still runs out of memory, go to "Make room in Docker".
+
+Do not lower the 6 GiB in `deploy/base/ollama.yaml`. A team run in `tasks` mode was killed at 4 GiB.
 
 ## Move the models out of Docker
 
-The Ollama pod reserves 6 GiB of the memory of Docker. If Docker has too little memory, you can run Ollama directly on your machine. The demo's pods then reserve about 2.3 GB in place of about 8.3 GB. The models still need memory, but outside Docker: about 2.7 GB in our test.
+You can run Ollama directly on your machine. The demo's pods then reserve 2.25 GiB. The models still need memory, but outside Docker. The agents then use the larger model `qwen3:1.7b`. We tested this only on a Mac with an M1 Pro.
 
-1. [Install Ollama](https://ollama.com/download) and start it. Keep its default address, so that only your machine can reach it.
-2. Switch the demo:
+1. If `make ports` runs, stop it with Ctrl-C. It uses the port that your own Ollama needs.
+2. [Install Ollama](https://ollama.com/download) and start it. Keep its default address, so that only your machine can reach it.
+3. Switch the demo. This runs `make up`, which restarts the app, so let a running evaluation finish first.
 
    ```bash
    make model-server M=host
@@ -25,7 +35,7 @@ The Ollama pod reserves 6 GiB of the memory of Docker. If Docker has too little 
    Models run on: host. Saved in deploy/.model-server, so make up keeps it.
    ```
 
-3. Test it with one evaluation. This takes at most 15 minutes.
+4. Test it with one evaluation. This takes at most 15 minutes.
 
    ```bash
    scripts/verify-model-server.sh
@@ -33,6 +43,35 @@ The Ollama pod reserves 6 GiB of the memory of Docker. If Docker has too little 
 
    You should see `PASS reach`, `PASS models` and `PASS evaluate`.
 
-To go back, run `make model-server M=cluster`. The models in the cluster are still there.
+To go back, run `make model-server M=cluster`. If you used the cluster before, its models are still there. If not, they are downloaded now, about 1.9 GB. The agents then use `qwen3:0.6b` again. [ADR 0008](/agno-playground/reference/decisions/0008-choose-where-the-models-run/) says more.
 
-With `host`, the app uses the larger model `qwen3:1.7b`. We tested this option only on a Mac with an M1 Pro. [ADR 0008](/agno-playground/reference/decisions/0008-choose-where-the-models-run/) says more.
+## Make room in Docker
+
+Use these steps when the models stay in the cluster.
+
+1. Look for other work in Docker: pods in other namespaces, and plain containers.
+
+   ```bash
+   kubectl --context docker-desktop get pods -A
+   docker stats --no-stream
+   ```
+
+   Stop what you do not need. You can also raise the memory limit in the [settings of Docker Desktop](https://docs.docker.com/desktop/settings-and-maintenance/settings/).
+
+2. Check that the app uses the small model.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv SYSTEM2_MODEL
+   ```
+
+   `qwen3:0.6b` takes about 0.5 GB when it is loaded, and `qwen3:1.7b` about 2 GB. If you see the larger one, `make up` puts the small one back, unless you changed `deploy/base/app.yaml`. It restarts the app, so let a running evaluation finish first. It also resets the team mode and the feedback mode. The small model was [too weak to lead the team](/agno-playground/lessons/3-team/#switch-to-the-larger-model) in our runs.
+
+3. Close heavy programs, then ask one question.
+
+   ```bash
+   make smoke
+   ```
+
+   You should see `PASS smoke`. On a very busy machine, calls can also time out.
+
+When you do not use the demo, [take it down](/agno-playground/how-to/take-the-demo-down/). If the `ollama` pod is still killed, see [Troubleshooting](/agno-playground/reference/troubleshooting/#oomkilled).

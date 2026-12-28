@@ -1,8 +1,52 @@
 ---
 title: "System 1 and System 2"
-description: "The two roles of models in this demo."
+description: "Two kinds of work for a model, quick labels and slow reasoning, and why the demo keeps them apart."
 ---
 
-:::caution
-This page is not written yet.
-:::
+Some questions need a label. Others need a search, some thought and an explanation. The demo gives these two kinds of work to two kinds of agent, and calls them [System 1 and System 2](/agno-playground/reference/glossary/).
+
+These names are not part of Agno. For Agno, both are a normal `Agent`. What makes the split easy is that each agent has its own `model` argument, so one program can use several models.
+
+## The two kinds of work
+
+| | System 1 | System 2 |
+| --- | --- | --- |
+| Task | Answer a fixed question | Work on an open task |
+| Answer | A label or a number, with a confidence | Mostly text, with reasons |
+| Tools | None | Usually |
+| In the demo | The [Classifier](/agno-playground/reference/glossary/) | The [Leader](/agno-playground/reference/glossary/), the [Analysts](/agno-playground/reference/glossary/), the [Guarded Analyst](/agno-playground/reference/glossary/) and the [Scorecard Writer](/agno-playground/reference/glossary/) |
+| Model | `gemma3:270m` | `qwen3` |
+
+The Scorecard Writer is a special case. It has no tools and gives a typed answer, but it must read long texts and write reasons. So it belongs to System 2.
+
+In an evaluation, System 1 works first. It turns facts about a company into the [Company Profile](/agno-playground/reference/glossary/), four short answers. The Leader then reads this profile, and System 2 does the slow part.
+
+## A role, not a model
+
+The code that needs a System 1 answer does not know which model gives it. It sees only a small interface, the [Decision Model](/agno-playground/reference/glossary/):
+
+```text
+evidence            ──►  Decision Model  ──►  Decisions
+Decision Questions       (any model)          (answer + confidence)
+```
+
+A [Decision Question](/agno-playground/reference/glossary/) asks for one label from a list, or for a number in a range. The idea comes from Jev, a hosted product. The demo copies the shape of its interface, not the model, because a hosted model cannot run in the cluster. [ADR 0002](/agno-playground/reference/decisions/0002-system-one-decision-model-port/) has the details.
+
+This interface made a fair [Eval](/agno-playground/reference/glossary/) possible. Both models answered the same question, the sector of eight companies, through the same code:
+
+| Model | Right answers | Average time for each question, on CPU |
+| --- | --- | --- |
+| `gemma3:270m` | 4 of 8 | 4.3 s |
+| `qwen3:1.7b` | 8 of 8 | 2.5 s |
+
+This is one run. The average time of `gemma3:270m` includes one slow call of 21 seconds; without it, `gemma3:270m` was faster. The important difference is the number of right answers. In four other runs, `gemma3:270m` got between 1 and 5 of 8 right, and `qwen3:1.7b` got 8 each time. Eight questions are few, but they show why you should measure before you choose. [Lesson 7](/agno-playground/lessons/7-evals/) runs this Eval.
+
+## The trade-off
+
+Two roles give you short prompts, answers that code can check, and the freedom to change one model without the other. They also give you two models to load, to check and to keep in memory.
+
+There is one more risk. The confidence of System 1 does not tell you when it is wrong. In the Eval above, both models gave a confidence of 1.00 every time, also for the wrong answers of `gemma3:270m`. And the next steps build on its answer: a wrong sector means that the Analysts get the notes of the wrong sector ([lesson 5](/agno-playground/lessons/5-knowledge/#the-filter-decides-which-notes-count)).
+
+The demo keeps `gemma3:270m` as its Classifier, because the goal is to show an app with two models, not to get the best score. In your own app, one model for both roles can be the better choice.
+
+[Lesson 2](/agno-playground/lessons/2-typed-answers/#a-small-model-for-small-questions) shows the Classifier at work.

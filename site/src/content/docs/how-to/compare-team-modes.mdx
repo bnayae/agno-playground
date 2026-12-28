@@ -1,8 +1,75 @@
 ---
 title: "Compare team modes"
-description: "Steps to compare the team modes."
+description: "Steps to evaluate one company in the modes coordinate, tasks and broadcast, and to read the difference in the reply and the trace."
 ---
 
-:::caution
-This page is not written yet.
-:::
+Goal: evaluate one company in three [team modes](/agno-playground/concepts/team-modes/) and see what changes.
+
+## Before you start
+
+- The app uses `qwen3:1.7b`. If not, [switch to it](/agno-playground/lessons/3-team/#switch-to-the-larger-model): with `qwen3:0.6b`, the Leader gave no work to any Analyst in our runs.
+- Each switch restarts the app. A running evaluation is then lost, so wait for the end of each one. A run that waits for review stays in the database.
+- Do not run `make up` between the steps. It puts `TEAM_MODE` and the model back.
+
+## Run the three modes
+
+1. Start with `coordinate`, the mode that the demo deploys.
+
+   ```bash
+   make evaluate T=NVDA
+   ```
+
+   Note `members_called` and the line `took ... s`. Then reject the run, so that the Scorecard is not saved. Use its own `run_id`:
+
+   ```bash
+   make review R=<run_id> D=reject
+   ```
+
+2. Switch to `tasks`.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"TEAM_MODE":"tasks"}}'
+   kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+   kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+   ```
+
+   Check it. You should see `tasks`:
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv TEAM_MODE
+   ```
+
+   Evaluate and reject again, with the two commands of step 1.
+
+3. Optional: do step 2 again with `broadcast`. If the models run in the pod, expect no reply: our test took more than 600 seconds. You then see `curl: (28) Operation timed out`, but the app still works on the run.
+
+## Read the difference
+
+Run `make ports` in a second terminal, and open `http://localhost:18888/traces`. Compare the newest `Evaluation_Workflow.run` traces, below `Evaluation_Team.run`.
+
+| Mode | `members_called` | Trace | Our time on CPU |
+| --- | --- | --- | --- |
+| `coordinate` | At most three | One `delegate_task_to_member` for each Analyst | 202 s |
+| `tasks` | Those that got a task: all six in our run | `create_task`, then `execute_task` or `execute_tasks_parallel` | 376 s |
+| `broadcast` | All six, if it ends in time | One `delegate_task_to_members` | Over 600 s |
+
+The times are single runs with `qwen3:1.7b`, from [ADR 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/).
+
+- In `coordinate`, the demo stops the Leader after three Analysts. So three names do not prove that it chose them. The first `Ollama.invoke` of the Leader shows whom it asked.
+- More Analysts give more Dimensions in the Scorecard. That does not make the scores right.
+- The model answers differently each time, so one run for each mode is not a measurement.
+- The trace of a `broadcast` run that did not finish can be incomplete.
+
+## Go back
+
+Stop `make ports` with Ctrl-C first, because the app gets a new pod. The restart also ends a `broadcast` run that still works.
+
+```bash
+kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"TEAM_MODE":"coordinate"}}'
+kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+```
+
+`printenv TEAM_MODE`, as in step 2, should now show `coordinate`.
+
+If you switched the model for this page, put it back too, with the last three commands of [Switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model). With `host`, keep `qwen3:1.7b`.

@@ -1,8 +1,55 @@
 ---
 title: "Workflows"
-description: "How a workflow runs steps in order."
+description: "How an Agno workflow keeps the order of the work in your code, and why the demo puts a free team inside fixed steps."
 ---
 
-:::caution
-This page is not written yet.
-:::
+An Agno `Workflow` is a list of steps, and your code fixes their order. That is the difference from a [team](/agno-playground/concepts/team-modes/), where a model decides what happens next. The question behind both is the same: who controls the run?
+
+## Steps, and what can be inside
+
+A `Step` can run a Python function, an agent, a team or another workflow. A function step can read the input of the workflow and the outputs of all earlier steps. An agent, a team or a nested workflow gets only the output of the step before it as its message. In the first step, it gets the input of the workflow.
+
+A fixed order does not mean one straight line. Agno has blocks for other shapes:
+
+| Block | What it does |
+| --- | --- |
+| `Parallel` | Runs several steps at the same time |
+| `Condition` | Runs steps only when a check is true |
+| `Loop` | Repeats steps until a check says stop, or a maximum is reached |
+| `Router` | Chooses which steps run next |
+
+The demo uses none of these four. Three plain steps are enough for it.
+
+## What the demo does
+
+The [Evaluation Workflow](/agno-playground/reference/glossary/) is fixed outside and free inside:
+
+```text
+Evaluation Workflow            your code decides
+├── classify                   always runs first
+├── evaluate
+│   ├── Evaluation Team        the Leader decides which Analysts work
+│   └── Scorecard Writer       always runs after the team
+└── store                      waits for a person, then saves
+```
+
+The rule behind this is simple. Work that must always happen is code: classify the company, ask a person, save the result. A judgement is left to a model. Here, the model decides which [Analysts](/agno-playground/reference/glossary/) can help with this company.
+
+[ADR 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/) compares this with the two simpler designs. With only a team, the [Leader](/agno-playground/reference/glossary/) would also decide whether to classify or to save, and it could skip a step without an error. With only a workflow, every Analyst would always run, and no model would choose anything.
+
+## The trade-off
+
+**You get a run that you can predict.** The same steps come in the same order, so you can test each one alone. Agno also stores the outputs of the finished steps. That is why a run can [wait for a person](/agno-playground/concepts/human-in-the-loop/) and go on later without repeating the slow part.
+
+**You lose the ability to adapt.** A workflow does only what you planned. If a company needs an extra step, no model can add it. You must write it.
+
+**A fixed order does not mean a safe result.** By default, when a step raises an exception, Agno tries it again up to three times. Then it notes the error, runs the next step and reports the run as completed. This helps when a step is optional. It is wrong when the next step saves the result. So the steps of the demo catch their own errors and stop the run themselves, and the demo looks at the result of each step, not at the status of the run.
+
+A good first question for your own design is: "What happens if this part is skipped?" If the answer is "the result is wrong", make it a step. If the answer is "it depends on the case", an agent or a team can decide.
+
+## Where to see it
+
+- [Lesson 4](/agno-playground/lessons/4-workflow/#a-workflow-is-a-list-of-steps) builds the workflow, and [Make a step fail](/agno-playground/lessons/4-workflow/#make-a-step-fail) shows the status that you cannot trust.
+- [Lesson 3](/agno-playground/lessons/3-team/) shows the team that runs inside the step `evaluate`.
+- [Lesson 6](/agno-playground/lessons/6-control/#a-workflow-can-wait-before-a-step) adds the pause before `store`.
+- Agno docs: [What are Workflows?](https://docs.agno.com/workflows/overview) and [Workflow patterns](https://docs.agno.com/workflows/workflow-patterns/overview).

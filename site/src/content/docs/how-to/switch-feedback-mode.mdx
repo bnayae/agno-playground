@@ -1,8 +1,73 @@
 ---
 title: "Switch feedback mode"
-description: "Steps to change how feedback reaches the agents."
+description: "Steps to change how your feedback reaches the Analysts: as a Feedback Digest or as Agno learnings."
 ---
 
-:::caution
-This page is not written yet.
-:::
+Goal: choose whether the Analysts read your notes as a [Feedback Digest](/agno-playground/reference/glossary/) or as [Learnings](/agno-playground/reference/glossary/).
+
+| Mode | What an Analyst gets |
+| --- | --- |
+| `digest` (the default) | The average rating and the five newest notes of its Dimension |
+| `learning` | Up to five notes of its Dimension that are nearest to its task, found by Agno's `LearningMachine` |
+
+In `digest` mode the Leader reads the digests too. In `learning` mode it gets no notes. [Recall](/agno-playground/reference/glossary/) stays on in both modes, so a note can also appear in a `<references>` block. [Lesson 8](/agno-playground/lessons/8-learnings/#digest-and-learnings-side-by-side) compares the two.
+
+## Before you start
+
+- The app uses `qwen3:1.7b`. If not, [switch to it](/agno-playground/lessons/3-team/#switch-to-the-larger-model): with `qwen3:0.6b`, the Leader gave no work to any Analyst in our runs.
+- You rated an evaluation and wrote a note, as in [lesson 4](/agno-playground/lessons/4-workflow/#rate-an-evaluation). Without a note, there is nothing to find. The demo saves each note for both modes, so old notes work too.
+- No evaluation runs. The switch restarts the app, and a running evaluation is lost. A run that waits for review stays in the database, and so do your notes.
+
+## Switch
+
+1. Stop `make ports` with Ctrl-C if it runs, because the app gets a new pod.
+2. Switch the mode.
+
+   ```bash
+   make feedback-mode M=learning
+   ```
+
+   You should see `successfully rolled out`, and then a line that starts with `FEEDBACK_MODE=learning.`
+
+3. Check the mode in the new pod.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv FEEDBACK_MODE
+   ```
+
+   You should see `learning`.
+
+## See it in a trace
+
+1. Evaluate a company. It can be another one than you rated: neither mode filters the notes by company.
+
+   ```bash
+   make evaluate T=NVDA
+   ```
+
+2. Run `make ports` in a second terminal, and open `http://localhost:18888/traces`.
+3. Open the newest `Evaluation_Workflow.run`. Click the first `Ollama.invoke` below the Analyst whose Dimension you rated, for example `Market_Analyst.run`.
+4. Read the system message, `llm.input_messages.0.message.content`:
+
+   | Mode | What you should see |
+   | --- | --- |
+   | `digest` | A line that starts with `Feedback Digest (market):` |
+   | `learning` | A block that starts with `<relevant_learnings>`, and no digest line |
+
+5. The run waits for a review. Save it with `D=approve`, or discard it:
+
+   ```bash
+   make review R=<run_id> D=reject
+   ```
+
+If the Analyst is not in the trace, the Leader did not ask it in this run. Evaluate again. If it is there without the block, look for an `ERROR` or `WARNING` with `make logs C=app`: a search that fails does not stop the run.
+
+## Go back
+
+Stop `make ports` with Ctrl-C first.
+
+```bash
+make feedback-mode M=digest
+```
+
+`make up` also goes back to `digest`, because it applies the value in `deploy/base/app.yaml`. With `cluster`, `make pull-models` does the same, at the next restart of the app. To keep `learning`, set `FEEDBACK_MODE: learning` in that file.

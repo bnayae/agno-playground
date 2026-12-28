@@ -7,7 +7,7 @@ Design: [docs/design.md](docs/design.md). Terms: [docs/GLOSSARY.md](docs/GLOSSAR
 ## Prerequisites
 
 - Docker Desktop with Kubernetes turned on (context `docker-desktop`).
-- Enough memory for Docker: 8 GB is not enough. The pods reserve about 8.3 GB, and Kubernetes itself needs some too. About 11.7 GB is known to work. With `make model-server M=host` the pods reserve about 2.3 GB.
+- Enough memory for Docker: at least 9.6 GiB. The pods reserve 8.25 GiB, Kubernetes needs about 0.3 GiB, and a restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work. With `make model-server M=host` the pods reserve 2.25 GiB.
 - `kubectl`, `make`, `uv` (for `make check`).
 
 Every `make` target and every script in `scripts/` refuses any kube context except `docker-desktop`, and any namespace except `agno-demo`.
@@ -16,7 +16,7 @@ Every `make` target and every script in `scripts/` refuses any kube context exce
 
 ```bash
 make up       # build the app image; deploy Postgres, Ollama (+ models), Aspire, app; wait
-make verify   # run the M0 and M1 checks: all lines should say PASS (takes a few minutes)
+make verify   # run the M0 to M8 checks: all lines should say PASS (slow: real model runs)
 make ports    # port-forward to localhost; Ctrl-C stops
 ```
 
@@ -110,6 +110,9 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | `make video-takes L=m1`            | Record the screen takes of a lesson video. See [videos/README.md](videos/README.md).              |
 | `make videos L=m1`                 | Build a lesson video and its captions in `videos/out/`.                                           |
 | `make videos-check L=m1`           | Measure a built video: length, size, format, sound, captions.                                     |
+| `make docs`                        | Build the learning site into `site/dist`.                                                         |
+| `make docs-dev`                    | Serve the learning site on your machine while you edit it.                                        |
+| `make docs-check`                  | All checks of the learning site: types, samples, links, map and videos.                           |
 | `make docs-videos`                 | Copy the built videos into the learning site.                                                     |
 | `make status`                      | Pods, PVCs, services.                                                                             |
 | `make logs C=<name>`               | Follow logs of a deployment or job.                                                               |
@@ -119,7 +122,7 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 
 ## Telemetry
 
-Agno telemetry (to `os-api.agno.com`, outside your network) is off: `telemetry=False` in code, and `AGNO_TELEMETRY=false` in `deploy/base/app.yaml`. `make verify` checks it (`telemetry_off`).
+Agno telemetry (to `os-api.agno.com`, outside your network) is off: `telemetry=False` in code, and `AGNO_TELEMETRY=false` in `deploy/base/app.yaml`. `make verify` checks it (`telemetry_off`). The npm scripts of the learning site turn Astro telemetry off with `ASTRO_TELEMETRY_DISABLED=1`.
 
 ## Models
 

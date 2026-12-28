@@ -1,8 +1,301 @@
 ---
 title: "Troubleshooting"
-description: "Common problems and how to fix them."
+description: "Error texts of the demo, each with its cause and its fix: downloads, memory, ports, empty answers, missing Analysts and HTTP 401."
 ---
 
-:::caution
-This page is not written yet.
-:::
+Search this page for the error text that you see. Each entry has the symptom as its heading, then the cause and the fix. Each lesson also has a section "If it fails" for its own steps.
+
+Not sure where to start? These two commands show the state of the pods and the log of the app:
+
+```bash
+make status
+make logs C=app
+```
+
+Several fixes restart the app. A running evaluation is then lost. A run that waits for review stays in the database. After a restart, stop `make ports` with Ctrl-C and start it again. `make up` also puts the model, the team mode and the feedback mode back to the values in the files.
+
+## Start and download
+
+### `http: no Location header in response`
+
+**Cause:** Ollama cannot download some small files from Hugging Face ([Ollama issue 20912](https://github.com/ollama/ollama/issues/20912)).
+
+**Fix:** The demo works around this. The job `ollama-pull` has a first step, `small-files`, that sends these files to Ollama before the normal download. If the job still fails with this error, your copy of the demo may be older than this fix. Get the newest version and run the job again. Your own edits in `deploy/` can conflict with `git pull`.
+
+```bash
+git pull
+make pull-models
+make up
+```
+
+If it still fails, `make pull-models` prints the end of both logs: `first step, small-files:` and then `main step:`. A line that starts with `WARN` shows which model has a problem. This command prints the full log of the first step, for every try:
+
+```bash
+kubectl --context docker-desktop -n agno-demo logs -l job-name=ollama-pull -c small-files --tail=-1 --prefix
+```
+
+With `host`, you can see the error once, and then `The normal download failed. Sending the small files to Ollama first, then trying again.` This is normal. It is a problem only if the command stops with `ERROR`.
+
+### `field is immutable`
+
+`make up` also prints `The pull job or its model list changed: run make pull-models, then make up`.
+
+**Cause:** You edited `deploy/base/models.env`, or you got a newer version of the demo. Kubernetes does not let a job change after it was created.
+
+**Fix:** Run the two commands. The first one deletes the old job and makes a new one. The models that you have stay.
+
+```bash
+make pull-models
+make up
+```
+
+With `cluster`, `make pull-models` also applies the settings from `deploy/base/app.yaml`, so a model or a mode that you set by hand is gone after the next restart.
+
+### `job/ollama-pull FAILED`
+
+**Cause:** The download failed in five tries. Below the message you see the end of the log of the first step, and then of the main step. Often it is the network, or a wrong source in `deploy/base/models.env`.
+
+**Fix:** Correct the cause, then run `make pull-models`.
+
+### An `ollama-pull` pod shows `Error`
+
+**Cause:** One try of the download failed. Each new try is a new pod, and the failed ones stay in the list of `make status`.
+
+**Fix:** If one `ollama-pull` pod is `Completed`, the download worked and you need to do nothing. `make pull-models` removes the old pods.
+
+### `job/ollama-pull did not finish within 15m`
+
+**Cause:** The network is slow. The job itself still runs.
+
+**Fix:** Follow it with `make logs C=ollama-pull`. When it is complete, run `make up` again.
+
+### `timed out waiting for the condition`
+
+**Cause:** A pod was not ready in time. `make up` waits 20 minutes for all parts. A command that restarts the app waits 3 to 5 minutes for the new pod.
+
+**Fix:** Run `make status`. If a pod is `Pending`, see [Insufficient memory](#insufficient-memory). If the `app` pod shows `Error` or `CrashLoopBackOff`, read `make logs C=app`: a wrong `TEAM_MODE` or `FEEDBACK_MODE`, for example, stops the app at its start. If an image is still downloading, wait and run `make up` again.
+
+### `context 'docker-desktop' not found in kubeconfig`
+
+**Cause:** Kubernetes is off in Docker Desktop.
+
+**Fix:** Turn it on in the settings of Docker Desktop, wait until it runs, and try again.
+
+### `agno-registry is not answering on localhost:5001`
+
+**Cause:** The local image registry, a plain Docker container, did not start.
+
+**Fix:** Read its log with `docker logs agno-registry`, then run `make up` again.
+
+## Memory and speed
+
+### `Insufficient memory`
+
+A pod stays `Pending`, and this text is in its events:
+
+```bash
+kubectl --context docker-desktop -n agno-demo get events --field-selector reason=FailedScheduling
+```
+
+**Cause:** The pod wants to reserve more memory than Docker has left. The whole demo needs at least 9.6 GiB. During a restart of the app, the old and the new pod run together, so the new `app` pod can be the one that waits. `make` warns only below 8 GiB. So you can have too little memory and see no warning.
+
+**Fix:** Give Docker more memory, or move the models out of Docker: [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/).
+
+### `OOMKilled`
+
+The `ollama` pod restarts, and this command shows `OOMKilled` with exit code 137:
+
+```bash
+kubectl --context docker-desktop -n agno-demo describe pod -l app=ollama
+```
+
+An evaluation can fail at the same moment with `Server disconnected`.
+
+**Cause:** The memory ran out. This can happen below the pod's own limit of 6 GiB, when other containers fill the memory of Docker. Linux then stops a big process, and Ollama is often the biggest.
+
+**Fix:** Kubernetes starts the pod again by itself. Before you repeat the run, look for other work in Docker and stop it:
+
+```bash
+kubectl --context docker-desktop get pods -A
+docker stats --no-stream
+```
+
+If it happens again, follow [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/).
+
+### `classifier failed: … timed out`
+
+**Cause:** The Classifier has 15 seconds for each answer. The first call after `make up` or `make app` can take longer, because the model is not in memory yet. The Ollama pod also unloads a model after 30 minutes without use. A busy machine is the other cause.
+
+**Fix:** Run the command again. If it fails again, close heavy programs.
+
+### `curl: (28) Operation timed out`
+
+`make evaluate` then also prints `Expecting value: line 1 column 1 (char 0)`, because it got no JSON.
+
+**Cause:** `make evaluate` waits at most 600 seconds. The machine is too busy, or the team mode is `broadcast`, which runs all six Analysts.
+
+**Fix:** Close heavy programs. Check the mode, and [put `coordinate` back](/agno-playground/how-to/compare-team-modes/#go-back) if you changed it:
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv TEAM_MODE
+```
+
+The app still works on the old run. Wait for it, or run `make app`: this builds the app again and restarts it, which ends the run.
+
+## Ports
+
+### `WARN: port 7777 is already in use`
+
+The same warning exists for port 18888.
+
+**Cause:** Another program, or another `make ports`, uses the port.
+
+**Fix:** Press Ctrl-C, and choose another port. For the app, port 7777:
+
+```bash
+make ports APP_PORT=7778
+```
+
+For Aspire, port 18888:
+
+```bash
+make ports ASPIRE_UI_PORT=18898
+```
+
+To change both, put both settings in one command.
+
+### `address already in use`
+
+**Cause:** `make feedback` needs port 7777, and `make ports` often has it already.
+
+**Fix:** Open `http://localhost:7777/feedback/<run_id>` in the browser yourself, or run `make feedback R=<run_id> APP_PORT=7778`.
+
+`make ports` also needs 5432 (Postgres) and 11434 (Ollama). It does not warn you about these two, and they have no setting. Stop your own Postgres or Ollama first. With `host`, keep your Ollama: `make ports` does not use 11434 then.
+
+### `Empty reply from server`
+
+You can also see `Failed to connect`, or a page that does not load.
+
+**Cause:** The app got a new pod, and `make ports` still uses the old one.
+
+**Fix:** Stop `make ports` with Ctrl-C and start it again.
+
+## Answers of the model
+
+### `FAIL smoke: empty answer or no tool call`
+
+**Cause:** Read the text after the colon. Without a `run_id` in it, the request itself failed: read `make logs C=app`. With a `run_id`, there are three cases: the run failed, the model called no tool, or its answer was empty. In a failed run, `content` holds the start of the error. One known cause of an empty answer from `qwen3` is [Agno issue 12421](https://github.com/agno-agi/agno/issues/12421).
+
+**Fix:** If the run failed, correct that error first. If not, run `make smoke` again. If the answer stays empty, [switch the model](/agno-playground/how-to/switch-a-model/) to `qwen2.5:1.5b`. We did not test that model in the demo.
+
+### `"members_called": []`
+
+`scripts/verify-m3.sh` says `FAIL delegation: Leader called no Analyst`.
+
+**Cause:** The Leader answered without its team, so the scores do not come from any tool data. In our runs, `qwen3:0.6b` did this.
+
+**Fix:** Check the model:
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv SYSTEM2_MODEL
+```
+
+If it is `qwen3:0.6b`, [switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model). `make up` puts the small one back, but not with `host`. If the model is right, evaluate again.
+
+### An Analyst is missing from the run
+
+`scripts/verify-m4.sh` can say `no Market Analyst model span`, and `scripts/verify-m8.sh` can ask `did the Leader ask the Market Analyst?`
+
+**Cause:** The Leader chooses the Analysts, and in `coordinate` mode at most three of the six run.
+
+**Fix:** Evaluate again, or run the script again. To reach all six, try the mode `tasks`: [Compare team modes](/agno-playground/how-to/compare-team-modes/).
+
+### `recall needs one sector`
+
+The full text is `classifier gave NVDA '…' vs AMD '…'; recall needs one sector`. In your own runs, the symptom is a missing `<references>` block.
+
+**Cause:** Recall finds only notes of the same sector. The Classifier is a very small model, and it gave the two companies different sectors.
+
+**Fix:** Run the script or the evaluation again. You cannot set the sector by hand. [Lesson 5](/agno-playground/lessons/5-knowledge/#the-filter-decides-which-notes-count) explains the filter.
+
+### `team run failed` or `scorecard writer failed`
+
+**Cause:** The text after it is the start of the real error. `Server disconnected` can mean that Ollama was stopped: see [OOMKilled](#oomkilled). `Potential jailbreaking or prompt injection detected.` comes from the [guardrail](/agno-playground/concepts/guardrails/).
+
+**Fix:** Correct that cause, then evaluate again.
+
+### `unknown ticker, or Yahoo returned no data`
+
+**Cause:** Yahoo Finance has no company for this ticker. With `Yahoo Finance unavailable`, the app could not get data from Yahoo at all.
+
+**Fix:** Use the symbol from Yahoo Finance, for example `BRK-B`. For the second text, check your network and try again.
+
+## Review and sign-in
+
+### `Authorization header required`
+
+The review page, the feedback form or a `curl` command gets HTTP 401, but `/health` works.
+
+**Cause:** Sign-in is on, from `make auth-on`. The `make` targets send the key, but a page in your browser cannot. `make up` does not turn it off.
+
+**Fix:** Turn it off, then start `make ports` again:
+
+```bash
+make auth-off
+```
+
+To keep it on, review with `make review`, which sends the key. The feedback form has no such command. [Turn on auth](/agno-playground/how-to/turn-on-auth/) has more.
+
+### `Invalid authentication token`
+
+**Cause:** Your client sends a wrong key. Each `make auth-on` makes a new key, so an old one stops working.
+
+**Fix:** Read the current key with this command, and do not share what it shows. Do not run `make auth-on` again: it makes another new key.
+
+```bash
+kubectl --context docker-desktop -n agno-demo get secret os-security -o jsonpath='{.data.OS_SECURITY_KEY}' | base64 --decode
+```
+
+### `no saved evaluation`
+
+**Cause:** Only an approved run can be rated. This one still waits, was rejected, or the `run_id` is wrong.
+
+**Fix:** Approve it with `make review R=<run_id> D=approve`. If this says `is not waiting for review`, the run already has a decision. If it says `unknown run`, copy the `run_id` again.
+
+## Ollama on this machine
+
+These errors come from the choice of [where the models run](/agno-playground/start/setup/#choose-where-the-models-run). The last two can also say `cluster` in place of `host`.
+
+### `Ollama does not answer on 127.0.0.1:11434 of this machine`
+
+**Cause:** Ollama is not installed, not started, or uses another address.
+
+**Fix:** [Install Ollama](https://ollama.com/download) if you do not have it. Open the Ollama app, or run `ollama serve` in a second terminal. Keep its default address, so that only your machine can reach it. Then run the same command again.
+
+This command only checks, and changes nothing:
+
+```bash
+scripts/model-server.sh check
+```
+
+If Ollama stops later, each evaluation fails, most likely with `classifier failed`. Start Ollama and evaluate again.
+
+### `port 11434 leads to the Ollama in the cluster`
+
+**Cause:** `make ports` still runs, so this address is the Ollama pod and not your own Ollama.
+
+**Fix:** Stop `make ports` with Ctrl-C, start your Ollama, and run the command again.
+
+### `The choice host is saved, but make up did not finish`
+
+**Cause:** The error is in the lines above this one.
+
+**Fix:** Correct it, then run `make up` again. If the message names the variable `MODEL_SERVER`, run `unset MODEL_SERVER` first, because the variable wins over the saved choice. To return to the old choice, use the command at the end of the message.
+
+### `the choice is host, but OLLAMA_HOST of the app is …`
+
+`scripts/verify-m0.sh` and `scripts/verify-m5.sh` print this.
+
+**Cause:** The choice and the running app do not match, for example after a `make up` that stopped, or because the variable `MODEL_SERVER` is set.
+
+**Fix:** If `echo $MODEL_SERVER` prints a value that you do not want, run `unset MODEL_SERVER`. Then run `make up`. `scripts/model-server.sh show` prints the choice, and `make model-server` changes it.
