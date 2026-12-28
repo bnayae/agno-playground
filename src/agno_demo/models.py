@@ -9,8 +9,8 @@ OLLAMA_TIMEOUT_S = 300
 # gemma3:270m answers one question in 1-3 s. A profile is 4 questions x up to 2 tries,
 # which must fit the 180 s curl limit in `make profile` and verify-m2.sh.
 SYSTEM1_TIMEOUT_S = 15
-# Sent with every request: an Ollama outside the cluster picks a smaller default,
-# too small for the tool prompts. Same value as in deploy/base/ollama.yaml.
+# Sent with every request: an Ollama outside the cluster can pick a default
+# that is too small for the tool prompts. Same value as in deploy/base/ollama.yaml.
 OLLAMA_CONTEXT = 8192
 
 
