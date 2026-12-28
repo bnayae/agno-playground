@@ -26,6 +26,10 @@ configMapGenerator:
   - name: ollama-models
     envs:
       - models.env
+  # Name hash ON for the same reason.
+  - name: ollama-small-files
+    files:
+      - small-files.sh
   - name: postgres-init
     files:
       - init-pgvector.sql

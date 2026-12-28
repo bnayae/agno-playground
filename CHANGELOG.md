@@ -1,12 +1,17 @@
 # Changelog
 
+## Fix: a new cluster can download its models again (2026-12-28)
+
+- `ollama pull` fails for three of the four models with `http: no Location header in response` (Ollama issue 20912). The job `ollama-pull` has a new first step, `small-files`, with the image `curlimages/curl:8.20.0`. It sends the small files of each model to Ollama, checked by their hash. Then the pull works as before. A cluster that has its models downloads nothing.
+- What you must do: a cluster with the old job refuses the new one (`field is immutable`), and `make up` stops with `The pull job or its model list changed: run make pull-models, then make up`. Run these two commands once.
+
 ## Choose where the models run (2026-12-28)
 
 - New `make model-server M=cluster|host`. `cluster` is the default and works as before. With `host`, the app uses Ollama on your own machine with `qwen3:1.7b`, and the Ollama pod is not deployed. The volume `ollama-data` stays. Only a Mac with an M1 Pro was tested.
 - The choice is saved in `deploy/.model-server` (ignored by git), so `make up` keeps it. The variable `MODEL_SERVER` wins over the file. `scripts/model-server.sh show` prints the choice.
 - `make up`, `make pull-models`, `make ports`, `scripts/verify-m0.sh` and `scripts/verify-m5.sh` follow the choice. With `host`, the checks about the pull job print `NOT RUN`.
 - New `deploy/host/`, `scripts/model-server.sh`, `scripts/verify-model-server.sh` and ADR 0008.
-- When `ollama pull` fails on your machine with `http: no Location header in response` (Ollama issue 20912), the script sends the small files of the model to Ollama through its API and tries again. The pull job in the cluster is unchanged.
+- When `ollama pull` fails on your machine with `http: no Location header in response` (Ollama issue 20912), the script sends the small files of the model to Ollama through its API and tries again.
 
 ## The app sends the context length (2026-12-28)
 

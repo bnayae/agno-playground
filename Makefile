@@ -132,7 +132,7 @@ up: check-choice image ## Build the app image, deploy everything, wait until rea
 	dir=deploy/base; if [ "$$server" = host ]; then dir=deploy/host; fi; \
 	out=$$(kubectl --context $(KUBE_CONTEXT) apply -k $$dir 2>&1); rc=$$?; echo "$$out"; \
 	if [ $$rc -ne 0 ]; then \
-	  echo "$$out" | grep -q 'field is immutable' && echo "Model list changed: run make pull-models"; \
+	  echo "$$out" | grep -q 'field is immutable' && echo "The pull job or its model list changed: run make pull-models, then make up"; \
 	  exit 1; \
 	fi; \
 	if [ "$$server" = host ]; then \

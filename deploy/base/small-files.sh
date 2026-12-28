@@ -4,7 +4,7 @@
 # server already has. So this script sends the files below 1 MB of each model to the server first,
 # through its API ("Push a Blob" in docs/api.md of ollama). Remove it when `ollama pull` works.
 # Usage: OLLAMA_HOST=http://<host>:<port> MODELS="<alias>=<source> ..." small-files.sh
-# Used by scripts/model-server.sh. It needs only sh, curl and the usual small tools.
+# Used by the job ollama-pull and by scripts/model-server.sh. It needs only sh, curl and the usual small tools.
 # Exit code is 0 only when every small file of every hf.co source is on the server.
 set -u
 
