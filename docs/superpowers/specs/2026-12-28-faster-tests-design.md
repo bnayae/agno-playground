@@ -1,8 +1,7 @@
 # Faster tests: design
 
 Status: approved by the owner on 2026-12-28. Checked once against the code by a
-reviewer. Nothing is built. After approval it moves to
-`docs/superpowers/specs/2026-12-28-faster-tests-design.md`.
+reviewer. The plan is `docs/superpowers/plans/2026-12-28-faster-tests.md`.
 
 ## Why
 
@@ -222,12 +221,29 @@ of this public repository choose the option that fits the hardware.
   the option. Pages with commands for the Ollama pod get a short note for `host`: lessons 0 and 5,
   `reference/endpoints` and `start/the-whole-run`.
 
-**Measure first.** These points are not proven yet:
+**Measure first.** These points were open. The results are below:
 
 1. How fast one evaluation is on the GPU of the owner's Mac (M1 Pro, 32 GB).
 2. That a pod reaches Ollama on `127.0.0.1` of the Mac through `host.docker.internal`. The source
    of Ollama 0.40.25 accepts that host name.
 3. That the answers are as good as on the pod: the Leader calls Analysts, and tool calls work.
+
+**Results (2026-12-28, M1 Pro with 32 GB, Ollama 0.40.25).** The app ran as a local process with
+`qwen3:1.7b`, one run for each company:
+
+| Ollama | NVDA | AMD | `ollama ps` | Analysts called | Model calls, both runs | Error spans |
+| --- | --- | --- | --- | --- | --- | --- |
+| On the Mac | 47 s | 23 s | 100% GPU, context 8192 | 3 and 3 | 30 | 0 |
+| In the pod | 187 s | 110 s | 100% CPU, context 8192 | 3 and 3 | 30 | 0 |
+
+- The Mac was about 4 times faster. The load average was above the planned 15 at the start of three
+  of the four runs: 19 for AMD on the Mac, 25 and 183 in the pod. So the exact factor is not certain.
+- The app pod got HTTP 200 from Ollama on `127.0.0.1` of the Mac through `host.docker.internal`.
+- Both called the News, Market and Sentiment Analysts. Tool calls worked. Some web searches found
+  nothing, on both sides.
+- `ollama pull` of three of the four models failed with `http: no Location header in response`.
+  Hugging Face now sends small files without a redirect, and Ollama does not accept that
+  (ollama issue 20912, open). Fetching these small files by their hash first solves it.
 
 Measured on one Mac only. For Windows and Linux the pages say that we did not test the option,
 until someone does. On Linux without Docker Desktop, `host.docker.internal` may not exist.
