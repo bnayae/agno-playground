@@ -236,6 +236,7 @@ The Classifier is the demo's [System 1](/agno-playground/reference/glossary/) ag
 | `id` | `SYSTEM1_MODEL` from `deploy/base/app.yaml`, now `gemma3:270m` | This model has 270 million parameters. It cannot call tools, but with a schema it can still give typed answers. |
 | `host` | `OLLAMA_HOST`, now `http://ollama:11434` | The same model server as in lesson 1. |
 | `timeout` | 15 seconds | Four questions with up to two tries each must end before `make profile` stops waiting, after 180 seconds. |
+| `options` | `{"num_ctx": 8192}` | The same context length as in lesson 1. |
 
 There is no `request_params`, because there is no thinking to turn off.
 

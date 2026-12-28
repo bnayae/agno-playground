@@ -209,16 +209,17 @@ Lessons 2, 3, 4, 5 and 8 changed this file: see [market.py on main](https://gith
 
 ### The model is one argument
 
-The function `system2_model` returns an `Ollama` model object from Agno. Its name comes from [System 2](/agno-playground/reference/glossary/), the demo's term for slow, deliberate work with tools. It sets four things:
+The function `system2_model` returns an `Ollama` model object from Agno. Its name comes from [System 2](/agno-playground/reference/glossary/), the demo's term for slow, deliberate work with tools. It sets five things:
 
 | Argument | Value for this agent | Why |
 | --- | --- | --- |
 | `id` | `SYSTEM2_MODEL` from `deploy/base/app.yaml`, now `qwen3:0.6b` | You can change the model without a change in the code. |
 | `host` | `OLLAMA_HOST`, now `http://ollama:11434` | The model server is a service in the same cluster. |
 | `timeout` | 300 seconds | A model on CPU is slow. |
+| `options` | `{"num_ctx": 8192}` | The context length. Without it, the Ollama server picks its own, which can be too small for the tool prompts. |
 | `request_params` | `{"think": False}` | Thinking is off, to save CPU. |
 
-The `think=False` in the code above becomes this `request_params`. The Leader in [lesson 3](/agno-playground/lessons/3-team/) passes `think=True`: its thinking stays on, and it gets no `request_params`. Agno passes everything in `request_params` on to Ollama. You can see it in the trace: `llm.invocation_parameters` is `{"think": false}`.
+The `think=False` in the code above becomes this `request_params`. The Leader in [lesson 3](/agno-playground/lessons/3-team/) passes `think=True`: its thinking stays on, and it gets no `request_params`. Agno passes everything in `request_params` on to Ollama. You can see it in the trace: `llm.invocation_parameters` is `{"options": {"num_ctx": 8192}, "think": false}`.
 
 The next section, "Thinking stays outside Agno", says what you miss if you leave thinking on. [The model inside Agno](/agno-playground/concepts/the-model/) says more about the model, and [Switch a model](/agno-playground/how-to/switch-a-model/) shows how to use another one.
 

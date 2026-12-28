@@ -1,5 +1,10 @@
 # Changelog
 
+## The app sends the context length (2026-12-28)
+
+- Every chat request to Ollama now carries `options={"num_ctx": 8192}` (`OLLAMA_CONTEXT` in `agno_demo.models`). An Ollama outside the cluster picks a smaller default. The pod already uses 8192, so it behaves as before. The embedder does not send it.
+- The trace attribute `llm.invocation_parameters` now includes `options`. The Leader and the Classifier have the attribute too now.
+
 ## Fix: fundamentals and peers of the wrong company (2026-12-24)
 
 - In an evaluation, `get_stock_fundamentals`, `get_analyst_recommendations` and `peer_fundamentals` now also use the run's ticker, whatever `symbol` the model passes. They log the same warning as `price_trend` when the two differ. Without a ticker in the run, they use the model's `symbol`, as before.
