@@ -273,9 +273,17 @@ fi
 RESTARTS="$(ollama_restarts)"
 CHANGED=1
 if found_host; then
-  echo "The app uses Ollama on this machine. Switching to the cluster for this run (make up)"
-  # When this fails, m0 says what is wrong.
-  up cluster >"$TMP/up" 2>&1 || tail -5 "$TMP/up"
+  cat <<EOF
+The app uses Ollama on this machine, but this run tests the models in the cluster.
+So it now runs make up for the cluster:
+  - It starts the Ollama pod, which reserves 6 GiB of the memory of Docker.
+  - It downloads the models that the pod does not have, up to 1.9 GB.
+At the end, the app uses Ollama on this machine again.
+EOF
+  if ! up cluster >"$TMP/up" 2>&1; then
+    cat "$TMP/up"
+    finish 1 "make up could not move the models to the cluster, see its output above"
+  fi
   RESTARTS="$(ollama_restarts)"
 fi
 

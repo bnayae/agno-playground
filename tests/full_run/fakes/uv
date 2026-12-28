@@ -1,0 +1,3 @@
+#!/bin/sh
+# The app of verify-chain.sh local. The fake curl gives its answers.
+exec /bin/sleep 60

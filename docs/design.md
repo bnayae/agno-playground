@@ -282,7 +282,7 @@ tests/
 - Python 3.12, `uv`, `pytest`, `ruff`, `pyright` strict.
 - Unit tests cover pure logic (schemas, digest building, scoring) with stubbed models.
 - `make smoke` asks the Market Analyst one question through the cluster.
-- `make check` runs lint, type check and unit tests.
+- `make check` runs lint, type check and unit tests. The tests in `tests/full_run/` run the real `scripts/verify-all.sh` and `scripts/verify-chain.sh` with fake programs in place of `kubectl`, `make` and the app.
 - Three levels of tests: `make test-fast` (the whole app with a fake model, every change), `make test-branch` (two live evaluations of a branch, at most 15 minutes) and `make verify` (once, at the very end).
 - `make verify` runs `scripts/verify-all.sh`: m0, m1, m2, `scripts/verify-chain.sh cluster`, `models` of m5, `confirm` of m6 and m7, all on `qwen3:1.7b` in the cluster. The chain shares three evaluations between m3 to m6 and m8: NVDA, AMD, then NVDA with `FEEDBACK_MODE=learning`. The run holds the lock for live runs from its start to its end, and at the end it puts back the settings that it found. `scripts/verify-m0.sh` to `verify-m8.sh` also work one by one.
 

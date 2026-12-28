@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Takes the place of verify-m0.sh to verify-m7.sh and verify-chain.sh in the tests of verify-all.sh.
+# The file part-<name> says what goes wrong: KEY=VALUE changes a setting of the app, a number is
+# the exit code.
+set -uo pipefail
+name="${0##*/verify-}"
+name="${name%.sh}"
+cd "$FAKE_STATE" || exit 1
+echo "part $name $* $(cat pod/SYSTEM2_MODEL) $(cat pod/FEEDBACK_MODE)" >>log
+# As the real m0 does.
+if [[ "$name" == m0 ]]; then make -C . up MODEL_SERVER="$MODEL_SERVER"; fi
+[[ -f "part-$name" ]] || exit 0
+code=0
+while read -r line; do
+  case "$line" in
+    *=*) echo "${line#*=}" | tee "config/${line%%=*}" >"pod/${line%%=*}" ;;
+    *) code="$line" ;;
+  esac
+done <"part-$name"
+exit "$code"

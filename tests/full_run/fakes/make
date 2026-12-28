@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# `make up`, for the tests of the scripts: it sets the values of deploy/base or deploy/host.
+# The file up-fails-<cluster|host> makes it fail before it changes anything.
+set -uo pipefail
+cd "$FAKE_STATE" || exit 1
+case "$*" in
+  *" up MODEL_SERVER=cluster") server=cluster model=qwen3:0.6b address=http://ollama:11434 ;;
+  *" up MODEL_SERVER=host") server=host model=qwen3:1.7b address=http://host.docker.internal:11434 ;;
+  *)
+    echo "make $*" >>unexpected
+    exit 97
+    ;;
+esac
+echo "make up $server" >>log
+if [[ -f "up-fails-$server" ]]; then
+  cat "up-fails-$server"
+  exit 2
+fi
+echo "$model" >config/SYSTEM2_MODEL
+echo digest >config/FEEDBACK_MODE
+echo coordinate >config/TEAM_MODE
+echo "$address" >config/OLLAMA_HOST
+cp config/* pod/

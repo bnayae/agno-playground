@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# A cluster in the folder $FAKE_STATE, for the tests of the scripts. It knows only the calls that
+# they make: every other one ends with an error, and the test then fails.
+# config/ holds the ConfigMap app-config, pod/ the settings of the running app: a restart copies them.
+# A line in the file `refuse` is a piece of text: a call that contains it is refused.
+set -uo pipefail
+cd "$FAKE_STATE" || exit 1
+
+unexpected() {
+  echo "kubectl $*" >>unexpected
+  echo "fake kubectl: unexpected call: $*" >&2
+  exit 97
+}
+
+if [[ "$*" == "config get-contexts docker-desktop" ]]; then exit 0; fi
+[[ "$1 $2 $3 $4" == "--context docker-desktop -n agno-demo" ]] || unexpected "$@"
+shift 4
+if grep -qF -f refuse <<<"$*"; then
+  echo "refused: $*" >>log
+  echo "error: refused" >&2
+  exit 1
+fi
+
+# The answers of Postgres. The order counts: the first pattern that fits wins.
+sql() {
+  case "$1" in
+    "create database "*) echo "create ${1##* }" >>log ;;
+    "create extension vector") ;;
+    "drop database if exists "*) echo "$1" >>log ;;
+    "delete from public.feedback "*) echo "delete notes" >>log ;;
+    "with moved as "*) echo 1 ;;
+    "select sector from public.evaluations where run_id = 'run-1'") cat sector1 ;;
+    "select sector from public.evaluations where run_id = 'run-2'") cat sector2 ;;
+    "select count(*) from public.evaluations where run_id = "*)
+      run="${1#*\'}"
+      if [[ -f "approved-${run%%\'*}" ]]; then echo 1; else echo 0; fi
+      ;;
+    "select count(*) from ai.agno_sessions"*) echo 1 ;;
+    "select count(distinct s.name) from ai.agno_spans"*) echo 3 ;;
+    "select count(distinct note) "*) echo "2 notes in 2 rows" ;;
+    "select count(*) filter "*) echo "1 and 1" ;;
+    # The note of another sector, and the digest in the mode learning, are in no prompt.
+    "select count(*) from ai.agno_spans "*"-other%'"*) echo 0 ;;
+    "select count(*) from ai.agno_spans "*"Feedback Digest (market)%'"*) echo 0 ;;
+    "select count(*) from ai.agno_spans "*) echo 1 ;;
+    "select substring("*) echo "Feedback Digest (market): avg 2.0" ;;
+    "select 'found: '"*) echo "found: a note" ;;
+    *) unexpected "psql $1" ;;
+  esac
+}
+
+case "$*" in
+  "get secret os-security "*) exit 1 ;; # sign-in is off
+  "get configmap app-config -o jsonpath={.data.FEEDBACK_MODE}") cat config/FEEDBACK_MODE ;;
+  "get configmap app-config "*)
+    cat config/SYSTEM2_MODEL config/FEEDBACK_MODE config/TEAM_MODE config/OLLAMA_HOST
+    ;;
+  "patch configmap app-config --type merge -p "*)
+    echo "patch ${*: -1}" >>log
+    for key in SYSTEM2_MODEL FEEDBACK_MODE TEAM_MODE; do
+      value="$(sed -n "s/.*\"$key\": *\"\([^\"]*\)\".*/\1/p" <<<"${*: -1}")"
+      [[ -z "$value" ]] || echo "$value" >"config/$key"
+    done
+    ;;
+  "rollout restart deploy/app") cp config/* pod/ ;;
+  "rollout status deploy/app") ;;
+  "get pods -l app=app "*) echo pod/app-1 ;;
+  "wait --for=delete pod/app-1 "*) ;;
+  "get pods -l app=ollama "*) echo "ollama-1 0" ;;
+  "exec deploy/app -- printenv SYSTEM2_MODEL FEEDBACK_MODE") cat pod/SYSTEM2_MODEL pod/FEEDBACK_MODE ;;
+  "port-forward --address 127.0.0.1 svc/"*)
+    echo "Forwarding from 127.0.0.1"
+    exec /bin/sleep 60
+    ;;
+  "exec deploy/postgres -- psql "*) sql "${*: -1}" ;;
+  *) unexpected "$@" ;;
+esac

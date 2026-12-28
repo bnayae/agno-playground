@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# The app, for the tests of the scripts: it answers the calls of verify-chain.sh.
+set -uo pipefail
+
+file="" url="" method=GET
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o) file="$2" && shift 2 ;;
+    -X) method="$2" && shift 2 ;;
+    -m | -w | --noproxy | --data-urlencode) shift 2 ;;
+    -sS) shift ;;
+    *) url="$1" && shift ;;
+  esac
+done
+cd "$FAKE_STATE" || exit 1
+unexpected() {
+  echo "curl $method $url" >>unexpected
+  exit 97
+}
+[[ "$url" == http://127.0.0.1:* ]] || unexpected
+
+code=200
+path="/${url#http://127.0.0.1:*/}"
+case "$method $path" in
+  "GET /health" | "GET /profile/NVDA" | "GET /review/"* | "POST /feedback/run-1") ;;
+  "POST /evaluate/"*)
+    echo "evaluate ${path##*/}" >>log
+    run="run-$(grep -c '^evaluate ' log)"
+    cat >"$file" <<JSON
+{"run_id": "$run", "status": "paused", "team_session_id": "session-$run",
+ "members_called": ["Market Analyst"],
+ "scorecard": {"verdict": "Neutral", "confidence": 0.5,
+               "dimensions": [{"dimension": "market", "score": 3}]}}
+JSON
+    ;;
+  "POST /review/"*)
+    run="approved-${path##*/}"
+    if [[ -f "$run" ]]; then code=409; else touch "$run"; fi
+    ;;
+  *) unexpected ;;
+esac
+printf '%s' "$code"

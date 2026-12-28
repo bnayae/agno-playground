@@ -1,0 +1,3 @@
+#!/bin/sh
+# The scripts wait for a cluster. Here nothing takes long.
+exec /bin/sleep 0.1

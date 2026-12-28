@@ -1,5 +1,11 @@
 # Changelog
 
+## Clearer failures of the full run and the site checks (2026-12-28)
+
+- `make verify` with the models on your own machine now says what it does before it moves them to the cluster: it starts the Ollama pod (6 GiB) and can download 1.9 GB. When this `make up` fails, the run stops with `FAILED` and exit code 1, and puts everything back. Before, it went on with the other parts.
+- `scripts/check-docs.sh` prints the whole output of a failed check below its `FAIL` line. Before, it printed the last 5 lines in the `FAIL` line itself. A caller that reads the reason from that line now finds only the npm script and its exit code there.
+- `make check`, and so `make test-fast`, also tests the rules of `scripts/verify-all.sh` and `scripts/verify-chain.sh`: the last line, the exit code, the cleanup and the settings. These tests use fake programs and need no cluster.
+
 ## One shared chain for the full run (2026-12-28)
 
 - `make verify` now runs the new `scripts/verify-all.sh`. M3 to M8 share three evaluations, where they needed eight before. The other checks of M0, M1, M2, M5, M6 and M7 run as before. The run takes about 40 minutes.

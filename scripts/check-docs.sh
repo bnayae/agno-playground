@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Learning site checks. Usage: check-docs.sh [all|<check>...]
-# Each check prints "PASS <name>" or "FAIL <name>: <reason>".
+# Each check prints "PASS <name>" or "FAIL <name>: <reason>". After FAIL comes the whole output of
+# its npm script, because the cause can be in any line.
 # Exit code is 0 only when every requested check passed.
 set -uo pipefail
 
@@ -14,7 +15,7 @@ fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
 # run_npm <check> <script> [<args>...]: run one npm script in site/ and report the check.
 # Script flags go after "--": without it npm takes them and the script never sees them.
 run_npm() {
-  local name=$1 out rc reason
+  local name=$1 out rc
   shift
   out="$(cd "$SITE" && npm run "$@" 2>&1)"
   rc=$?
@@ -22,8 +23,8 @@ run_npm() {
     pass "$name"
     return
   fi
-  reason="$(grep -v '^[[:space:]]*$' <<<"$out" | tail -n 5 | tr '\n' ' ')"
-  fail "$name" "${reason:-npm run $* exited $rc}"
+  fail "$name" "npm run $* exited $rc"
+  printf '%s\n' "$out"
 }
 
 check_types() { run_npm types typecheck; }
