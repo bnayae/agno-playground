@@ -27,6 +27,14 @@ download() {
   curl -fsSL -m 60 -o "$2" "$1" || { sleep 2; curl -fsSL -m 60 -o "$2" "$1"; }
 }
 
+# list_files <manifest>: one line for each file, the object with its digest and size. An object
+# inside such an object (annotations) is replaced by 0. Fails when a digest was not found.
+list_files() {
+  tr -d ' \t\r\n' <"$1" | sed -e ':a' -e 's/{\([^{}<>]*"digest":[^{}<>]*\)}/<\1>/g' \
+    -e 's/{[^{}<>]*}/0/g' -e 'ta' | grep -o '<[^<>]*>' >"$tmp/list"
+  [ "$(grep -o '"digest":' "$1" | wc -l)" -eq "$(wc -l <"$tmp/list")" ]
+}
+
 # send_file <source> <address of the repository> <digest>
 send_file() {
   blob="$OLLAMA_HOST/api/blobs/$3"
@@ -52,12 +60,11 @@ for entry in $MODELS; do
   case "$src" in hf.co/*:*) ;; *) continue ;; esac
   path="${src#hf.co/}"
   repo="https://huggingface.co/v2/${path%:*}"
-  # One line for each file: the objects with a digest and a size.
-  if ! download "$repo/manifests/${path##*:}" "$tmp/manifest" ||
-    ! tr -d ' \n' <"$tmp/manifest" | grep -o '{[^{}]*"digest"[^{}]*}' >"$tmp/list"; then
+  if ! download "$repo/manifests/${path##*:}" "$tmp/manifest" || ! grep -q '"digest"' "$tmp/manifest"; then
     problem "cannot read the file list of $src from Hugging Face"
     continue
   fi
+  list_files "$tmp/manifest" || problem "cannot read every entry in the file list of $src"
   while read -r item; do
     digest="$(echo "$item" | sed -n 's/.*"digest":"\(sha256:[0-9a-f]*\)".*/\1/p')"
     size="$(echo "$item" | sed -n 's/.*"size":\([0-9][0-9]*\).*/\1/p')"

@@ -142,7 +142,7 @@ up: check-choice image ## Build the app image, deploy everything, wait until rea
 	$(KUBECTL) rollout restart deploy/app
 	@if [ "$$(scripts/model-server.sh show)" = host ]; then \
 	  echo "First run downloads container images. Follow with: make status. The models run in Ollama on this machine"; \
-	else echo "First run downloads container images and ~1.7 GB of models. Follow with: make status / make logs C=ollama-pull"; fi
+	else echo "First run downloads container images and ~1.9 GB of models. Follow with: make status / make logs C=ollama-pull"; fi
 	$(KUBECTL) wait --for=condition=available deploy --all --timeout=20m
 	@if [ "$$(scripts/model-server.sh show)" = cluster ]; then scripts/wait-job.sh ollama-pull 15m; fi
 	@# "available" is already true for the old pod; wait until the new one serves.
@@ -194,7 +194,8 @@ ports: preflight check-choice ## Port-forward the app, Aspire, Postgres, Ollama 
 logs: preflight ## Follow logs: make logs C=<deployment-or-job>
 	@test -n "$(C)" || { echo "usage: make logs C=<deployment-or-job>"; exit 1; }
 	@if $(KUBECTL) get deploy/$(C) >/dev/null 2>&1; then $(KUBECTL) logs -f deploy/$(C); \
-	else $(KUBECTL) logs -f job/$(C); fi
+	else pod=$$($(KUBECTL) get pods -l job-name=$(C) --sort-by=.metadata.creationTimestamp -o name | tail -1); \
+	$(KUBECTL) logs -f $${pod:-job/$(C)}; fi
 
 status: preflight ## Show pods, PVCs, services
 	$(KUBECTL) get pods,pvc,svc

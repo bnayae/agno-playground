@@ -149,9 +149,13 @@ matches_app() {
 }
 
 not_finished() {
-  local other=cluster
+  local other=cluster again="Run make up again"
   [[ "$1" == cluster ]] && other=host
-  echo "ERROR: The choice $1 is saved, but make up did not finish. Run make up again, or make model-server M=$other to go back." >&2
+  if [[ -n "${MODEL_SERVER:-}" && "$MODEL_SERVER" != "$1" ]]; then
+    # A plain `make up` would follow the variable, not the saved choice.
+    again="Unset the variable MODEL_SERVER=$MODEL_SERVER and run make up again"
+  fi
+  echo "ERROR: The choice $1 is saved, but make up did not finish. $again, or run make model-server M=$other to go back." >&2
 }
 
 set_choice() {

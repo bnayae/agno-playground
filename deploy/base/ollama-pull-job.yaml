@@ -9,7 +9,9 @@ spec:
   backoffLimit: 4
   template:
     spec:
-      restartPolicy: OnFailure
+      # Never: each retry is a new pod, so it also runs the first step again. Failed pods stay
+      # in the list until the Job is deleted.
+      restartPolicy: Never
       initContainers:
         # Works around ollama issue 20912: `ollama pull` stops at small files of Hugging Face.
         # Remove this step, its volume and small-files.sh when `ollama pull` works without them.

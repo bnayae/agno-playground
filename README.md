@@ -66,7 +66,7 @@ The first call right after an image build (`make up`, `make app`) can fail with 
 
 After a code change, run `make app`: it builds, pushes, and restarts the app.
 
-The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.4 GB of models. On a slow network this takes 20+ minutes. Follow it with `make status` and `make logs C=ollama-pull`.
+The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.9 GB of models. On a slow network this takes 20+ minutes. Follow it with `make status` and `make logs C=ollama-pull`.
 
 ### Feedback as learnings (M8)
 

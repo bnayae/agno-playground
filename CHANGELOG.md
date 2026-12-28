@@ -2,7 +2,7 @@
 
 ## Fix: a new cluster can download its models again (2026-12-28)
 
-- `ollama pull` fails for three of the four models with `http: no Location header in response` (Ollama issue 20912). The job `ollama-pull` has a new first step, `small-files`, with the image `curlimages/curl:8.20.0`. It sends the small files of each model to Ollama, checked by their hash. Then the pull works as before. A cluster that has its models downloads nothing.
+- `ollama pull` fails for three of the four models with `http: no Location header in response` (Ollama issue 20912). The job `ollama-pull` has a new first step, `small-files`, with the image `curlimages/curl:8.20.0`. It sends the small files of each model to Ollama, checked by their hash. Then the pull works as before. Each retry is a new pod that starts from the first step, so a failed pod can stay in `make status`. A cluster that has its models downloads nothing.
 - What you must do: a cluster with the old job refuses the new one (`field is immutable`), and `make up` stops with `The pull job or its model list changed: run make pull-models, then make up`. Run these two commands once.
 
 ## Choose where the models run (2026-12-28)
