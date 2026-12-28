@@ -1,0 +1,17 @@
+<style>
+  .flow { display: grid; gap: 22px; }
+  .flow .step { display: grid; grid-template-columns: 460px 1fr; gap: 44px; align-items: center; }
+  .flow .panel { padding: 22px 34px; }
+  .flow .panel h2 { margin: 0; font-size: 38px; }
+  .flow p { font-size: 34px; }
+</style>
+<main>
+  <h1>Your code fixes the order</h1>
+  <div class="flow">
+    <div class="step" data-cue="A workflow is"><div class="panel"><h2>Workflow</h2></div><p>A list of steps, from top to bottom</p></div>
+    <div class="step" data-cue="an agent, a team"><div class="panel"><h2>Step: an agent</h2></div><p>One model with its tools</p></div>
+    <div class="step" data-cue="a team, or"><div class="panel"><h2>Step: a team</h2></div><p>A leader and its members</p></div>
+    <div class="step" data-cue="a Python function"><div class="panel"><h2>Step: a function</h2></div><p>Your own code</p></div>
+  </div>
+  <p style="font-size:36px;color:var(--soft)" data-cue="your own data">And your own data goes into the prompt.</p>
+</main>

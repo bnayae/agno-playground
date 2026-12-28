@@ -1,0 +1,18 @@
+<style>
+  .flow { display: grid; gap: 22px; }
+  .flow .step { display: grid; grid-template-columns: 460px 1fr; gap: 44px; align-items: center; }
+  .flow .panel { padding: 22px 34px; }
+  .flow .panel h2 { margin: 0; font-size: 38px; }
+  .flow p { font-size: 34px; }
+</style>
+<main>
+  <h1>The path of the workflow</h1>
+  <div class="flow">
+    <div class="step" data-cue="It gets one input"><div class="panel"><h2>Input</h2></div><p>The ticker</p></div>
+    <div class="step" data-cue="The first step"><div class="panel"><h2>classify</h2></div><p>Facts and a profile of the company</p></div>
+    <div class="step" data-cue="Agno gives"><div class="panel"><h2>evaluate</h2></div><p>The team, then the Scorecard Writer</p></div>
+    <div class="step" data-cue="Then the run pauses"><div class="panel"><h2>Pause</h2></div><p>The run waits for a person</p></div>
+    <div class="step" data-cue="the last step saves"><div class="panel"><h2>store</h2></div><p>Saves the scorecard, in its own trace</p></div>
+  </div>
+  <p style="font-size:36px;color:var(--soft)" data-cue="The leader reads">Leader: every digest. Analyst: only its own.</p>
+</main>
