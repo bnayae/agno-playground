@@ -41,6 +41,9 @@ pythonVersion = "3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["wiring: needs Postgres"]
+# scripts/test-fast.sh runs the wiring tests with `-m wiring`: the last -m wins.
+addopts = "-m 'not wiring'"
 
 [dependency-groups]
 dev = [
