@@ -1,0 +1,18 @@
+<style>
+  .flow { display: grid; gap: 22px; }
+  .flow .step { display: grid; grid-template-columns: 460px 1fr; gap: 44px; align-items: center; }
+  .flow .panel { padding: 22px 34px; }
+  .flow .panel h2 { margin: 0; font-size: 38px; }
+  .flow p { font-size: 34px; }
+</style>
+<main>
+  <h1>The path of one evaluation</h1>
+  <div class="flow">
+    <div class="step" data-cue="The team gets"><div class="panel"><h2>Team</h2></div><p>Gets one message: the company and its profile</p></div>
+    <div class="step" data-cue="Agno builds"><div class="panel"><h2>Agno</h2></div><p>Lists the members with their roles</p></div>
+    <div class="step" data-cue="The leader answers"><div class="panel"><h2>Leader</h2></div><p>Asks for members with tool calls</p></div>
+    <div class="step" data-cue="Agno runs"><div class="panel"><h2>Analysts</h2></div><p>Work one after the other, each with its tools</p></div>
+    <div class="step" data-cue="Their replies"><div class="panel"><h2>Leader</h2></div><p>Reads the replies, writes a summary</p></div>
+    <div class="step" data-cue="another agent"><div class="panel"><h2>Scorecard Writer</h2></div><p>Returns the typed scorecard</p></div>
+  </div>
+</main>

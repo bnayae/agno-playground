@@ -1,0 +1,15 @@
+<style>
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
+  .grid2 .panel { padding: 28px 34px; }
+  .grid2 .panel p { font-size: 30px; }
+</style>
+<main>
+  <h1>Four modes of a team</h1>
+  <div class="grid2">
+    <div class="panel" data-cue="In coordinate"><h2>coordinate</h2><p>A task for each chosen member, one joined answer</p></div>
+    <div class="panel" data-cue="In route"><h2>route</h2><p>One member gets the request and answers</p></div>
+    <div class="panel" data-cue="In broadcast"><h2>broadcast</h2><p>Every member gets the same task</p></div>
+    <div class="panel" data-cue="In tasks"><h2>tasks</h2><p>A list of tasks, in a loop until it is done</p></div>
+  </div>
+  <p style="font-size:36px;color:var(--soft)" data-cue="The demo uses">The demo: coordinate, with at most three tool calls.</p>
+</main>

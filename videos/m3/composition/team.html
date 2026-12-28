@@ -1,0 +1,17 @@
+<style>
+  .tree { display: grid; gap: 70px; margin-top: 20px; }
+  .tree .top { width: 860px; justify-self: center; border-color: var(--signal); text-align: center; }
+  .tree .kids { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 32px; }
+</style>
+<main>
+  <h1>A leader and its members</h1>
+  <div class="tree">
+    <div class="panel top" data-cue="An Agno team"><h2>Leader</h2><p>A model that hands out tasks and writes the answer</p></div>
+    <div class="kids">
+      <div class="panel" data-cue="several agents"><h2>Member</h2><p>An agent with its own tools</p></div>
+      <div class="panel" data-cue="several agents"><h2>Member</h2><p>An agent with its own tools</p></div>
+      <div class="panel" data-cue="several agents"><h2>Member</h2><p>An agent with its own tools</p></div>
+    </div>
+  </div>
+  <p style="font-size:36px;color:var(--soft)" data-cue="a team of analysts">The sample: analysts study one company.</p>
+</main>
