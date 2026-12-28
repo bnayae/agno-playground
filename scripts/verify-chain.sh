@@ -1,0 +1,699 @@
+#!/usr/bin/env bash
+# Two shared evaluations on the real qwen3:1.7b, with the checks of M3 to M6 and M8.
+# Usage: verify-chain.sh local|cluster
+#   local    the app of this folder as a process on this machine, with a new database (make test-branch)
+#   cluster  the app that runs in the cluster, with the demo database. It must use qwen3:1.7b and
+#            the feedback mode digest. The two saved evaluations stay, the notes of this run do not
+# Prints "PASS <name>", "FAIL <name>: <reason>" or "NOT RUN <name>: <reason>" for each check.
+# The last line and the exit code say the result: PASSED 0, FAILED 1, INCOMPLETE 3 (nothing
+# failed, but at least one check did not run). After a signal: STOPPED, and 128 + the signal.
+# CHAIN_LIMIT_S is the limit in seconds, default 900. The wait for another live run is not in it.
+set -uo pipefail
+
+MODE="${1:-}"
+if [[ $# -ne 1 || ! "$MODE" =~ ^(local|cluster)$ ]]; then
+  echo "usage: verify-chain.sh local|cluster" >&2
+  exit 1
+fi
+KUBE_CONTEXT="${KUBE_CONTEXT:-docker-desktop}"
+NS="${NS:-agno-demo}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MODEL=qwen3:1.7b
+FIRST=NVDA
+SECOND=AMD
+LIMIT="${CHAIN_LIMIT_S:-900}"
+# The first Classifier call after a start can take long.
+WARM_UP_S=180
+APP_START_S=180
+SQL_S=30
+
+if [[ ! "$LIMIT" =~ ^[1-9][0-9]{0,5}$ ]]; then
+  echo "FAILED setup: CHAIN_LIMIT_S must be a number of seconds, not '$LIMIT'" >&2
+  exit 1
+fi
+if ! "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS"; then
+  echo "FAILED setup: this needs the cluster of Docker Desktop. No check ran." >&2
+  exit 1
+fi
+if ! SERVER="$("$ROOT/scripts/model-server.sh" show)"; then
+  echo "FAILED setup: no valid model server. No check ran." >&2
+  exit 1
+fi
+KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
+# shellcheck source=scripts/test-env.sh
+source "$ROOT/scripts/test-env.sh"
+
+CHECKS=(evaluate review delegation team_session workflow feedback learning digest_in_trace recall)
+REPORTED=" "
+FAILED=()
+NOT_RUN=()
+# Why the checks that are not reported yet did not run.
+STOP="the run ended early"
+
+DB=""
+APP=""
+APP_PID=""
+CURL_PID=""
+APP_AUTH=()
+# Set when a step was cut off because the time is over.
+OVER=""
+# Set while a note may still be on its way into the demo database.
+NOTE_OPEN=""
+FINISHED=""
+# The notes of this run. The words are letters, digits and dashes: they go into LIKE patterns.
+WORD="verify-chain-$(head -c 1000 /dev/urandom | LC_ALL=C tr -dc 'a-z0-9' | cut -c 1-10)"
+NOTE="$WORD-same"
+OTHER="$WORD-other"
+
+load() { uptime | sed 's/.*averages*: *//'; }
+time_left() { echo $((LIMIT - SECONDS)); }
+
+pass() {
+  REPORTED+="$1 "
+  echo "PASS $1"
+}
+fail() {
+  REPORTED+="$1 "
+  FAILED+=("$1")
+  echo "FAIL $1: $2"
+}
+not_run() {
+  REPORTED+="$1 "
+  NOT_RUN+=("$1")
+  echo "NOT RUN $1: $2"
+}
+# failed <name> <reason>: a check without the expected result. Not a failure when time ran out.
+failed() {
+  if [[ -n "$OVER" ]]; then not_run "$1" "$STOP"; else fail "$1" "$2"; fi
+}
+# The model decided otherwise. The wiring tests prove this logic, so a branch may go on.
+# The full run needs the proof.
+model_choice() {
+  if [[ "$MODE" == local ]]; then not_run "$1" "$2"; else fail "$1" "$2"; fi
+}
+time_is_over() {
+  OVER=1
+  STOP="the time is over ($LIMIT s)"
+}
+
+# --- Cleanup ---
+
+stop_app() {
+  [[ -n "$APP_PID" ]] || return 0
+  # Its own process group, so this also stops what uv started.
+  kill -TERM -- "-$APP_PID" 2>/dev/null
+  for _ in $(seq 1 20); do
+    kill -0 -- "-$APP_PID" 2>/dev/null || break
+    sleep 0.25
+  done
+  kill -KILL -- "-$APP_PID" 2>/dev/null
+  wait "$APP_PID" 2>/dev/null
+  APP_PID=""
+}
+
+# Only for the demo database: a test database goes away with its notes.
+delete_own_notes() {
+  local tries=1
+  [[ "$MODE" == cluster && "$DB" == agno ]] || return 0
+  # After Ctrl-C the app can still be saving a note: look again for a while.
+  [[ -z "$NOTE_OPEN" ]] || tries=10
+  while true; do
+    if ! _psql "$DB" "delete from public.feedback where note like '$WORD%';
+      delete from ai.feedback_notes where content like '%$WORD%';
+      delete from ai.feedback_learnings where content like '%$WORD%'" >/dev/null; then
+      echo "WARN: notes with $WORD may still be in the demo database" >&2
+    fi
+    ((--tries > 0)) || break
+    sleep 2
+  done
+}
+
+cleanup() {
+  # A second Ctrl-C, or a closed pipe, must not stop the cleanup halfway.
+  trap '' HUP INT TERM PIPE
+  if [[ -n "$CURL_PID" ]]; then
+    kill "$CURL_PID" 2>/dev/null
+    wait "$CURL_PID" 2>/dev/null
+    CURL_PID=""
+  fi
+  stop_app
+  delete_own_notes
+  cleanup_test_env
+  rm -rf "$TMP"
+  # Last: the next run may start only when this one is gone.
+  release_live_lock
+}
+# shellcheck disable=SC2329 # the trap calls it
+on_exit() {
+  local rc=$?
+  [[ -z "$FINISHED" ]] || return "$rc"
+  cleanup
+  echo "STOPPED before the end, after $SECONDS s. This is not a pass."
+}
+exit_on_signals() {
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+TMP="$(mktemp -d)" || exit 1
+trap on_exit EXIT
+exit_on_signals
+
+# --- The result ---
+
+in_list() { [[ " $1 " == *" $2 "* ]]; }
+
+finish() {
+  local name result rc end
+  for name in "${CHECKS[@]}"; do
+    in_list "$REPORTED" "$name" || not_run "$name" "$STOP"
+  done
+  if [[ ${#FAILED[@]} -gt 0 ]]; then
+    explain
+    result="FAILED ${FAILED[*]}," rc=1
+  elif [[ ${#NOT_RUN[@]} -gt 0 ]]; then
+    result="INCOMPLETE, not run: ${NOT_RUN[*]}," rc=3
+  else
+    result="PASSED" rc=0
+  fi
+  if [[ -n "$OVER" && "$MODE" == cluster ]]; then
+    echo "WARN: an evaluation can still be running in the pod. It slows down the next run." >&2
+  fi
+  end="$(load)"
+  cleanup
+  FINISHED=1
+  echo "$result after $SECONDS s. Load average: $LOAD_START at the start, $end at the end."
+  exit "$rc"
+}
+
+# What a reader needs to tell a broken environment from broken code.
+explain() {
+  local pid
+  for pid in ${TEST_FORWARDS[@]+"${TEST_FORWARDS[@]}"}; do
+    kill -0 "$pid" 2>/dev/null || echo "WARN: a port-forward of this run stopped by itself" >&2
+  done
+  if [[ -n "$RESTARTS" && "$(ollama_restarts)" != "$RESTARTS" ]]; then
+    echo "WARN: the Ollama pod restarted during this run" >&2
+  fi
+  if [[ -s "$TMP/app.log" ]]; then
+    echo "=== The last lines of the app ==="
+    tail -20 "$TMP/app.log"
+    echo "==="
+  fi
+}
+
+# "<pod> <restarts>": a new pod counts too. Empty when Ollama is not in the cluster.
+ollama_restarts() {
+  [[ "$SERVER" == cluster ]] || return 0
+  "${KUBECTL[@]}" get pods -l app=ollama --no-headers 2>/dev/null \
+    -o custom-columns='N:.metadata.name,R:.status.containerStatuses[0].restartCount'
+}
+
+# --- Calls with a limit ---
+
+# http <seconds> <reply file> <curl arguments>...: sets CODE and HTTP_ERROR.
+# Returns 1 when there is no HTTP answer. curl runs in the background, because bash handles a
+# signal only after a command in the foreground ends.
+http() {
+  local limit="$1" file="$2" left cut="" rc
+  shift 2
+  CODE=000 HTTP_ERROR=""
+  : >"$file"
+  left="$(time_left)"
+  if ((left <= 0)); then
+    time_is_over
+    return 1
+  fi
+  if ((limit >= left)); then limit="$left" cut=1; fi
+  curl ${APP_AUTH[@]+"${APP_AUTH[@]}"} --noproxy '*' -sS -m "$limit" -o "$file" \
+    -w '%{http_code}' "$@" >"$TMP/code" 2>"$TMP/curl.err" </dev/null &
+  CURL_PID=$!
+  wait "$CURL_PID"
+  rc=$?
+  CURL_PID=""
+  if [[ "$rc" -eq 0 ]]; then
+    CODE="$(cat "$TMP/code")"
+    return 0
+  fi
+  HTTP_ERROR="$(tail -1 "$TMP/curl.err")"
+  if [[ "$rc" -eq 28 && -n "$cut" ]]; then time_is_over; fi
+  return 1
+}
+
+# answer <reply file>: the last HTTP answer, for a FAIL line.
+answer() { echo "HTTP $CODE ${HTTP_ERROR:-$(head -c 300 "$1")}"; }
+
+# sql <query>: sets OUT, also to the error. Returns 1 on an error.
+sql() {
+  local limit="$SQL_S" left cut="" rc
+  OUT=""
+  left="$(time_left)"
+  if ((left <= 0)); then
+    time_is_over
+    return 1
+  fi
+  if ((limit >= left)); then limit="$left" cut=1; fi
+  # The alarm of the system stops kubectl after the limit.
+  OUT="$(python3 -c '
+import os, signal, sys
+signal.alarm(int(sys.argv[1]))
+os.execvp(sys.argv[2], sys.argv[2:])' "$limit" "${KUBECTL[@]}" exec deploy/postgres -- \
+    psql -q -tA -v ON_ERROR_STOP=1 -U agno -d "$DB" -c "$1" 2>"$TMP/sql.err" </dev/null)"
+  rc=$?
+  [[ "$rc" -ne 0 ]] || return 0
+  OUT="SQL error: $(head -c 200 "$TMP/sql.err")"
+  if [[ "$rc" -eq 142 ]]; then
+    OUT="no answer from Postgres in $limit s"
+    [[ -z "$cut" ]] || time_is_over
+  fi
+  return 1
+}
+
+# json <file> <key>
+json() {
+  python3 -c '
+import json, sys
+value = json.load(open(sys.argv[1]))[sys.argv[2]]
+print(value if isinstance(value, str) else json.dumps(value))' "$1" "$2" 2>/dev/null
+}
+
+# --- Setup ---
+
+setup_failed() {
+  fail setup "$1"
+  STOP="the setup failed"
+}
+
+wait_for_app() {
+  local end=$((SECONDS + APP_START_S))
+  while ((SECONDS < end)); do
+    if [[ -n "$APP_PID" ]] && ! kill -0 "$APP_PID" 2>/dev/null; then
+      setup_failed "the app stopped at its start"
+      return 1
+    fi
+    http 5 "$TMP/health" "$APP/health" && [[ "$CODE" == 200 ]] && return 0
+    [[ -z "$OVER" ]] || return 1
+    sleep 0.5
+  done
+  setup_failed "the app does not answer on /health after $APP_START_S s"
+  return 1
+}
+
+# When this script dies from kill -9, no cleanup runs. This stops the app within seconds, or its
+# evaluation would go on and slow down the next run. The database stays.
+watch_parent() {
+  while kill -0 "$$" 2>/dev/null; do sleep 2; done
+  kill "${TEST_FORWARDS[@]}" 2>/dev/null
+  kill -KILL 0
+}
+
+start_app() {
+  local ollama="$1" app_port="$2" db_port="$3" otlp_port="$4" variable stopped=0 clean=()
+  # Settings of the shell that would change the app, or send it to another server.
+  for variable in $(compgen -e); do
+    case "$variable" in
+      PG* | OS_SECURITY_KEY | JWT_* | AUTHORIZATION_ENABLED | OLLAMA_API_KEY | OTEL_*) clean+=(-u "$variable") ;;
+    esac
+  done
+  # A signal in this part waits until APP_PID is known, or the cleanup would miss the app.
+  trap 'stopped=129' HUP
+  trap 'stopped=130' INT
+  trap 'stopped=143' TERM
+  # With set -m, bash starts the app in its own process group.
+  set -m
+  (
+    set +m
+    cd "$ROOT" || exit 1
+    watch_parent &
+    exec env ${clean[@]+"${clean[@]}"} \
+      OLLAMA_HOST="$ollama" SYSTEM1_MODEL=gemma3:270m SYSTEM2_MODEL="$MODEL" \
+      EMBED_MODEL=nomic-embed-text TEAM_MODE=coordinate FEEDBACK_MODE=digest \
+      DB_HOST=127.0.0.1 DB_PORT="$db_port" POSTGRES_DB="$TEST_DB" \
+      POSTGRES_USER=agno POSTGRES_PASSWORD=agno \
+      OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$otlp_port" \
+      OTEL_SERVICE_NAME=agno-demo-app AGNO_TELEMETRY=false \
+      NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,$NO_PROXY}" \
+      no_proxy="127.0.0.1,localhost${no_proxy:+,$no_proxy}" \
+      uv run uvicorn agno_demo.main:app --host 127.0.0.1 --port "$app_port"
+  ) </dev/null >"$TMP/app.log" 2>&1 &
+  APP_PID=$!
+  set +m
+  exit_on_signals
+  [[ "$stopped" -eq 0 ]] || exit "$stopped"
+}
+
+setup_local() {
+  local app_port db_port otlp_port ollama_port ollama=http://127.0.0.1:11434
+  if ! create_test_db; then
+    setup_failed "no test database. Is Postgres running (make status)?"
+    return 1
+  fi
+  DB="$TEST_DB"
+  if ! { db_port="$(free_port)" && forward postgres "$db_port" 5432 &&
+    otlp_port="$(free_port)" && forward aspire-dashboard "$otlp_port" 18889; }; then
+    setup_failed "Postgres or Aspire cannot be reached (make status)"
+    return 1
+  fi
+  if [[ "$SERVER" == cluster ]]; then
+    if ! { ollama_port="$(free_port)" && forward ollama "$ollama_port" 11434; }; then
+      setup_failed "Ollama in the cluster cannot be reached (make status)"
+      return 1
+    fi
+    ollama="http://127.0.0.1:$ollama_port"
+  elif ! "$ROOT/scripts/model-server.sh" check; then
+    # Not the end: the evaluation shows what the app does without its models.
+    echo "WARN: this run uses Ollama on this machine, and it is not ready" >&2
+  fi
+  if ! app_port="$(free_port)"; then
+    setup_failed "no free port"
+    return 1
+  fi
+  APP="http://127.0.0.1:$app_port"
+  start_app "$ollama" "$app_port" "$db_port" "$otlp_port"
+  echo "  database $TEST_DB, app on port $app_port (pid $APP_PID), Ollama: $SERVER"
+  wait_for_app
+}
+
+setup_cluster() {
+  local app_port
+  DB=agno
+  # Its key, when `make auth-on` is active. In local mode the app has no key.
+  # shellcheck source=scripts/auth.sh
+  source "$ROOT/scripts/auth.sh"
+  if ! { app_port="$(free_port)" && forward app "$app_port" 7777; }; then
+    setup_failed "the app in the cluster cannot be reached (make status)"
+    return 1
+  fi
+  APP="http://127.0.0.1:$app_port"
+  wait_for_app
+}
+
+# A pass with another model would prove nothing. The pod is asked, not the ConfigMap: a change
+# there works only after a restart. In local mode this script itself sets both values.
+right_settings() {
+  local settings model feedback
+  [[ "$MODE" == cluster ]] || return 0
+  if ! settings="$("${KUBECTL[@]}" exec deploy/app -- printenv SYSTEM2_MODEL FEEDBACK_MODE 2>&1)"; then
+    setup_failed "cannot read the settings of the app: $settings"
+    return 1
+  fi
+  { read -r model && read -r feedback; } <<<"$settings"
+  if [[ "$model" != "$MODEL" ]]; then
+    STOP="the app in the cluster uses the model $model, not $MODEL"
+    cat >&2 <<EOF
+ERROR: $STOP. Set it, and run this again:
+  ${KUBECTL[*]} patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"$MODEL"}}'
+  ${KUBECTL[*]} rollout restart deploy/app
+  ${KUBECTL[*]} rollout status deploy/app --timeout=3m
+EOF
+    return 1
+  fi
+  if [[ "$feedback" != digest ]]; then
+    STOP="the app in the cluster uses the feedback mode $feedback, not digest"
+    echo "ERROR: $STOP. Run make feedback-mode M=digest, and run this again." >&2
+    return 1
+  fi
+}
+
+# --- The evaluations ---
+
+# evaluate <ticker> <reply file>. Returns 1 unless HTTP 200.
+evaluate() {
+  local start=$SECONDS
+  http "$LIMIT" "$2" -X POST "$APP/evaluate/$1"
+  echo "  evaluate $1: HTTP $CODE in $((SECONDS - start)) s"
+  [[ "$CODE" == 200 ]]
+}
+
+# approve <run id>: sets CODE.
+approve() { http 60 "$TMP/approve" -X POST "$APP/review/$1" --data-urlencode "decision=approve"; }
+
+# From m3: a valid Scorecard.
+check_evaluate() {
+  if python3 - "$1" <<'PY'; then
+import json, sys
+r = json.load(open(sys.argv[1]))
+c = r["scorecard"]
+dims = [d["dimension"] for d in c["dimensions"]]
+ok = (
+    1 <= len(dims) <= 6
+    and set(dims) <= {"news", "market", "sentiment", "fundamentals", "risk", "peer"}
+    and len(set(dims)) == len(dims)
+    and all(1 <= d["score"] <= 5 for d in c["dimensions"])
+    and c["verdict"] in {"Attractive", "Neutral", "Concerning"}
+    and 0 <= c["confidence"] <= 1
+)
+print("  scorecard:", c["verdict"], {d["dimension"]: d["score"] for d in c["dimensions"]},
+      "members:", r["members_called"])
+sys.exit(0 if ok else 1)
+PY
+    pass evaluate
+  else
+    fail evaluate "invalid Scorecard: $(head -c 300 "$1")"
+  fi
+}
+
+# From m6: the run waits, shows on the review page, and is saved once, after approval.
+# Sets SAVED when the approval worked.
+SAVED=""
+check_review() {
+  local run_id="$1" status="$2" rows page before approved after
+  rows="select count(*) from public.evaluations where run_id = '$run_id'"
+  http 30 "$TMP/page" "$APP/review/$run_id"
+  page="$CODE"
+  sql "$rows"
+  before="$OUT"
+  approve "$run_id"
+  approved="$CODE"
+  [[ "$approved" != 200 ]] || SAVED=1
+  sql "$rows"
+  after="$OUT"
+  approve "$run_id"
+  if [[ "$status" == paused && "$page" == 200 && "$before" == 0 && "$approved" == 200 &&
+    "$after" == 1 && "$CODE" == 409 ]]; then
+    pass review
+  else
+    failed review "run $run_id: status '$status', page $page, rows before '$before', approve $approved, rows after '$after', second approve $CODE"
+  fi
+}
+
+# From m3: the trace of the run holds at least one "<Name>_Analyst.run" span.
+check_delegation() {
+  local run_id="$1" members="$2"
+  if [[ "$members" == "[]" ]]; then
+    fail delegation "Leader called no Analyst"
+    return
+  fi
+  sql "select count(*) from ai.agno_spans s join ai.agno_traces t on s.trace_id = t.trace_id
+    where t.run_id = '$run_id' and s.name like '%\_Analyst.run'"
+  if [[ "$OUT" =~ ^[0-9]+$ ]] && ((OUT >= 1)); then
+    pass delegation
+  else
+    failed delegation "run $run_id: Analyst spans '$OUT' (members_called $members)"
+  fi
+}
+
+# From m3: the session of the evaluation is stored as a team session.
+check_team_session() {
+  sql "select count(*) from ai.agno_sessions
+    where session_id = '$1' and session_type = 'team' and team_id = 'evaluation-team'"
+  if [[ "$OUT" == 1 ]]; then pass team_session; else failed team_session "session $1: '$OUT' team rows"; fi
+}
+
+# From m4: the trace has the workflow and its two steps, and the row is saved. The resumed store
+# step is a trace of its own without a run id (agno 3.3.4), so it is not checked here.
+check_workflow() {
+  local run_id="$1" steps
+  sql "select count(distinct s.name) from ai.agno_spans s
+    join ai.agno_traces t on s.trace_id = t.trace_id
+    where t.run_id = '$run_id'
+      and s.name in ('Evaluation_Workflow.run', 'classify.execute', 'evaluate.execute')"
+  steps="$OUT"
+  sql "select count(*) from public.evaluations where run_id = '$run_id'"
+  if [[ "$steps" == 3 && "$OUT" == 1 ]]; then
+    pass workflow
+  else
+    failed workflow "run $run_id: '$steps' of 3 spans, evaluations rows '$OUT'"
+  fi
+}
+
+# rate_market <run id> <note>: sets CODE.
+rate_market() {
+  NOTE_OPEN=1
+  if http 60 "$TMP/feedback" -X POST "$APP/feedback/$1" \
+    --data-urlencode "rating_market=2" --data-urlencode "note_market=$2"; then
+    NOTE_OPEN=""
+  fi
+}
+
+# From m4: each note is one row with its run, dimension and rating.
+check_feedback() {
+  local run_id="$1" first
+  rate_market "$run_id" "$NOTE"
+  first="$CODE"
+  rate_market "$run_id" "$OTHER"
+  sql "select count(distinct note) || ' notes in ' || count(*) || ' rows' from public.feedback
+    where run_id = '$run_id' and dimension = 'market' and rating = 2 and note in ('$NOTE', '$OTHER')"
+  if [[ "$first" == 200 && "$CODE" == 200 && "$OUT" == "2 notes in 2 rows" ]]; then
+    pass feedback
+  else
+    failed feedback "run $run_id: HTTP $first and $CODE, feedback: '$OUT'"
+    return 1
+  fi
+}
+
+# From m8: exactly one learning for each note.
+check_learning() {
+  sql "select count(*) filter (where content like '%$NOTE%') || ' and ' ||
+    count(*) filter (where content like '%$OTHER%') from ai.feedback_learnings"
+  if [[ "$OUT" == "1 and 1" ]]; then pass learning; else failed learning "learnings for the two notes: '$OUT'"; fi
+}
+
+# From m4: the note is in the prompt of the Market Analyst's own model call. The Leader carries
+# every digest too, so only a model span under Market_Analyst.run counts.
+check_digest_in_trace() {
+  local run_id="$1" members="$2" asked
+  sql "select count(*) from ai.agno_spans s join ai.agno_traces t on s.trace_id = t.trace_id
+    where t.run_id = '$run_id' and s.name = 'Market_Analyst.run'"
+  asked="$OUT"
+  # Both must say so: a lost trace is a failure, not a choice of the model.
+  if [[ "$asked" == 0 && "$members" != *'"Market Analyst"'* ]]; then
+    model_choice digest_in_trace "the Leader did not ask the Market Analyst for $SECOND (it asked $members)"
+    return
+  fi
+  sql "select substring(m.attributes->>'input.value' from 'Feedback Digest \(market\)[^\"\\\\]*')
+    from ai.agno_spans m
+    join ai.agno_spans a on m.parent_span_id = a.span_id
+    join ai.agno_traces t on m.trace_id = t.trace_id
+    where t.run_id = '$run_id' and a.name = 'Market_Analyst.run' and m.name = 'Ollama.invoke'
+      and m.attributes->>'input.value' like '%$NOTE%'
+    limit 1"
+  if [[ "$OUT" == "Feedback Digest (market)"* ]]; then
+    echo "  digest: $OUT"
+    pass digest_in_trace
+  else
+    failed digest_in_trace "run $run_id: no Market Analyst model span with $NOTE in $asked runs of it $OUT"
+  fi
+}
+
+# From m5: the note reaches an Analyst for another company of the same sector, and the note of
+# another sector reaches nobody. Only the <references> block is recall.
+check_recall() {
+  local run1="$1" run2="$2" moved="$3" sector1 sector2 seen leaked
+  local refs="substring(m.attributes->>'input.value' from '<references>.*</references>')"
+  if [[ "$moved" != 1 ]]; then
+    failed recall "other-sector rows moved '$moved': $(grep -o 'Saved, but[^<]*' "$TMP/feedback")"
+    return
+  fi
+  sql "select count(*) from ai.agno_spans m join ai.agno_traces t on m.trace_id = t.trace_id
+    where t.run_id = '$run2' and $refs like '%$OTHER%'"
+  leaked="$OUT"
+  if [[ "$leaked" != 0 ]]; then
+    failed recall "run $run2: spans with other-sector note '$leaked'"
+    return
+  fi
+  sql "select sector from public.evaluations where run_id = '$run1'" && sector1="$OUT" &&
+    sql "select sector from public.evaluations where run_id = '$run2'" && sector2="$OUT"
+  if [[ -z "${sector1:-}" || -z "${sector2:-}" ]]; then
+    failed recall "no sector for run $run1 or $run2: '$OUT'"
+    return
+  fi
+  if [[ "$sector1" != "$sector2" ]]; then
+    model_choice recall "the Classifier gave $FIRST '$sector1' and $SECOND '$sector2'. Recall needs one sector"
+    return
+  fi
+  sql "select count(*) from ai.agno_spans m
+    join ai.agno_spans a on m.parent_span_id = a.span_id
+    join ai.agno_traces t on m.trace_id = t.trace_id
+    where t.run_id = '$run2' and a.name like '%\_Analyst.run' and m.name = 'Ollama.invoke'
+      and $refs like '%$NOTE%'"
+  seen="$OUT"
+  if [[ "$seen" =~ ^[0-9]+$ ]] && ((seen >= 1)); then
+    echo "  sector $sector1: the note on $FIRST reached $seen Analyst model call(s) for $SECOND"
+    pass recall
+  else
+    failed recall "run $run2 ($sector2): Analyst spans with the note '$seen'"
+  fi
+}
+
+run_chain() {
+  local eval1="$TMP/eval1" eval2="$TMP/eval2" run1 run2 members moved name reason
+  right_settings || return
+  http "$WARM_UP_S" "$TMP/profile" "$APP/profile/$FIRST"
+  echo "  profile $FIRST (warm-up, not a check): HTTP $CODE"
+
+  if ! evaluate "$FIRST" "$eval1"; then
+    [[ -z "$OVER" ]] || return
+    fail evaluate "$(answer "$eval1")"
+    STOP="evaluation 1 failed"
+    return
+  fi
+  check_evaluate "$eval1"
+  run1="$(json "$eval1" run_id)"
+  check_review "$run1" "$(json "$eval1" status)"
+  sleep 1 # give the last span write a moment
+  check_delegation "$run1" "$(json "$eval1" members_called)"
+  check_team_session "$(json "$eval1" team_session_id)"
+  check_workflow "$run1"
+  [[ -z "$OVER" ]] || return
+  if [[ -z "$SAVED" ]]; then
+    STOP="evaluation 1 is not saved, so it takes no feedback"
+    return
+  fi
+
+  # The app takes a rating only for a dimension of the Scorecard.
+  if ! python3 -c '
+import json, sys
+dimensions = json.load(open(sys.argv[1]))["scorecard"]["dimensions"]
+sys.exit(0 if any(d["dimension"] == "market" for d in dimensions) else 1)' "$eval1"; then
+    for name in feedback learning digest_in_trace recall; do
+      model_choice "$name" "evaluation 1 has no market score, so there is no market note"
+    done
+    return
+  fi
+  if ! check_feedback "$run1"; then
+    [[ -n "$OVER" ]] || STOP="the notes are not saved"
+    return
+  fi
+  check_learning
+  # The second note becomes a note of another sector: only its vector row changes.
+  sql "with moved as (update ai.feedback_notes
+    set meta_data = jsonb_set(meta_data, '{sector}', '\"verify-other\"')
+    where content like '%$OTHER%' returning id) select count(*) from moved"
+  moved="$OUT"
+
+  right_settings || return
+  if ! evaluate "$SECOND" "$eval2"; then
+    reason="evaluation 2: $(answer "$eval2")"
+  else
+    run2="$(json "$eval2" run_id)"
+    approve "$run2"
+    [[ "$CODE" == 200 ]] || reason="approval of evaluation 2: $(answer "$TMP/approve")"
+  fi
+  if [[ -n "${reason:-}" ]]; then
+    failed digest_in_trace "$reason"
+    failed recall "$reason"
+    return
+  fi
+  sleep 1
+  members="$(json "$eval2" members_called)"
+  echo "  members: $members"
+  check_digest_in_trace "$run2" "$members"
+  check_recall "$run1" "$run2" "$moved"
+}
+
+echo "Live run ($MODE), pid $$"
+RESTARTS="" LOAD_START="$(load)"
+if ! take_live_lock; then
+  setup_failed "no lock"
+  finish
+fi
+SECONDS=0
+LOAD_START="$(load)"
+RESTARTS="$(ollama_restarts)"
+echo "Start. Limit: $LIMIT s. Load average: $LOAD_START"
+case "$MODE" in
+  local) setup_local && run_chain ;;
+  cluster) setup_cluster && run_chain ;;
+esac
+finish

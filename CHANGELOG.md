@@ -1,5 +1,14 @@
 # Changelog
 
+## Two shared live evaluations for a branch (2026-12-28)
+
+- New `make test-branch`. It starts the app of your folder on your machine and evaluates NVDA and AMD on the real `qwen3:1.7b`. The limit is 15 minutes. It needs Ollama, Postgres and Aspire in the cluster, and the internet. With `make model-server M=host` it uses Ollama on your machine.
+- Each run makes its own database `test_<8 letters>` and deletes it at the end. The database `agno` and the settings of the demo do not change. `make auth-on` has no effect on this run.
+- The last line is `PASSED` (exit code 0), `FAILED` (1) or `INCOMPLETE` (3). `INCOMPLETE` means that nothing failed, but at least one check did not run. It is not a pass. `make` turns 1 and 3 into 2, so a program that needs the code must call `scripts/verify-chain.sh local`.
+- Only one live run at a time: a second one prints `waiting for another live run (pid N)`. The wait does not count in the 15 minutes.
+- `scripts/verify-chain.sh cluster` runs the same checks on the app in the cluster, with the demo database. It refuses to start the evaluations when the app does not use `qwen3:1.7b` and the feedback mode `digest`. It deletes its own notes, and its two evaluations stay.
+- `CHAIN_LIMIT_S` changes the limit, in seconds.
+
 ## Fast tests of the whole app (2026-12-28)
 
 - New `make test-fast`. It runs `make check`, `scripts/check-docs.sh all` and the new wiring tests at the same time. The target is 3 minutes. It needs Postgres in the cluster, but no model. The first run in a new folder also needs the internet, because it runs `npm ci` in `site/`.

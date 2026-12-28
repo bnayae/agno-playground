@@ -1,10 +1,12 @@
 # shellcheck shell=bash
-# Sourced by the test scripts: free ports, port-forwards and one new test database.
+# Sourced by the test scripts: free ports, port-forwards, one new test database and the live lock.
 # Run preflight.sh first and set KUBECTL (an array), as for auth.sh. Then:
 #   trap cleanup_test_env EXIT
 #   trap 'exit 130' INT TERM
 # Call forward and create_test_db in the shell itself, not in $(...): they save what they made,
 # and the cleanup only removes that.
+# A script that uses the real model also calls take_live_lock first. It calls release_live_lock
+# itself, as the last step of its cleanup: cleanup_test_env does not do it.
 
 # The name of this run's database. A value from the environment is not ours.
 TEST_DB=""
@@ -130,5 +132,74 @@ cleanup_test_env() {
   if [[ -n "$_made_db" ]]; then
     TEST_DB="$_made_db"
     drop_test_db
+  fi
+}
+
+# One live run at a time for this user, in all folders: Ollama answers one request at a time.
+_live_lock="${TMPDIR:-/tmp}"
+_live_lock="${_live_lock%/}/agno-demo-live.lock"
+
+# Tries once. Prints "taken", or the process id of the run that has the lock.
+# The folder holds the id and the start time of its process: after a restart of the machine,
+# another program can have the same id. The system lock on the parent folder lets only one run
+# at a time look at an old lock and replace it. It ends with this python, also after kill -9.
+_try_live_lock() {
+  python3 -c '
+import fcntl, os, shutil, signal, subprocess, sys
+from pathlib import Path
+
+signal.signal(signal.SIGINT, signal.SIG_IGN)  # never stop halfway
+lock, me = Path(sys.argv[1]), sys.argv[2]
+
+def started(pid):
+    """The start time of a process. Empty when it is gone."""
+    env = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}
+    ps = ["ps", "-o", "stat=,lstart=", "-p", pid]
+    state, _, start = subprocess.run(ps, env=env, capture_output=True, text=True).stdout.strip().partition(" ")
+    return "" if state.startswith("Z") else " ".join(start.split())
+
+def read(name):
+    try:
+        return (lock / name).read_text().strip()
+    except FileNotFoundError:
+        return ""
+
+parent = os.open(lock.parent, os.O_RDONLY)
+fcntl.flock(parent, fcntl.LOCK_EX)
+if lock.exists():
+    pid = read("pid")
+    now = started(pid) if pid.isdigit() else ""
+    if now and read("started") in ("", now):
+        print(pid)
+        sys.exit()
+    print(f"removed the lock of a run that is gone (pid {pid or chr(63)})", file=sys.stderr)
+    shutil.rmtree(lock)
+lock.mkdir()
+(lock / "started").write_text(started(me))
+(lock / "pid").write_text(me)
+print("taken")' "$_live_lock" "$$"
+}
+
+# Waits until this run has the lock. Returns 1 when the lock cannot be made.
+take_live_lock() {
+  local holder told=""
+  while true; do
+    holder="$(_try_live_lock)" || {
+      echo "ERROR: cannot make the lock $_live_lock" >&2
+      return 1
+    }
+    [[ "$holder" != taken ]] || return 0
+    if [[ "$holder" != "$told" ]]; then
+      echo "waiting for another live run (pid $holder)"
+      told="$holder"
+    fi
+    sleep 2
+  done
+}
+
+# Removes the lock only when it belongs to this run. Safe to call twice.
+release_live_lock() {
+  if [[ "$(cat "$_live_lock/pid" 2>/dev/null)" == "$$" ]]; then
+    rm -rf "$_live_lock"
   fi
 }

@@ -58,11 +58,23 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 | `make verify` | Run all M0-M8 checks (includes slow model runs) |
 | `make check` | Lint, type check and unit tests (no cluster needed) |
 | `make test-fast` | Fast tests of the code, the site and the whole app, with a fake model (needs Postgres in the cluster) |
+| `make test-branch` | Two live evaluations of the app in this folder, on qwen3:1.7b, with a new database (limit 15 min) |
 | `make preflight` | Refuse any cluster but docker-desktop; warn on low Docker RAM |
 | `make image-check` | Find out how local images reach the kind node |
 
 - `make test-fast` runs three jobs at the same time: `make check`, the checks of this site, and tests of the whole app. These tests use a fake Ollama and a fake Yahoo, so they take seconds, not minutes. The target is 3 minutes for everything. It makes its own database in the Postgres of the cluster and deletes it at the end. Your demo data does not change.
 - Two runs of `make test-fast` at the same time are safe. In the same folder, the site checks of the second run wait for the first, for at most 5 minutes. The first run in a new folder needs the internet, because it installs the npm packages of the site.
+- `make test-branch` starts the app of your folder on your machine and evaluates NVDA and AMD with the real model. It checks the Scorecard, the review, the traces, the feedback and the recall. It needs Ollama, Postgres and Aspire in the cluster, and the internet. After `make model-server M=host` it uses Ollama on your machine. It makes its own database and deletes it at the end, so your demo data does not change.
+- The last line of the script says the result:
+
+  | Last line | Exit code of `scripts/verify-chain.sh local` | Meaning |
+  | --- | --- | --- |
+  | `PASSED` | 0 | Every check passed |
+  | `FAILED` | 1 | At least one check failed |
+  | `INCOMPLETE` | 3 | Nothing failed, but at least one check did not run. This is not a pass |
+
+  For `FAILED` and `INCOMPLETE`, `make` adds an error line of its own and ends with code 2. A line `NOT RUN` gives the reason. The model can cause it, for example when it puts the two companies in different sectors. A busy machine can cause it too, because the run stops after 15 minutes. So does a Mac that goes to sleep: `caffeinate -i make test-branch` keeps it awake during the run.
+- Only one live run works at a time, because Ollama answers one request at a time. A second `make test-branch` waits for the first, and the wait does not count in its 15 minutes. For two branches at the same time you need two folders (git worktrees).
 - `make preflight` warns when Docker has less than 8 GB. No warning does not mean that you have enough: the demo needs at least 9.6 GiB. [Set up your machine](/agno-playground/start/setup/) says more.
 - The kind node is the container in which Docker Desktop runs Kubernetes. `make image-check` starts a small test pod on it. You do not need this target to use the demo.
 
