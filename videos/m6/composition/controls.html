@@ -1,0 +1,14 @@
+<style>
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
+  .grid2 .panel { padding: 28px 34px; }
+  .grid2 .panel p { font-size: 30px; }
+</style>
+<main>
+  <h1>Four controls</h1>
+  <div class="grid2">
+    <div class="panel" data-cue="before a step"><h2>A step waits</h2><p>A person says yes or no</p></div>
+    <div class="panel" data-cue="before a tool call"><h2>A tool call waits</h2><p>A person sees the arguments first</p></div>
+    <div class="panel" data-cue="A guardrail needs"><h2>Guardrail</h2><p>A check in code stops the run</p></div>
+    <div class="panel" data-cue="ask for a key"><h2>Key</h2><p>AgentOS asks for it before it shows the agents</p></div>
+  </div>
+</main>
