@@ -25,7 +25,6 @@ LIMIT="${CHAIN_LIMIT_S:-900}"
 # The first Classifier call after a start can take long.
 WARM_UP_S=180
 APP_START_S=180
-SQL_S=30
 
 if [[ ! "$LIMIT" =~ ^[1-9][0-9]{0,5}$ ]]; then
   echo "FAILED setup: CHAIN_LIMIT_S must be a number of seconds, not '$LIMIT'" >&2
@@ -66,7 +65,8 @@ NOTE="$WORD-same"
 OTHER="$WORD-other"
 
 load() { uptime | sed 's/.*averages*: *//'; }
-time_left() { echo $((LIMIT - SECONDS)); }
+# Nothing is left after a step was cut off, also when the clock shows a last second.
+time_left() { if [[ -n "$OVER" ]]; then echo 0; else echo $((LIMIT - SECONDS)); fi; }
 
 pass() {
   REPORTED+="$1 "
@@ -82,9 +82,31 @@ not_run() {
   NOT_RUN+=("$1")
   echo "NOT RUN $1: $2"
 }
-# failed <name> <reason>: a check without the expected result. Not a failure when time ran out.
+reported() { [[ "$REPORTED" == *" $1 "* ]]; }
+# failed <name> <reason>: the last step of a check gave no expected result. When the limit cut
+# this step off, nobody knows its result.
 failed() {
   if [[ -n "$OVER" ]]; then not_run "$1" "$STOP"; else fail "$1" "$2"; fi
+}
+# A check with several steps: WRONG="", then `expect` after each step, then `conclude`.
+# A wrong value of a finished step is a fault, also when the limit cuts off a later step.
+WRONG=""
+# expect <what> <expected> <actual>
+expect() {
+  # This step was cut off, or did not start.
+  [[ -z "$OVER" ]] || return 0
+  [[ "$3" == "$2" ]] || WRONG+="${WRONG:+, }$1 '$3' (expected $2)"
+}
+# conclude <name> <subject>
+conclude() {
+  if [[ -n "$WRONG" ]]; then
+    fail "$1" "$2: $WRONG"
+    return 1
+  elif [[ -n "$OVER" ]]; then
+    not_run "$1" "$STOP"
+    return 1
+  fi
+  pass "$1"
 }
 # The model decided otherwise. The wiring tests prove this logic, so a branch may go on.
 # The full run needs the proof.
@@ -113,17 +135,20 @@ stop_app() {
 
 # Only for the demo database: a test database goes away with its notes.
 delete_own_notes() {
-  local tries=1
+  local end=$SECONDS rc
   [[ "$MODE" == cluster && "$DB" == agno ]] || return 0
   # After Ctrl-C the app can still be saving a note: look again for a while.
-  [[ -z "$NOTE_OPEN" ]] || tries=10
+  [[ -z "$NOTE_OPEN" ]] || end=$((SECONDS + 20))
   while true; do
-    if ! _psql "$DB" "delete from public.feedback where note like '$WORD%';
+    _psql "$DB" "delete from public.feedback where note like '$WORD%';
       delete from ai.feedback_notes where content like '%$WORD%';
-      delete from ai.feedback_learnings where content like '%$WORD%'" >/dev/null; then
+      delete from ai.feedback_learnings where content like '%$WORD%'" "$CLEANUP_LIMIT_S" >/dev/null
+    rc=$?
+    if [[ "$rc" -ne 0 ]]; then
       echo "WARN: notes with $WORD may still be in the demo database" >&2
     fi
-    ((--tries > 0)) || break
+    # 124: Postgres does not answer. More tries would keep the lock for nothing.
+    if [[ "$rc" -eq 124 ]] || ((SECONDS >= end)); then break; fi
     sleep 2
   done
 }
@@ -161,12 +186,10 @@ exit_on_signals
 
 # --- The result ---
 
-in_list() { [[ " $1 " == *" $2 "* ]]; }
-
 finish() {
   local name result rc end
   for name in "${CHECKS[@]}"; do
-    in_list "$REPORTED" "$name" || not_run "$name" "$STOP"
+    reported "$name" || not_run "$name" "$STOP"
   done
   if [[ ${#FAILED[@]} -gt 0 ]]; then
     explain
@@ -205,7 +228,7 @@ explain() {
 # "<pod> <restarts>": a new pod counts too. Empty when Ollama is not in the cluster.
 ollama_restarts() {
   [[ "$SERVER" == cluster ]] || return 0
-  "${KUBECTL[@]}" get pods -l app=ollama --no-headers 2>/dev/null \
+  limited "$CLEANUP_LIMIT_S" "${KUBECTL[@]}" get pods -l app=ollama --no-headers 2>/dev/null \
     -o custom-columns='N:.metadata.name,R:.status.containerStatuses[0].restartCount'
 }
 
@@ -245,7 +268,7 @@ answer() { echo "HTTP $CODE ${HTTP_ERROR:-$(head -c 300 "$1")}"; }
 
 # sql <query>: sets OUT, also to the error. Returns 1 on an error.
 sql() {
-  local limit="$SQL_S" left cut="" rc
+  local limit="$SQL_LIMIT_S" left cut="" rc
   OUT=""
   left="$(time_left)"
   if ((left <= 0)); then
@@ -253,19 +276,11 @@ sql() {
     return 1
   fi
   if ((limit >= left)); then limit="$left" cut=1; fi
-  # The alarm of the system stops kubectl after the limit.
-  OUT="$(python3 -c '
-import os, signal, sys
-signal.alarm(int(sys.argv[1]))
-os.execvp(sys.argv[2], sys.argv[2:])' "$limit" "${KUBECTL[@]}" exec deploy/postgres -- \
-    psql -q -tA -v ON_ERROR_STOP=1 -U agno -d "$DB" -c "$1" 2>"$TMP/sql.err" </dev/null)"
+  OUT="$(_psql "$DB" "$1" "$limit" 2>"$TMP/sql.err" </dev/null)"
   rc=$?
   [[ "$rc" -ne 0 ]] || return 0
   OUT="SQL error: $(head -c 200 "$TMP/sql.err")"
-  if [[ "$rc" -eq 142 ]]; then
-    OUT="no answer from Postgres in $limit s"
-    [[ -z "$cut" ]] || time_is_over
-  fi
+  if [[ "$rc" -eq 124 && -n "$cut" ]]; then time_is_over; fi
   return 1
 }
 
@@ -361,8 +376,9 @@ setup_local() {
     fi
     ollama="http://127.0.0.1:$ollama_port"
   elif ! "$ROOT/scripts/model-server.sh" check; then
-    # Not the end: the evaluation shows what the app does without its models.
-    echo "WARN: this run uses Ollama on this machine, and it is not ready" >&2
+    # Also when `make ports` puts the Ollama of the cluster on this address: the wrong server.
+    setup_failed "the Ollama of this machine is not ready"
+    return 1
   fi
   if ! app_port="$(free_port)"; then
     setup_failed "no free port"
@@ -375,11 +391,13 @@ setup_local() {
 }
 
 setup_cluster() {
-  local app_port
+  local app_port plain=("${KUBECTL[@]}")
   DB=agno
   # Its key, when `make auth-on` is active. In local mode the app has no key.
+  KUBECTL=(limited "$SQL_LIMIT_S" "${plain[@]}")
   # shellcheck source=scripts/auth.sh
   source "$ROOT/scripts/auth.sh"
+  KUBECTL=("${plain[@]}")
   if ! { app_port="$(free_port)" && forward app "$app_port" 7777; }; then
     setup_failed "the app in the cluster cannot be reached (make status)"
     return 1
@@ -393,7 +411,7 @@ setup_cluster() {
 right_settings() {
   local settings model feedback
   [[ "$MODE" == cluster ]] || return 0
-  if ! settings="$("${KUBECTL[@]}" exec deploy/app -- printenv SYSTEM2_MODEL FEEDBACK_MODE 2>&1)"; then
+  if ! settings="$(limited "$SQL_LIMIT_S" "${KUBECTL[@]}" exec deploy/app -- printenv SYSTEM2_MODEL FEEDBACK_MODE 2>&1)"; then
     setup_failed "cannot read the settings of the app: $settings"
     return 1
   fi
@@ -457,24 +475,22 @@ PY
 # Sets SAVED when the approval worked.
 SAVED=""
 check_review() {
-  local run_id="$1" status="$2" rows page before approved after
+  local run_id="$1" rows
   rows="select count(*) from public.evaluations where run_id = '$run_id'"
+  WRONG=""
+  expect status paused "$2"
   http 30 "$TMP/page" "$APP/review/$run_id"
-  page="$CODE"
+  expect "review page" 200 "$CODE"
   sql "$rows"
-  before="$OUT"
+  expect "rows before approval" 0 "$OUT"
   approve "$run_id"
-  approved="$CODE"
-  [[ "$approved" != 200 ]] || SAVED=1
+  expect approval 200 "$CODE"
+  [[ "$CODE" != 200 ]] || SAVED=1
   sql "$rows"
-  after="$OUT"
+  expect "rows after approval" 1 "$OUT"
   approve "$run_id"
-  if [[ "$status" == paused && "$page" == 200 && "$before" == 0 && "$approved" == 200 &&
-    "$after" == 1 && "$CODE" == 409 ]]; then
-    pass review
-  else
-    failed review "run $run_id: status '$status', page $page, rows before '$before', approve $approved, rows after '$after', second approve $CODE"
-  fi
+  expect "second approval" 409 "$CODE"
+  conclude review "run $run_id"
 }
 
 # From m3: the trace of the run holds at least one "<Name>_Analyst.run" span.
@@ -503,18 +519,16 @@ check_team_session() {
 # From m4: the trace has the workflow and its two steps, and the row is saved. The resumed store
 # step is a trace of its own without a run id (agno 3.3.4), so it is not checked here.
 check_workflow() {
-  local run_id="$1" steps
+  local run_id="$1"
+  WRONG=""
   sql "select count(distinct s.name) from ai.agno_spans s
     join ai.agno_traces t on s.trace_id = t.trace_id
     where t.run_id = '$run_id'
       and s.name in ('Evaluation_Workflow.run', 'classify.execute', 'evaluate.execute')"
-  steps="$OUT"
+  expect "spans of the workflow and its steps" 3 "$OUT"
   sql "select count(*) from public.evaluations where run_id = '$run_id'"
-  if [[ "$steps" == 3 && "$OUT" == 1 ]]; then
-    pass workflow
-  else
-    failed workflow "run $run_id: '$steps' of 3 spans, evaluations rows '$OUT'"
-  fi
+  expect "evaluations rows" 1 "$OUT"
+  conclude workflow "run $run_id"
 }
 
 # rate_market <run id> <note>: sets CODE.
@@ -528,18 +542,16 @@ rate_market() {
 
 # From m4: each note is one row with its run, dimension and rating.
 check_feedback() {
-  local run_id="$1" first
+  local run_id="$1"
+  WRONG=""
   rate_market "$run_id" "$NOTE"
-  first="$CODE"
+  expect "first note" 200 "$CODE"
   rate_market "$run_id" "$OTHER"
+  expect "second note" 200 "$CODE"
   sql "select count(distinct note) || ' notes in ' || count(*) || ' rows' from public.feedback
     where run_id = '$run_id' and dimension = 'market' and rating = 2 and note in ('$NOTE', '$OTHER')"
-  if [[ "$first" == 200 && "$CODE" == 200 && "$OUT" == "2 notes in 2 rows" ]]; then
-    pass feedback
-  else
-    failed feedback "run $run_id: HTTP $first and $CODE, feedback: '$OUT'"
-    return 1
-  fi
+  expect "feedback table" "2 notes in 2 rows" "$OUT"
+  conclude feedback "run $run_id"
 }
 
 # From m8: exactly one learning for each note.
@@ -561,6 +573,10 @@ check_digest_in_trace() {
     model_choice digest_in_trace "the Leader did not ask the Market Analyst for $SECOND (it asked $members)"
     return
   fi
+  if [[ ! "$asked" =~ ^[1-9][0-9]*$ ]]; then
+    failed digest_in_trace "run $run_id: Market Analyst runs in the trace '$asked', but the app says it asked $members"
+    return
+  fi
   sql "select substring(m.attributes->>'input.value' from 'Feedback Digest \(market\)[^\"\\\\]*')
     from ai.agno_spans m
     join ai.agno_spans a on m.parent_span_id = a.span_id
@@ -579,25 +595,24 @@ check_digest_in_trace() {
 # From m5: the note reaches an Analyst for another company of the same sector, and the note of
 # another sector reaches nobody. Only the <references> block is recall.
 check_recall() {
-  local run1="$1" run2="$2" moved="$3" sector1 sector2 seen leaked
+  local run1="$1" run2="$2" sector1 sector2 seen
   local refs="substring(m.attributes->>'input.value' from '<references>.*</references>')"
-  if [[ "$moved" != 1 ]]; then
-    failed recall "other-sector rows moved '$moved': $(grep -o 'Saved, but[^<]*' "$TMP/feedback")"
-    return
-  fi
   sql "select count(*) from ai.agno_spans m join ai.agno_traces t on m.trace_id = t.trace_id
     where t.run_id = '$run2' and $refs like '%$OTHER%'"
-  leaked="$OUT"
-  if [[ "$leaked" != 0 ]]; then
-    failed recall "run $run2: spans with other-sector note '$leaked'"
+  if [[ "$OUT" != 0 ]]; then
+    failed recall "run $run2: spans with other-sector note '$OUT'"
     return
   fi
-  sql "select sector from public.evaluations where run_id = '$run1'" && sector1="$OUT" &&
-    sql "select sector from public.evaluations where run_id = '$run2'" && sector2="$OUT"
-  if [[ -z "${sector1:-}" || -z "${sector2:-}" ]]; then
-    failed recall "no sector for run $run1 or $run2: '$OUT'"
+  if ! sql "select sector from public.evaluations where run_id = '$run1'" || [[ -z "$OUT" ]]; then
+    failed recall "no sector for run $run1: '$OUT'"
     return
   fi
+  sector1="$OUT"
+  if ! sql "select sector from public.evaluations where run_id = '$run2'" || [[ -z "$OUT" ]]; then
+    failed recall "no sector for run $run2: '$OUT'"
+    return
+  fi
+  sector2="$OUT"
   if [[ "$sector1" != "$sector2" ]]; then
     model_choice recall "the Classifier gave $FIRST '$sector1' and $SECOND '$sector2'. Recall needs one sector"
     return
@@ -617,7 +632,7 @@ check_recall() {
 }
 
 run_chain() {
-  local eval1="$TMP/eval1" eval2="$TMP/eval2" run1 run2 members moved name reason
+  local eval1="$TMP/eval1" eval2="$TMP/eval2" run1 run2 members name reason
   right_settings || return
   http "$WARM_UP_S" "$TMP/profile" "$APP/profile/$FIRST"
   echo "  profile $FIRST (warm-up, not a check): HTTP $CODE"
@@ -660,7 +675,11 @@ sys.exit(0 if any(d["dimension"] == "market" for d in dimensions) else 1)' "$eva
   sql "with moved as (update ai.feedback_notes
     set meta_data = jsonb_set(meta_data, '{sector}', '\"verify-other\"')
     where content like '%$OTHER%' returning id) select count(*) from moved"
-  moved="$OUT"
+  # Judged now: a note that recall did not index is a fault, whatever evaluation 2 does.
+  if [[ "$OUT" != 1 ]]; then
+    failed recall "vector rows of the second note '$OUT' (expected 1) $(grep -o 'Saved, but[^<]*' "$TMP/feedback")"
+  fi
+  [[ -z "$OVER" ]] || return
 
   right_settings || return
   if ! evaluate "$SECOND" "$eval2"; then
@@ -672,14 +691,14 @@ sys.exit(0 if any(d["dimension"] == "market" for d in dimensions) else 1)' "$eva
   fi
   if [[ -n "${reason:-}" ]]; then
     failed digest_in_trace "$reason"
-    failed recall "$reason"
+    reported recall || failed recall "$reason"
     return
   fi
   sleep 1
   members="$(json "$eval2" members_called)"
   echo "  members: $members"
   check_digest_in_trace "$run2" "$members"
-  check_recall "$run1" "$run2" "$moved"
+  reported recall || check_recall "$run1" "$run2"
 }
 
 echo "Live run ($MODE), pid $$"

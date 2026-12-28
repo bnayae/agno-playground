@@ -8,6 +8,7 @@
 - Only one live run at a time: a second one prints `waiting for another live run (pid N)`. The wait does not count in the 15 minutes.
 - `scripts/verify-chain.sh cluster` runs the same checks on the app in the cluster, with the demo database. It refuses to start the evaluations when the app does not use `qwen3:1.7b` and the feedback mode `digest`. It deletes its own notes, and its two evaluations stay.
 - `CHAIN_LIMIT_S` changes the limit, in seconds.
+- `scripts/test-env.sh` stops each SQL call after 30 seconds, and after 15 seconds in the cleanup. So `make test-fast` and `make test-branch` fail when Postgres hangs. They do not wait forever.
 
 ## Fast tests of the whole app (2026-12-28)
 
