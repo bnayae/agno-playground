@@ -7,7 +7,7 @@ Design: [docs/design.md](docs/design.md). Terms: [docs/GLOSSARY.md](docs/GLOSSAR
 ## Prerequisites
 
 - Docker Desktop with Kubernetes turned on (context `docker-desktop`).
-- 8 GB RAM or more for Docker. Ollama uses about 2.5 GB with both models loaded.
+- Enough memory for Docker: 8 GB is not enough. The pods reserve about 8.3 GB, and Kubernetes itself needs some too. About 11.7 GB is known to work. With `make model-server M=host` the pods reserve about 2.3 GB.
 - `kubectl`, `make`, `uv` (for `make check`).
 
 Every `make` target and every script in `scripts/` refuses any kube context except `docker-desktop`, and any namespace except `agno-demo`.
@@ -45,7 +45,7 @@ Without the browser: `make smoke` sends one question and checks the answer.
 
 Company Profile (M2): `make profile T=NVDA` asks the Classifier (gemma3:270m) four typed questions and prints the answers with their confidences. Each question is one `Classifier.run` trace. Expect wrong answers: a 270M-parameter model shows the typed-answer feature, not good judgement.
 
-Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evaluation Team (a Leader and six Analysts on qwen3:1.7b: News, Market, Sentiment, Fundamentals, Risk, Peer), and prints a Scorecard with the Analysts the Leader called. If `members_called` is `[]`, no Analyst ran and the scores come from the Leader's text alone, not from tool data. One run takes 2–8 min on CPU (coordinate mode: about 160 s). The reply's `run_id` is the Evaluation Workflow run: find its trace by that id (not `team_run_id`). The trace shows `classify`, `evaluate` and `store` steps, and each `<Name>_Analyst.run` under `Evaluation_Team.run`. You can also chat with **Evaluation Team** in os.agno.com; chat replies are plain text, without the Scorecard. Set `TEAM_MODE` in `deploy/base/app.yaml` to `coordinate`, `broadcast` or `tasks` to compare the modes. With the six M5 Analysts, `broadcast` runs past the 600 s timeout on CPU (measured), `tasks` takes about 6 min, and `coordinate` about 3 min (the Leader asks 3 of the 6). This is a learning demo, not financial advice.
+Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evaluation Team (a Leader and six Analysts on the System 2 model, `qwen3:0.6b` as deployed: News, Market, Sentiment, Fundamentals, Risk, Peer), and prints a Scorecard with the Analysts the Leader called. If `members_called` is `[]`, no Analyst ran and the scores come from the Leader's text alone, not from tool data. One run takes 2–8 min on CPU (coordinate mode: about 160 s). The reply's `run_id` is the Evaluation Workflow run: find its trace by that id (not `team_run_id`). The trace shows `classify`, `evaluate` and `store` steps, and each `<Name>_Analyst.run` under `Evaluation_Team.run`. You can also chat with **Evaluation Team** in os.agno.com; chat replies are plain text, without the Scorecard. Set `TEAM_MODE` in `deploy/base/app.yaml` to `coordinate`, `broadcast` or `tasks` to compare the modes. With the six M5 Analysts, `broadcast` runs past the 600 s timeout on CPU (measured), `tasks` takes about 6 min, and `coordinate` about 3 min (the Leader asks 3 of the 6). This is a learning demo, not financial advice.
 
 ### Review a run (M6)
 
@@ -66,7 +66,7 @@ The first call right after an image build (`make up`, `make app`) can fail with 
 
 After a code change, run `make app`: it builds, pushes, and restarts the app.
 
-The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.4 GB of models. On a slow network this takes 20+ minutes. Follow it with `make status` and `make logs C=ollama-pull`.
+The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.9 GB of models. On a slow network this takes 20+ minutes. Follow it with `make status` and `make logs C=ollama-pull`.
 
 ### Feedback as learnings (M8)
 
@@ -74,7 +74,7 @@ The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.
 
 ### Evals (M7)
 
-`make evals` (~10 min; run `make app` first after code changes) prints one report: Classifier sector accuracy on 8 frozen snapshots (gemma3:270m against qwen3:1.7b, with a local judge score), confidence vs correctness, one team run checked for the right Analysts and the Trend Window, and timings. The scores do not fail the target: it measures. AgentOS also lists the runs (`GET /eval-runs`).
+`make evals` (10 to 12 min; run `make app` first after code changes) prints one report: Classifier sector accuracy on 8 frozen snapshots (gemma3:270m against qwen3:1.7b, with a local judge score), confidence vs correctness, one team run checked for the right Analysts and the Trend Window, and timings. The scores do not fail the target: it measures. AgentOS also lists the runs (`GET /eval-runs`).
 
 ## Endpoints (after `make ports`)
 
@@ -83,11 +83,11 @@ The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.
 | App (AgentOS)    | <http://localhost:7777>  | Agent API. Connect os.agno.com to it. No auth (local only). `GET /profile/{ticker}` returns a Company Profile. `POST /evaluate/{ticker}` runs the Evaluation Workflow and returns a Scorecard and `run_id` (2–8 min); the run waits for review. `GET /review/{run_id}` approves or rejects it. `GET /feedback/{run_id}` is the feedback form for a saved run. |
 | Aspire dashboard | <http://localhost:18888> | Traces UI. No login.                                                                                                                                                                                                                                                                                                                                          |
 | Postgres         | `localhost:5432`         | user `agno`, password `agno`, db `agno`. pgvector on.                                                                                                                                                                                                                                                                                                         |
-| Ollama           | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`.                                                                                                                                                                                                                                                                                                                           |
+| Ollama           | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`. With `M=host`: your own Ollama, also without `make ports`.                                                                                                                                                                                                                                                                |
 
 If port 18888 is taken (for example by another Aspire container), `make ports` warns you. Then run `make ports ASPIRE_UI_PORT=18898`. Port 7777 works the same way with `APP_PORT`.
 
-Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-dashboard:18889`, OTLP HTTP `aspire-dashboard:18890`.
+Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-dashboard:18889`, OTLP HTTP `aspire-dashboard:18890`. With `M=host` there is no `ollama:11434`: the app uses `http://host.docker.internal:11434`.
 
 ## Targets
 
@@ -103,7 +103,7 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | `make feedback R=<run_id>`         | Port-forward the app and print the feedback form URL.                                             |
 | `make feedback-mode M=learning`    | Analysts read feedback as LearningMachine learnings (M8); `M=digest` goes back. Restarts the app. |
 | `make model-server M=host`         | Use Ollama on your own machine; `M=cluster` goes back to the pod. Saved. Restarts the app.        |
-| `make evals`                       | M7 eval report: Classifier accuracy, team reliability, performance (~10 min).                     |
+| `make evals`                       | M7 eval report: Classifier accuracy, team reliability, performance (10 to 12 min).                |
 | `make auth-on` / `make auth-off`   | Turn `OS_SECURITY_KEY` on or off (lesson, ADR 0007). With it on, browser forms get 401.           |
 | `make check`                       | Lint, type check, unit tests. No cluster needed.                                                  |
 | `make videos-test`                 | Unit tests and type check of the video scripts. No cluster needed.                                |
@@ -139,4 +139,4 @@ Not yet tested here: the pull from Hugging Face, and whether Ollama accepts `thi
 ## Commands
 
 Take down the demo when not in use
-`kubectl scale deploy --all -n agno-demo --replicas=0`
+`kubectl --context docker-desktop -n agno-demo scale deploy --all --replicas=0`

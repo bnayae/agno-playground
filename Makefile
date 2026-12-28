@@ -123,12 +123,16 @@ model-server: preflight ## Where the models run: make model-server M=cluster|hos
 
 # The choice (cluster or host) comes from scripts/model-server.sh show: the variable
 # MODEL_SERVER first, then the file deploy/.model-server, then cluster.
-up: image ## Build the app image, deploy everything, wait until ready
+.PHONY: check-choice
+check-choice: # refuses a wrong choice before a target does any work
+	@scripts/model-server.sh show >/dev/null
+
+up: check-choice image ## Build the app image, deploy everything, wait until ready
 	@server=$$(scripts/model-server.sh show) || exit 1; \
 	dir=deploy/base; if [ "$$server" = host ]; then dir=deploy/host; fi; \
 	out=$$(kubectl --context $(KUBE_CONTEXT) apply -k $$dir 2>&1); rc=$$?; echo "$$out"; \
 	if [ $$rc -ne 0 ]; then \
-	  echo "$$out" | grep -q 'field is immutable' && echo "Model list changed: run make pull-models"; \
+	  echo "$$out" | grep -q 'field is immutable' && echo "The pull job or its model list changed: run make pull-models, then make up"; \
 	  exit 1; \
 	fi; \
 	if [ "$$server" = host ]; then \
@@ -138,7 +142,7 @@ up: image ## Build the app image, deploy everything, wait until ready
 	$(KUBECTL) rollout restart deploy/app
 	@if [ "$$(scripts/model-server.sh show)" = host ]; then \
 	  echo "First run downloads container images. Follow with: make status. The models run in Ollama on this machine"; \
-	else echo "First run downloads container images and ~1.7 GB of models. Follow with: make status / make logs C=ollama-pull"; fi
+	else echo "First run downloads container images and ~1.9 GB of models. Follow with: make status / make logs C=ollama-pull"; fi
 	$(KUBECTL) wait --for=condition=available deploy --all --timeout=20m
 	@if [ "$$(scripts/model-server.sh show)" = cluster ]; then scripts/wait-job.sh ollama-pull 15m; fi
 	@# "available" is already true for the old pod; wait until the new one serves.
@@ -154,7 +158,7 @@ auth-off: preflight ## Turn OS_SECURITY_KEY off again (the default)
 	@$(KUBECTL) delete secret os-security --ignore-not-found
 	@$(KUBECTL) rollout restart deploy/app && $(KUBECTL) rollout status deploy/app --timeout=3m
 
-pull-models: preflight ## Re-run the model pull after editing deploy/base/models.env
+pull-models: preflight check-choice ## Re-run the model pull after editing deploy/base/models.env
 	@server=$$(scripts/model-server.sh show) || exit 1; \
 	if [ "$$server" = host ]; then scripts/model-server.sh pull; exit; fi; \
 	set -ex; \
@@ -169,7 +173,7 @@ nuke: preflight ## Delete the namespace and ALL data (asks first)
 	@read -r -p "Delete namespace $(NS) and all data? [y/N] " ans; \
 	if [ "$$ans" = "y" ]; then kubectl --context $(KUBE_CONTEXT) delete namespace $(NS); else echo "Aborted."; fi
 
-ports: preflight ## Port-forward the app, Aspire, Postgres, Ollama to localhost (Ctrl-C stops)
+ports: preflight check-choice ## Port-forward the app, Aspire, Postgres, Ollama to localhost (Ctrl-C stops)
 	@if lsof -nP -iTCP:$(APP_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
 	  echo "WARN: port $(APP_PORT) is already in use. Try: make ports APP_PORT=7778"; fi
 	@if lsof -nP -iTCP:$(ASPIRE_UI_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
@@ -190,7 +194,8 @@ ports: preflight ## Port-forward the app, Aspire, Postgres, Ollama to localhost 
 logs: preflight ## Follow logs: make logs C=<deployment-or-job>
 	@test -n "$(C)" || { echo "usage: make logs C=<deployment-or-job>"; exit 1; }
 	@if $(KUBECTL) get deploy/$(C) >/dev/null 2>&1; then $(KUBECTL) logs -f deploy/$(C); \
-	else $(KUBECTL) logs -f job/$(C); fi
+	else pod=$$($(KUBECTL) get pods -l job-name=$(C) --sort-by=.metadata.creationTimestamp -o name | tail -1); \
+	$(KUBECTL) logs -f $${pod:-job/$(C)}; fi
 
 status: preflight ## Show pods, PVCs, services
 	$(KUBECTL) get pods,pvc,svc

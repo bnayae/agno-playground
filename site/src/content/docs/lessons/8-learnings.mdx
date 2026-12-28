@@ -16,7 +16,7 @@ An Agno `LearningMachine` gives an agent a memory that lasts longer than one run
 ## Before you start
 
 - You did [lesson 7](/agno-playground/lessons/7-evals/), and you still have the notes that you wrote in lessons 4 and 5.
-- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back.
+- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back (not if you chose `host`).
 - You are in the `agno-playground` folder, on the branch `main`.
 - The app uses the larger model, `qwen3:1.7b`. Check it:
 
@@ -477,7 +477,7 @@ Some parts of this page were not done by hand on the test machine. A `kubectl po
 
 - **The list of learnings is empty.** Only a note makes a Learning, not a rating alone. Rate a run and write a note, as in [Rate an evaluation](/agno-playground/lessons/4-workflow/#rate-an-evaluation) in lesson 4.
 - **`make feedback-mode` prints `usage: ...`.** The mode must be `digest` or `learning`, in small letters.
-- **There is no `<relevant_learnings>` block.** First check the mode, with step 4 of "Switch to learning mode": `make up` puts `digest` and `qwen3:0.6b` back. Then check that your list has a Learning with the namespace of this Analyst. If both are right, the search may have failed: look for a line with `ERROR` or `WARNING` in the app's log, with `make logs C=app`.
+- **There is no `<relevant_learnings>` block.** First check the mode, with step 4 of "Switch to learning mode": `make up` puts `digest` and `qwen3:0.6b` back (with `host`, only `digest`). Then check that your list has a Learning with the namespace of this Analyst. If both are right, the search may have failed: look for a line with `ERROR` or `WARNING` in the app's log, with `make logs C=app`.
 - **The browser cannot reach the app after a switch.** The app has a new pod. Stop `make ports` with Ctrl-C and start it again.
 - **The feedback page says `Saved, but recall indexing failed`.** The words in brackets at the end name the store that failed: `recall`, `learnings` or both. Your rating is saved.
 - **`FAIL learning_in_trace` contains `did the Leader ask the Market Analyst?`** The Leader may have chosen other Analysts in that run. Run the script again.

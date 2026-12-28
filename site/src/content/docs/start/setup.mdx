@@ -68,7 +68,7 @@ Every `make` target that uses the cluster refuses any Kubernetes context except 
 
    It shows the size of the missing models and asks before it downloads. If you already have a model with the same name, the demo uses your model and does not replace it. The choice is saved, so a later `make up` keeps it. `make model-server M=cluster` goes back.
 
-   With `cluster`, the first run downloads about 4 GB or more: 2.5 GB for the Ollama image, at least 1.4 GB of models, and the other images. The README says that this can take more than 20 minutes on a slow network. Later runs find the models on disk.
+   With `cluster`, the first run downloads about 4.5 GB or more: 2.5 GB for the Ollama image, about 1.9 GB of models, and the other images. The README says that this can take more than 20 minutes on a slow network. Later runs find the models on disk.
 
 3. Look at the parts. You can do this in a second terminal while `make up` still works.
 

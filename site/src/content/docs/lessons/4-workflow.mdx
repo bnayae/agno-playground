@@ -16,7 +16,7 @@ An Agno `Workflow` runs steps in an order that you fix in code: agents, teams or
 ## Before you start
 
 - You did [lesson 3](/agno-playground/lessons/3-team/), and you approved at least one evaluation of `NVDA` there.
-- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back.
+- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back (not if you chose `host`).
 - You are in the `agno-playground` folder, on the branch `main`.
 - The app uses the larger model, `qwen3:1.7b`. Check it:
 
@@ -457,7 +457,7 @@ Some parts of this page were not done by hand on the test machine. The feedback 
 - **The form answers `nothing rated: give at least one rating from 1 to 5`.** You wrote a note but chose no rating. A note without a rating is not saved.
 - **The page says `Saved, but recall indexing failed`.** Your rating is saved, and this lesson works. Only the search of [lesson 5](/agno-playground/lessons/5-knowledge/) will not find this note.
 - **There is no `Feedback Digest` line in any prompt.** The app may use the other feedback mode, the topic of [lesson 8](/agno-playground/lessons/8-learnings/). Run `make feedback-mode M=digest`, then evaluate again.
-- **`members_called` is `[]`, or a run fails or times out.** See "If it fails" in [lesson 3](/agno-playground/lessons/3-team/#if-it-fails). Check the model first: `make up` puts `qwen3:0.6b` back.
+- **`members_called` is `[]`, or a run fails or times out.** See "If it fails" in [lesson 3](/agno-playground/lessons/3-team/#if-it-fails). Check the model first: `make up` puts `qwen3:0.6b` back (not with `host`).
 - **`FAIL digest_in_trace` says `no Market Analyst model span`.** The Leader may not have asked the Market Analyst in that run. Run the script again.
 
 [Troubleshooting](/agno-playground/reference/troubleshooting/) has more.

@@ -6,6 +6,7 @@
 #   check                exit 0 when Ollama on this machine answers
 #   list                 ollama list of this machine
 #   pull                 download the missing models into Ollama on this machine (asks first)
+#   matches-app          exit 0 when the running app uses the Ollama of the choice
 #   set <cluster|host>   save the choice and run make up
 # YES=1 skips the question of pull. MODELS replaces the list of deploy/base/models.env.
 # This script never installs, starts or stops Ollama, and never replaces a model.
@@ -14,7 +15,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHOICE_FILE="$ROOT/deploy/.model-server"
 ADDRESS=127.0.0.1:11434
-readonly SMALL_FILE_LIMIT=1048576 # 1 MB
+KUBE_CONTEXT="${KUBE_CONTEXT:-docker-desktop}"
+NS="${NS:-agno-demo}"
 
 die() { echo "ERROR: $1" >&2; exit 1; }
 
@@ -24,7 +26,10 @@ host_ollama() { OLLAMA_HOST="$ADDRESS" ollama "$@"; }
 show() {
   local choice="${MODEL_SERVER:-}" from="the variable MODEL_SERVER"
   if [[ -z "$choice" && -f "$CHOICE_FILE" ]]; then
-    choice="$(tr -d '[:space:]' <"$CHOICE_FILE")"
+    choice="$(cat "$CHOICE_FILE")"
+    # Only the ends: "clu ster" is a wrong value.
+    choice="${choice#"${choice%%[![:space:]]*}"}"
+    choice="${choice%"${choice##*[![:space:]]}"}"
     from="the file deploy/.model-server"
   fi
   case "${choice:=cluster}" in
@@ -67,64 +72,27 @@ has_model() {
   awk -v name="$1" '$1 == name || $1 == name ":latest" { found = 1 } END { exit !found }' <<<"$LISTED"
 }
 
-# hf_url <source> <manifests|blobs> [<digest>]: the address at Hugging Face.
-hf_url() {
+# model_bytes <source>: the size of the model at Hugging Face.
+model_bytes() {
   local repo="${1#hf.co/}"
-  echo "https://huggingface.co/v2/${repo%:*}/$2/${3:-${repo##*:}}"
-}
-
-# manifest_files <source>: one line "<size> <digest>" for each file of the model.
-manifest_files() {
   [[ "$1" == hf.co/*:* ]] || return 1
-  curl -fsSL -m 30 "$(hf_url "$1" manifests)" 2>/dev/null | python3 -c '
+  curl -fsSL -m 30 "https://huggingface.co/v2/${repo%:*}/manifests/${repo##*:}" 2>/dev/null | python3 -c '
 import json, sys
 manifest = json.load(sys.stdin)
-for item in [manifest["config"], *manifest["layers"]]:
-    print(item["size"], item["digest"])' 2>/dev/null
-}
-
-# Hugging Face sends small files without a redirect, and `ollama pull` stops there with
-# "no Location header in response" (ollama issue 20912). A file that is already in the
-# folder of Ollama is not downloaded, so put the small ones there, checked by their hash.
-fetch_small_files() {
-  local src=$1 blobs="${OLLAMA_MODELS:-$HOME/.ollama/models}/blobs" files size digest hash target part actual
-  if [[ ! -d "$blobs" || ! -w "$blobs" ]]; then
-    die "cannot write to $blobs, the folder where Ollama should keep its models.
-If your Ollama uses another folder, set OLLAMA_MODELS to it and try again.
-If Ollama runs as another user, this script cannot add the files. Use make model-server M=cluster"
-  fi
-  files="$(manifest_files "$src")" || die "cannot read the file list of $src from Hugging Face. Check your network"
-  while read -r size digest; do
-    hash="${digest#sha256:}"
-    [[ "$size" =~ ^[0-9]+$ && "$hash" =~ ^[0-9a-f]{64}$ ]] || die "strange entry in the file list of $src: $size $digest"
-    target="$blobs/sha256-$hash"
-    [[ $size -lt $SMALL_FILE_LIMIT && ! -e "$target" ]] || continue
-    part="$target.part-$$"
-    if ! curl -fsSL -m 60 -o "$part" "$(hf_url "$src" blobs "$digest")"; then
-      rm -f "$part"
-      die "cannot download a small file of $src. Check your network"
-    fi
-    actual="$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$part")"
-    if [[ "$actual" != "$hash" ]]; then
-      rm -f "$part"
-      die "a file of $src has the wrong hash. It was not used"
-    fi
-    mv "$part" "$target" || die "cannot write $target"
-    echo "  got $digest ($size bytes)"
-  done <<<"$files"
+print(sum(item["size"] for item in [manifest["config"], *manifest["layers"]]))' 2>/dev/null
 }
 
 pull_source() {
   host_ollama pull "$1" && return
   [[ "$1" == hf.co/*:* ]] || die "ollama pull $1 failed"
-  echo "The normal download failed. Getting the small files first, then trying again."
-  fetch_small_files "$1"
-  host_ollama pull "$1" || die "ollama pull $1 failed again. Check your network.
-If your Ollama keeps its models in another folder than ${OLLAMA_MODELS:-$HOME/.ollama/models}, set OLLAMA_MODELS to it"
+  echo "The normal download failed. Sending the small files to Ollama first, then trying again."
+  OLLAMA_HOST="http://$ADDRESS" MODELS="model=$1" sh "$ROOT/deploy/base/small-files.sh" ||
+    die "cannot get the small files of $1. See the line above, and check your network"
+  host_ollama pull "$1" || die "ollama pull $1 failed again. Check your network"
 }
 
 pull() {
-  local models entry name src files bytes total=0 unknown="" answer missing=() to_download=()
+  local models entry name src bytes total=0 unknown="" answer missing=() to_download=()
   check
   models="${MODELS:-$(sed -n 's/^MODELS=//p' "$ROOT/deploy/base/models.env")}"
   [[ -n "$models" ]] || die "no models in deploy/base/models.env"
@@ -145,8 +113,7 @@ pull() {
     echo "Models to download into Ollama on this machine:"
     for entry in "${to_download[@]}"; do
       name="${entry%%=*}" src="${entry#*=}"
-      if files="$(manifest_files "$src")" && [[ -n "$files" ]]; then
-        bytes="$(awk '{ sum += $1 } END { printf "%.0f", sum }' <<<"$files")"
+      if bytes="$(model_bytes "$src")"; then
         total=$((total + bytes))
         echo "  $name  $((bytes / 1000000)) MB  ($src)"
       else
@@ -169,21 +136,50 @@ pull() {
   done
 }
 
+# matches_app: fail when the running app uses another Ollama than the choice.
+matches_app() {
+  local choice expected actual
+  choice="$(show)" || exit 1
+  expected=http://ollama:11434
+  [[ "$choice" == host ]] && expected=http://host.docker.internal:11434
+  "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" >/dev/null || exit 1
+  actual="$(kubectl --context "$KUBE_CONTEXT" -n "$NS" exec deploy/app -- printenv OLLAMA_HOST 2>&1)"
+  [[ "$actual" == "$expected" ]] ||
+    die "the choice is $choice, but OLLAMA_HOST of the app is '$actual'. Run make up"
+}
+
+not_finished() {
+  local other=cluster again="Run make up again"
+  [[ "$1" == cluster ]] && other=host
+  if [[ -n "${MODEL_SERVER:-}" && "$MODEL_SERVER" != "$1" ]]; then
+    # A plain `make up` would follow the variable, not the saved choice.
+    again="Unset the variable MODEL_SERVER=$MODEL_SERVER and run make up again"
+  fi
+  echo "ERROR: The choice $1 is saved, but make up did not finish. $again, or run make model-server M=$other to go back." >&2
+}
+
 set_choice() {
   local choice="${1:-}"
   case "$choice" in
     cluster | host) ;;
     *) echo "usage: make model-server M=cluster|host" >&2; exit 1 ;;
   esac
-  "$ROOT/scripts/preflight.sh" "${KUBE_CONTEXT:-docker-desktop}" "${NS:-agno-demo}" || exit 1
+  "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" || exit 1
   if [[ "$choice" == host ]]; then pull; fi
   echo "$choice" >"$CHOICE_FILE" || die "cannot write $CHOICE_FILE"
-  if [[ -n "${MODEL_SERVER:-}" && "$MODEL_SERVER" != "$choice" ]]; then
-    echo "WARN: the variable MODEL_SERVER=$MODEL_SERVER is set. It wins over the saved choice in later commands"
-  fi
+  # shellcheck disable=SC2064 # the choice of now
+  trap "not_finished $choice; exit 130" INT
   # As an argument, the new choice wins over the variable MODEL_SERVER in this run.
-  make --no-print-directory -C "$ROOT" up MODEL_SERVER="$choice" || exit 1
-  echo "Models run on: $choice. Saved in deploy/.model-server, so make up keeps it."
+  if ! make --no-print-directory -C "$ROOT" up MODEL_SERVER="$choice"; then
+    not_finished "$choice"
+    exit 1
+  fi
+  if [[ -n "${MODEL_SERVER:-}" && "$MODEL_SERVER" != "$choice" ]]; then
+    echo "Models run on: $choice. Saved in deploy/.model-server."
+    echo "WARN: the variable MODEL_SERVER=$MODEL_SERVER is set, and it wins over the saved choice. Unset it, or the next make up does not use $choice"
+  else
+    echo "Models run on: $choice. Saved in deploy/.model-server, so make up keeps it."
+  fi
 }
 
 # Without this, Ctrl-C in a download would only stop `ollama pull`, and the script would go on.
@@ -194,6 +190,7 @@ case "${1:-}" in
   check) check ;;
   list) list ;;
   pull) pull ;;
+  matches-app) matches_app ;;
   set) set_choice "${2:-}" ;;
-  *) echo "usage: model-server.sh show|check|list|pull|set <cluster|host>" >&2; exit 1 ;;
+  *) echo "usage: model-server.sh show|check|list|pull|matches-app|set <cluster|host>" >&2; exit 1 ;;
 esac

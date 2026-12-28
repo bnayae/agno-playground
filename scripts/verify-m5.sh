@@ -95,7 +95,12 @@ rate_market() {
 
 # The embedding model is pulled, aliased and serves 768-number vectors.
 check_models() {
-  local listed dims
+  local listed dims mismatch
+  # The right model on a server that the app does not use proves nothing.
+  if ! mismatch="$("$ROOT/scripts/model-server.sh" matches-app 2>&1)"; then
+    fail models "$mismatch"
+    return
+  fi
   listed="$("${OLLAMA_LIST[@]}" 2>/dev/null | grep -c '^nomic-embed-text')"
   dims="$(curl -sS -m 60 "$OLLAMA/api/embed" \
     -d '{"model":"nomic-embed-text","input":"search_query: margins"}' 2>/dev/null |

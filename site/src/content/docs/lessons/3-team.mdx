@@ -22,6 +22,10 @@ An Agno `Team` joins several agents under one leading model. In the default mode
 
 ### Switch to the larger model
 
+<Aside type="note" title="If you chose host">
+After `make model-server M=host`, the app already uses `qwen3:1.7b`, and `make up` keeps it. Skip this part, also where a later page sends you back to it. Do not put `qwen3:0.6b` back at the end. The models are in Ollama on your machine, so there is no `ollama` pod.
+</Aside>
+
 The demo starts with the model `qwen3:0.6b`, because it needs little memory. For a team it was too small: in our two runs with it, the team's leader gave no work to any member. So this lesson, and the lessons after it, use `qwen3:1.7b`. It is already in your cluster, but it needs more memory: about 2 GB when it is loaded, against about 0.5 GB for the small one.
 
 <Steps>
@@ -459,7 +463,7 @@ Two commands on this page were not run as typed on the test machine. For `make p
 
 ## If it fails
 
-- **`members_called` is `[]`, or the script prints `FAIL delegation: Leader called no Analyst`.** The Leader answered without its team. Check the model first, with step 4 of "Switch to the larger model": `make up` puts `qwen3:0.6b` back. If the model is right, run the evaluation again.
+- **`members_called` is `[]`, or the script prints `FAIL delegation: Leader called no Analyst`.** The Leader answered without its team. Check the model first, with step 4 of "Switch to the larger model": `make up` puts `qwen3:0.6b` back (not with `host`). If the model is right, run the evaluation again.
 - **`classifier failed: … timed out`.** This can happen on the first call after `make up` or `make app`, when the models are not in memory yet. Run the command again.
 - **`team run failed` or `scorecard writer failed`.** The text after it is the start of the error. `Server disconnected` can mean that Ollama was stopped: see the next point.
 - **The `ollama` pod restarts, and `kubectl --context docker-desktop -n agno-demo describe pod -l app=ollama` shows `OOMKilled`.** Docker has too little memory for the larger model and everything else that runs in it. Stop other containers, or give Docker more memory. [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/) has more.

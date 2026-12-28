@@ -55,7 +55,7 @@ Docker Desktop Kubernetes, kind mode (node `desktop-control-plane`). Namespace `
 | Component | Image / tech | Notes |
 | --- | --- | --- |
 | `ollama` | `ollama/ollama` | CPU only. Docker Desktop for Mac cannot pass the Metal GPU to containers. Models live on a PVC. |
-| `ollama-pull` Job | `ollama/ollama` | Pulls models into the PVC on first `make up`. |
+| `ollama-pull` Job | `ollama/ollama`, `curlimages/curl` | Pulls models into the PVC on first `make up`. The first step sends the small files that `ollama pull` cannot get (Ollama issue 20912). |
 | `postgres` | `pgvector/pgvector` | Agno sessions, traces, knowledge, our feedback table. |
 | `aspire-dashboard` | `mcr.microsoft.com/dotnet/aspire-dashboard` | OTLP receiver + trace UI. Unsecured, local only. |
 | `app` | our image | AgentOS (FastAPI) + feedback form. Auth off ([ADR 0007](adr/0007-agentos-auth-off-locally.md)). |

@@ -1,6 +1,6 @@
 # Pulls models (Hugging Face GGUF) through the ollama Service, so they land on the
 # server's PVC, then copies each to its short alias.
-# Jobs are immutable: after editing models.env, run `make pull-models`.
+# Jobs are immutable: after a change here, in models.env or in small-files.sh, run `make pull-models`.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -9,7 +9,29 @@ spec:
   backoffLimit: 4
   template:
     spec:
-      restartPolicy: OnFailure
+      # Never: each retry is a new pod, so it also runs the first step again. Failed pods stay
+      # in the list until the Job is deleted.
+      restartPolicy: Never
+      initContainers:
+        # Works around ollama issue 20912: `ollama pull` stops at small files of Hugging Face.
+        # Remove this step, its volume and small-files.sh when `ollama pull` works without them.
+        # A problem here is only a warning: the pull below still gets its chance.
+        - name: small-files
+          image: curlimages/curl:8.20.0
+          envFrom:
+            - configMapRef: {name: ollama-models}
+          env:
+            - {name: OLLAMA_HOST, value: "http://ollama:11434"}
+          command: [/bin/sh, -c]
+          args:
+            - |
+              until curl -fsS -m 5 -o /dev/null "$OLLAMA_HOST/api/version" 2>/dev/null; do echo "waiting for ollama..."; sleep 2; done
+              sh /scripts/small-files.sh || echo "WARN: some small files are missing. Trying the normal pull"
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
       containers:
         - name: pull
           image: ollama/ollama:0.40.22
@@ -32,3 +54,6 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 256Mi}
+      volumes:
+        - name: scripts
+          configMap: {name: ollama-small-files}

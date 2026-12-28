@@ -181,6 +181,8 @@ spec:
               ollama list
 ```
 
+Later the Job got a first step, `small-files`. Ollama cannot download some small files from Hugging Face ([issue 20912](https://github.com/ollama/ollama/issues/20912)), so this step sends them to the model server first. See [ollama-pull-job.yaml on main](https://github.com/bnayae/agno-playground/blob/main/deploy/base/ollama-pull-job.yaml).
+
 - `OLLAMA_HOST` points at the Service. The Job only gives the orders, and the server does the download.
 - `$MODELS` comes from one file, `deploy/base/models.env`. Each entry has the form `<alias>=<source>`.
 - `ollama cp` gives each model its short alias. Your agents use only the alias, for example `qwen3:0.6b`.
@@ -400,7 +402,7 @@ One thing on this page was not run as written on the test machine. `make ports` 
 - **`agno-registry is not answering on localhost:5001`.** The local registry did not start. Look at it with `docker logs agno-registry`, then run `make up` again.
 - **`make up` stops because a download took too long.** Run it again: this is safe.
 - **`job/ollama-pull FAILED`.** The lines below it show the end of the download log. Check your network and the sources in `deploy/base/models.env`, then run `make pull-models`.
-- **`Model list changed: run make pull-models`.** You edited `models.env`. Run that command.
+- **`The pull job or its model list changed: run make pull-models, then make up`.** You edited `models.env`, or you got a newer version of the demo. Run these two commands.
 - **The `ollama` pod restarts with `OOMKilled`.** One known cause: Docker has too little memory for everything that runs in it. Stop other containers, or give Docker more memory. [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/) has more.
 - **`make ports` warns that a port is in use.** Press Ctrl-C. For port 18888, run `make ports ASPIRE_UI_PORT=18898`. For port 7777, run `make ports APP_PORT=7778`.
 - **An address stops working after `make up`.** `make up` replaces the `app` pod, and a port-forward ends when its pod ends. Stop `make ports` and start it again.

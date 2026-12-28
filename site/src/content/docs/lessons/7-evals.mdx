@@ -20,7 +20,7 @@ In this demo, an [Evaluation](/agno-playground/reference/glossary/) scores a com
 ## Before you start
 
 - You did [lesson 6](/agno-playground/lessons/6-control/), and auth is off again.
-- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back.
+- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back (not if you chose `host`).
 - You are in the `agno-playground` folder, on the branch `main`.
 - The app uses the larger model, `qwen3:1.7b`. Check it:
 
@@ -447,7 +447,7 @@ One command on this page was not run as typed on the test machine: `make ports`.
 ## If it fails
 
 - **The report says `FAILED` or `WRONG`.** This is a result, not an error. See "Print the report" above.
-- **The second model in the report is `qwen3:0.6b`.** `make up` put the smaller model back. Do the switch from "Before you start" and run `make evals` again. The judge uses the same setting, so the scores of the judge changed too.
+- **The second model in the report is `qwen3:0.6b`.** `make up` put the smaller model back (this does not happen with `host`). Do the switch from "Before you start" and run `make evals` again. The judge uses the same setting, so the scores of the judge changed too.
 - **`team check skipped: TEAM_MODE=tasks`.** The team check works only in the mode `coordinate`. Put the mode back with the last three commands of [Another team mode](/agno-playground/lessons/3-team/#another-team-mode) in lesson 3.
 - **`no Classifier answers: is Ollama up?`** No model answered. Look at the pods with `make status`.
 - **`ERROR: no valid answer for sector`.** The text after it says more. Either the call failed, for example with a timeout, or the answer did not fit the schema. This counts as wrong. If you see many timeouts, the machine is too busy: close heavy programs and try again.
