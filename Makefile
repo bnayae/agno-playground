@@ -7,7 +7,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode model-server docs docs-dev docs-check docs-videos video-takes videos videos-check videos-test
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode model-server test-fast docs docs-dev docs-check docs-videos video-takes videos videos-check videos-test
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -17,6 +17,9 @@ check: ## Lint, type check and unit tests (no cluster needed)
 	uv run ruff format --check .
 	uv run pyright
 	uv run pytest -q
+
+test-fast: ## Fast tests of the code, the site and the whole app, with a fake model (needs Postgres in the cluster)
+	@scripts/test-fast.sh
 
 docs: ## Build the learning site into site/dist
 	@cd site && { test -d node_modules || npm ci; } && npm run build

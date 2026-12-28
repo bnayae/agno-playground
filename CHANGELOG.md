@@ -1,5 +1,12 @@
 # Changelog
 
+## Fast tests of the whole app (2026-12-28)
+
+- New `make test-fast`. It runs `make check`, `scripts/check-docs.sh all` and the new wiring tests at the same time. The target is 3 minutes. It needs Postgres in the cluster, but no model.
+- The wiring tests in `tests/wiring/` run the real app, agno and Postgres. Only Ollama, Yahoo and web search are fake. They cover review, traces, the ticker of the run, the digest, recall, learnings and tool confirmation.
+- Each run makes its own database `test_<8 letters>` and deletes it at the end. The database `agno` is not used. Without Postgres the run fails, it never skips.
+- Plain `pytest` and `make check` leave out the wiring tests (pytest marker `wiring`) and still need no cluster.
+
 ## Fix: a new cluster can download its models again (2026-12-28)
 
 - `ollama pull` fails for three of the four models with `http: no Location header in response` (Ollama issue 20912). The job `ollama-pull` has a new first step, `small-files`, with the image `curlimages/curl:8.20.0`. It sends the small files of each model to Ollama, checked by their hash. Then the pull works as before. Each retry is a new pod that starts from the first step, so a failed pod can stay in `make status`. A cluster that has its models downloads nothing.
