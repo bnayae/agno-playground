@@ -66,8 +66,14 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 | --- | --- |
 | `make docs` | Build the learning site into site/dist |
 | `make docs-dev` | Serve the learning site locally (Ctrl-C stops) |
-| `make docs-check` | Check the site: types, tests, samples, capability map, pages, links |
+| `make docs-check` | Check the site: types, tests, samples, capability map, pages, videos, links |
+| `make docs-videos` | Copy the built lesson videos into the site |
+| `make videos-test` | Unit tests and type check of the video scripts |
+| `make video-takes L=m1` | Record the screen takes of one lesson (needs the cluster) |
+| `make videos L=m1` | Build one lesson video from its script and its takes |
+| `make videos-check L=m1` | Measure one rendered video |
 | `make help` | List targets |
 
+- The guide to the video commands is [videos/README.md](https://github.com/bnayae/agno-playground/blob/main/videos/README.md).
 - `make docs-check` also fails while a page of the site is not written yet.
 - Ctrl-C stops `make docs-dev` when you start it in your own terminal. When an AI coding agent starts it, Astro, the tool that builds this site, can run the server in the background. To stop that server, run `npm run astro -- dev stop` in the `site` folder.

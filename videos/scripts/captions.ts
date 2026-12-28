@@ -3,8 +3,11 @@ export type SpokenScene = { narration: string; start: number; voiceSeconds: numb
 const LINE = 42;
 const LINES_PER_CUE = 2;
 
-/** WebVTT captions. The time of a scene is shared between its cues by their length. */
-export function toVtt(scenes: readonly SpokenScene[]): string {
+/**
+ * WebVTT captions. The time of a scene is shared between its cues by their length.
+ * The note names the video: site/scripts/check-videos.ts reads it, because some videos are equally long.
+ */
+export function toVtt(video: string, scenes: readonly SpokenScene[]): string {
   const cues = scenes.flatMap(({ narration, start, voiceSeconds }) => {
     const texts = cueTexts(narration);
     const total = texts.reduce((sum, lines) => sum + size(lines), 0);
@@ -16,7 +19,7 @@ export function toVtt(scenes: readonly SpokenScene[]): string {
       return `${timestamp(from)} --> ${timestamp(to)}\n${lines.map(escape).join('\n')}\n`;
     });
   });
-  return ['WEBVTT\n', ...cues].join('\n');
+  return ['WEBVTT\n', `NOTE video: ${video}\n`, ...cues].join('\n');
 }
 
 const size = (lines: readonly string[]): number => lines.join(' ').length;

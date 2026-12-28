@@ -11,7 +11,7 @@ function movie(timescale: number, duration: number): Buffer {
   box.writeUInt32BE(duration, 8 + 16);
   return Buffer.concat([Buffer.from('....ftypisom'), box]);
 }
-const captions = (end: string) => `WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nOne\n\n00:00:02.000 --> ${end}\nTwo\n`;
+const captions = (end: string, name = 'm0') => `WEBVTT\n\nNOTE video: ${name}\n\n00:00:00.000 --> 00:00:02.000\nOne\n\n00:00:02.000 --> ${end}\nTwo\n`;
 
 test('each lesson and the start page has a video of its own', () => {
   assert.equal(expectedVideo('lessons/0-kubernetes'), 'm0');
@@ -51,4 +51,6 @@ test('captions that belong to another video are a problem', () => {
   assert.deepEqual(captionProblems('m0', movie(1000, 126_600), captions('00:02:06.000')), []);
   assert.deepEqual(captionProblems('m0', movie(1000, 126_600), captions('00:03:00.000')), ['m0.vtt ends at 180 s, but m0.mp4 is 126.6 s long']);
   assert.deepEqual(captionProblems('m0', movie(1000, 126_600), captions('00:01:00.000')), ['m0.vtt ends at 60 s, but m0.mp4 is 126.6 s long']);
+  // m2 and m6 differ by less than one second, so the length alone does not tell them apart.
+  assert.deepEqual(captionProblems('m2', movie(1000, 126_600), captions('00:02:06.000', 'm6')), ['m2.vtt does not say "NOTE video: m2": build the video again']);
 });

@@ -96,6 +96,7 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | `make video-takes L=m1`            | Record the screen takes of a lesson video. See [videos/README.md](videos/README.md).              |
 | `make videos L=m1`                 | Build a lesson video and its captions in `videos/out/`.                                           |
 | `make videos-check L=m1`           | Measure a built video: length, size, format, sound, captions.                                     |
+| `make docs-videos`                 | Copy the built videos into the learning site.                                                     |
 | `make status`                      | Pods, PVCs, services.                                                                             |
 | `make logs C=<name>`               | Follow logs of a deployment or job.                                                               |
 | `make pull-models`                 | Re-pull after editing `deploy/base/models.env`.                                                   |

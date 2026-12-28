@@ -112,7 +112,7 @@ function compose(lesson: string, title: string, scenes: readonly Scene[], projec
     console.log(`${start.toFixed(1).padStart(6)} s  ${seconds.toFixed(1).padStart(5)} s  ${scene.id}`);
   }
   const spoken = timeline.map(({ scene, start, voiceSeconds: seconds }) => ({ narration: scene.narration, start, voiceSeconds: seconds }));
-  writeFileSync(join(project, 'captions.vtt'), toVtt(spoken));
+  writeFileSync(join(project, 'captions.vtt'), toVtt(lesson, spoken));
 }
 
 /**

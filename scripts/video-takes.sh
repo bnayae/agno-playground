@@ -8,16 +8,20 @@ NS="${NS:-agno-demo}"
 # Not 18888: another Aspire may run there. videos/scripts/browser.ts uses the same port.
 ASPIRE_PORT=18898
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-"$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS"
 cd "$ROOT"
 
 lesson="${1:?usage: video-takes.sh <lesson> [<take>]}"
+if ! [[ "$lesson" =~ ^[a-z0-9]+$ && -f "videos/$lesson/script.md" ]]; then
+  echo "ERROR: no lesson '$lesson' with a script.md under videos/" >&2
+  exit 1
+fi
 only="${2:-}"
 takes="$(node videos/scripts/takes.ts "$lesson")"
 if [[ -n "$only" ]] && ! cut -f1 <<<"$takes" | grep -qx "$only"; then
   echo "ERROR: lesson $lesson has no take '$only'" >&2
   exit 1
 fi
+scripts/preflight.sh "$KUBE_CONTEXT" "$NS"
 
 pids=()
 cleanup() { for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done; }

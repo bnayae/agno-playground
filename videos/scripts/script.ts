@@ -61,6 +61,9 @@ function parseScene(block: string): Scene {
     const [, name, value] = FIELD.exec(line) ?? [];
     const card = STILL.exec(value ?? '')?.[1];
     if (name === undefined || value === undefined) {
+      if (line.startsWith('- ')) {
+        throw new Error(`${id}: malformed field "${line}"`);
+      }
       spoken.push(line);
     } else if (spoken.length > 0) {
       throw new Error(`${id}: field after the narration: "${line}"`);

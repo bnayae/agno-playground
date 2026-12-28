@@ -12,6 +12,7 @@ Each lesson video is built from files in this folder. Design: [the learning site
 | `make videos L=m1` | Build the video and its captions in `out/`. Needs the takes, not the cluster. |
 | `node videos/scripts/build.ts m1 --drawings` | Preview: only the scenes that need no take. |
 | `make videos-check L=m1` | Measure a rendered video: length, size, format, frame rate, sound, captions. Needs ffmpeg. |
+| `make docs-videos` | Copy the videos in `out/` into the site, so that the lesson pages show them. It skips the videos that you did not build. |
 
 ## The script
 
@@ -43,6 +44,11 @@ A tape that needs the id of an evaluation later runs `source videos/theme/keep.s
 A take is out of date when its source file or the shared files change, or when a terminal take before it was recorded again. A browser take is also out of date when its narration or the voice changes. `make video-takes` records all of these again, in the order of the script. Do not send other questions to the agent in between: the browser takes show the newest run.
 
 The answer of the model differs from run to run, and so does its time. The Mac must not sleep during a long recording: start it with `caffeinate -i`. Do not render at the same time, because then the models are too slow and the browser does not start in time.
+
+Some takes need a step by hand first:
+
+- **m4 `rate` and m5 `note`** open the feedback form of the evaluation that m3 `evaluate` recorded. Approve that run with `make review` first. When you record m3 `evaluate` again, record these two again as well: the build does not see this link.
+- **m7 `eval-runs` and `judge`** show the case from "Trace one case" in [lesson 7](../site/src/content/docs/lessons/7-evals.mdx). Run its command after `make evals`. Without it, `judge` finds no trace and stops.
 
 After a recording, look at the frames before you build: check that the text fits the narration, that each `mark` surrounds the right lines, and that no personal details show. Look at the first second of a `mark` in a browser take, too: the page can still be loading. Then use a later phrase.
 
@@ -93,5 +99,5 @@ On 2026-12-27, on an Apple silicon Mac:
 
 On 2026-12-28:
 
-- **All ten.** Together they are 42 minutes long and 116 MB. The overview takes 2 minutes, each lesson 4 to 5 minutes.
+- **All ten.** Together they are 42 minutes long and 122 MB. The overview takes 2 minutes, each lesson 4 to 5 minutes.
 - **Finding a wait.** `freezedetect` at `-60dB` does not see a typed command, and at `-80dB` it splits one wait into parts. The build reads both: the first gives the wait, the second the end of the typing.

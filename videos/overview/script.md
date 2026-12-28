@@ -28,4 +28,4 @@ Everything runs in Kubernetes on your own machine: the app with your agents, the
 - kind: concept
 - drawing: lessons
 
-There are nine lessons. Lesson zero starts the demo. Lessons one to three build an agent, typed answers and a team. Lessons four and five add a workflow and your own data. Lesson six puts a person in control. Lesson seven measures, and lesson eight learns from earlier runs. From lesson one on, you run something, follow its trace, and read the few lines of Agno behind it. Start with the setup page, then open lesson zero.
+There are nine lessons. Lesson zero starts the demo. Lessons one to three build an agent, typed answers and a team. Lessons four and five add a workflow and your own data. Lesson six puts a person in control. Lesson seven measures, and lesson eight reuses the notes that you wrote. From lesson one on, you run something, follow its trace, and read the few lines of Agno behind it. Start with the setup page, then open lesson zero.

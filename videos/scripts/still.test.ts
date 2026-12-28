@@ -18,6 +18,15 @@ test('typing that only the fine log sees stays before the cut', () => {
   assert.deepEqual(stillStretch(coarse, fine, 233.4), { from: 4.4, to: 229.48 });
 });
 
+test('a pause before the typing is not the wait', () => {
+  assert.deepEqual(stillStretch(freeze(0, 100), freeze(0, 6) + freeze(8, 100), 110), { from: 10, to: 99 });
+});
+
+test('noise that splits the wait into short parts does not hide the typing', () => {
+  const fine = freeze(0, 1.4) + freeze(2.4, 5) + freeze(5, 8.5) + freeze(8.5, 12);
+  assert.deepEqual(stillStretch(freeze(0, 12), fine, 20), { from: 4.4, to: 11 });
+});
+
 test('without a long stretch in the fine log, the wait starts where the coarse log says', () => {
   assert.deepEqual(stillStretch(freeze(3, 60), freeze(0, 1), 70), { from: 5, to: 59 });
 });

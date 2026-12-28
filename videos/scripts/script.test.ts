@@ -74,6 +74,7 @@ test('an unknown kind is an error', () => {
 
 test('an unknown field is an error', () => {
   assert.throws(() => parseScript(ask('- take: ask', '- foo: 1')), { message: /^ask: unknown field "foo"/ });
+  assert.throws(() => parseScript(ask('- take: ask', '- Mark: 1')), { message: /^ask: malformed field "- Mark: 1"/ });
 });
 
 test('a field that appears twice is an error, because one value would be lost', () => {

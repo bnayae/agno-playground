@@ -54,6 +54,10 @@ export function captionsEnd(vtt: string): number {
 }
 
 export function captionProblems(name: string, movie: Buffer, vtt: string): string[] {
+  const note = `NOTE video: ${name}`;
+  if (!vtt.split(/\r?\n/).includes(note)) {
+    return [`${name}.vtt does not say "${note}": build the video again`];
+  }
   const seconds = movieSeconds(movie);
   const end = captionsEnd(vtt);
   return end <= seconds && seconds - end <= LONGEST_REST ? [] : [`${name}.vtt ends at ${end} s, but ${name}.mp4 is ${seconds} s long`];
@@ -91,12 +95,12 @@ function allPageProblems(): string[] {
 }
 
 if (import.meta.main) {
-  // --files checks only a folder with all videos, before scripts/site-videos.sh puts them in the site.
-  const { values } = parseArgs({ options: { files: { type: 'string' } } });
+  // --files checks only a folder, before scripts/site-videos.sh puts its videos in the site. --some: not all must be there.
+  const { values } = parseArgs({ options: { files: { type: 'string' }, some: { type: 'boolean', default: false } } });
   const problems =
     values.files === undefined
       ? [...allPageProblems(), ...folderProblems(join(process.cwd(), 'public', 'videos'), false)]
-      : folderProblems(values.files, true);
+      : folderProblems(values.files, !values.some);
   for (const problem of problems) {
     console.error(problem);
     process.exitCode = 1;
