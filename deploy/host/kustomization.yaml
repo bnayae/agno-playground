@@ -1,0 +1,42 @@
+# The demo without the Ollama pod: the models run on the reader's machine (docs/adr/0008).
+# Applied by `make up` after `make model-server M=host`. `make up` deletes a running Ollama pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../base
+
+patches:
+  # The claim ollama-data stays, so going back to `cluster` finds its models again.
+  - patch: |
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ollama
+        namespace: agno-demo
+  - patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: ollama
+        namespace: agno-demo
+  - patch: |
+      $patch: delete
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: ollama-pull
+        namespace: agno-demo
+  - patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: app-config
+        namespace: agno-demo
+      data:
+        # Docker Desktop leads this name to 127.0.0.1 of the machine.
+        OLLAMA_HOST: http://host.docker.internal:11434
+        # The larger model: here the memory of Docker is not the limit.
+        SYSTEM2_MODEL: qwen3:1.7b

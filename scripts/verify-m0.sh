@@ -10,10 +10,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Guard first: these scripts can be run directly, outside make.
 "$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" "$NS" >/dev/null || exit 1
 KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
+# cluster or host: with host, the models run in Ollama on this machine (docs/adr/0008).
+MODEL_SERVER="$("$ROOT/scripts/model-server.sh" show)" || exit 1
+OLLAMA_LIST=("${KUBECTL[@]}" exec deploy/ollama -- ollama list)
+[[ "$MODEL_SERVER" == host ]] && OLLAMA_LIST=("$ROOT/scripts/model-server.sh" list)
 
 failures=0
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; failures=$((failures + 1)); }
+# no_pull_job <check>: with host there is no pull job, so say that the check did not run.
+no_pull_job() {
+  [[ "$MODEL_SERVER" == host ]] && echo "NOT RUN $1: models run on this machine"
+}
 
 check_preflight() {
   if ! out="$("$ROOT/scripts/preflight.sh" "$KUBE_CONTEXT" 2>&1)"; then
@@ -66,7 +74,7 @@ check_ollama() {
   # models.env is the single source of the model list.
   local MODELS
   MODELS="$(sed -n 's/^MODELS=//p' "$env_file")"
-  if ! listed="$("${KUBECTL[@]}" exec deploy/ollama -- ollama list 2>&1)"; then
+  if ! listed="$("${OLLAMA_LIST[@]}" 2>&1)"; then
     fail ollama "$listed"
     return
   fi
@@ -117,6 +125,7 @@ check_aspire() {
 
 # Slow (full down + up); run by name, not part of `all`.
 check_down_keeps_models() {
+  no_pull_job down_keeps_models && return
   local out start secs
   if ! out="$(make -C "$ROOT" down 2>&1)"; then
     fail down_keeps_models "make down failed: $(tail -2 <<<"$out")"
@@ -142,6 +151,7 @@ check_down_keeps_models() {
 
 # Editing models.env must change the Job spec, or `make up` would skip the new models.
 check_job_tracks_models() {
+  no_pull_job job_tracks_models && return
   local tmp before after
   tmp="$(mktemp -d)"
   cp -R "$ROOT/deploy/base/." "$tmp/"
@@ -158,6 +168,7 @@ check_job_tracks_models() {
 
 # A failed Job must end the wait quickly with a hint, not hang until timeout.
 check_wait_fails_fast() {
+  no_pull_job wait_fails_fast && return
   local out start secs
   "${KUBECTL[@]}" delete job waitjob-test --ignore-not-found >/dev/null
   "${KUBECTL[@]}" create job waitjob-test --image=busybox:1.37 -- sh -c 'echo boom; exit 1' >/dev/null

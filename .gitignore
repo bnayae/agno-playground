@@ -6,6 +6,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# The reader's choice of `make model-server`
+deploy/.model-server
+
 # Learning site: build output and generated pages
 site/node_modules/
 site/dist/

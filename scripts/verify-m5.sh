@@ -17,6 +17,13 @@ source "$ROOT/scripts/auth.sh"
 # Local ports 2xxxx avoid clashing with a running `make ports` and the other verify scripts.
 APP=http://localhost:27779
 OLLAMA=http://localhost:21435
+OLLAMA_LIST=("${KUBECTL[@]}" exec deploy/ollama -- ollama list)
+# cluster or host: with host, the models run in Ollama on this machine (docs/adr/0008).
+MODEL_SERVER="$("$ROOT/scripts/model-server.sh" show)" || exit 1
+if [[ "$MODEL_SERVER" == host ]]; then
+  OLLAMA=http://127.0.0.1:11434
+  OLLAMA_LIST=("$ROOT/scripts/model-server.sh" list)
+fi
 FIRST="${FIRST:-NVDA}"
 SECOND="${SECOND:-AMD}"
 # One evaluation takes 2-8 min on CPU.
@@ -37,11 +44,13 @@ sql() {
 EVAL1="$(mktemp)"
 EVAL2="$(mktemp)"
 "${KUBECTL[@]}" port-forward svc/app 27779:7777 >/dev/null 2>&1 &
-PF_APP=$!
-"${KUBECTL[@]}" port-forward svc/ollama 21435:11434 >/dev/null 2>&1 &
-PF_OLLAMA=$!
+PF_PIDS=($!)
+if [[ "$MODEL_SERVER" == cluster ]]; then
+  "${KUBECTL[@]}" port-forward svc/ollama 21435:11434 >/dev/null 2>&1 &
+  PF_PIDS+=($!)
+fi
 cleanup() {
-  kill "$PF_APP" "$PF_OLLAMA" 2>/dev/null
+  kill "${PF_PIDS[@]}" 2>/dev/null
   rm -f "$EVAL1" "$EVAL2"
   # Our notes would show up in later runs of this sector, and pull its digests down.
   sql "delete from public.feedback where note like 'verify-m5-%'" >/dev/null
@@ -87,7 +96,7 @@ rate_market() {
 # The embedding model is pulled, aliased and serves 768-number vectors.
 check_models() {
   local listed dims
-  listed="$("${KUBECTL[@]}" exec deploy/ollama -- ollama list 2>/dev/null | grep -c '^nomic-embed-text')"
+  listed="$("${OLLAMA_LIST[@]}" 2>/dev/null | grep -c '^nomic-embed-text')"
   dims="$(curl -sS -m 60 "$OLLAMA/api/embed" \
     -d '{"model":"nomic-embed-text","input":"search_query: margins"}' 2>/dev/null |
     python3 -c 'import json, sys; print(len(json.load(sys.stdin)["embeddings"][0]))' 2>/dev/null)"

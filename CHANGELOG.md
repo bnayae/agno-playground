@@ -1,5 +1,13 @@
 # Changelog
 
+## Choose where the models run (2026-12-28)
+
+- New `make model-server M=cluster|host`. `cluster` is the default and works as before. With `host`, the app uses Ollama on your own machine with `qwen3:1.7b`, and the Ollama pod is not deployed. The volume `ollama-data` stays. Only a Mac with an M1 Pro was tested.
+- The choice is saved in `deploy/.model-server` (ignored by git), so `make up` keeps it. The variable `MODEL_SERVER` wins over the file. `scripts/model-server.sh show` prints the choice.
+- `make up`, `make pull-models`, `make ports`, `scripts/verify-m0.sh` and `scripts/verify-m5.sh` follow the choice. With `host`, the checks about the pull job print `NOT RUN`.
+- New `deploy/host/`, `scripts/model-server.sh`, `scripts/verify-model-server.sh` and ADR 0008.
+- When `ollama pull` fails on your machine with `http: no Location header in response` (Ollama issue 20912), the script gets the small files of the model itself and tries again. The pull job in the cluster is unchanged.
+
 ## The app sends the context length (2026-12-28)
 
 - Every chat request to Ollama now carries `options={"num_ctx": 8192}` (`OLLAMA_CONTEXT` in `agno_demo.models`). An Ollama outside the cluster can pick a smaller default. The pod already uses 8192, so it behaves as before. The embedder does not send it.

@@ -5,4 +5,34 @@ description: "Steps to run the demo with less memory."
 
 :::caution
 This page is not written yet.
+Only the part below is ready.
 :::
+
+## Move the models out of Docker
+
+The Ollama pod reserves 6 GiB of the memory of Docker. If Docker has too little memory, you can run Ollama directly on your machine. The demo's pods then reserve about 2.3 GB in place of about 8.3 GB. The models still need memory, but outside Docker: about 2.7 GB in our test.
+
+1. [Install Ollama](https://ollama.com/download) and start it. Keep its default address, so that only your machine can reach it.
+2. Switch the demo:
+
+   ```bash
+   make model-server M=host
+   ```
+
+   The command shows the size of the missing models and asks before it downloads. You should see this line at the end:
+
+   ```text
+   Models run on: host. Saved in deploy/.model-server, so make up keeps it.
+   ```
+
+3. Test it with one evaluation. This takes at most 15 minutes.
+
+   ```bash
+   scripts/verify-model-server.sh
+   ```
+
+   You should see `PASS reach`, `PASS models` and `PASS evaluate`.
+
+To go back, run `make model-server M=cluster`. The models in the cluster are still there.
+
+With `host`, the app uses the larger model `qwen3:1.7b`. We tested this option only on a Mac with an M1 Pro. [ADR 0008](/agno-playground/reference/decisions/0008-choose-where-the-models-run/) says more.

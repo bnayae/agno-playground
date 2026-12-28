@@ -22,6 +22,23 @@ Tested on a clean checkout: not yet.
 
 If your machine has less memory, read [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/).
 
+## Choose where the models run
+
+Ollama is the program that runs the models. You can choose where it works. You can change your choice later.
+
+| | `cluster` (the default) | `host` |
+| --- | --- | --- |
+| Where Ollama runs | In a pod in the cluster, on the CPU | Directly on your machine |
+| Good for | Every machine with enough memory for Docker | A Mac with Apple silicon, or a PC with a GPU that Ollama supports. Also a machine where Docker has little memory. |
+| What you install | Nothing else | [Ollama](https://ollama.com/download) |
+| Memory that the demo's pods reserve | About 8.3 GB | About 2.3 GB. Ollama also uses memory of your machine, about 2.7 GB in our test. |
+| Model of the agents | `qwen3:0.6b` | `qwen3:1.7b`, which is larger |
+| Used in the lessons | Yes | The lessons have a short note where a command is different. |
+
+If you are not sure, take `cluster`.
+
+We tested `host` only on a Mac with an M1 Pro. There, with the same model, an evaluation was about 4 times faster than in the pod. We did not test it on Windows or Linux. On Linux without Docker Desktop, the pod may not find your machine.
+
 <Aside type="note" title="Your other clusters are safe">
 Every `make` target that uses the cluster refuses any Kubernetes context except `docker-desktop`, and any namespace except `agno-demo`.
 </Aside>
@@ -43,7 +60,15 @@ Every `make` target that uses the cluster refuses any Kubernetes context except 
    make up
    ```
 
-   The first run downloads about 4 GB or more: 2.5 GB for the Ollama image, at least 1.4 GB of models, and the other images. The README says that this can take more than 20 minutes on a slow network. Later runs find the models on disk.
+   If you chose `host`, start Ollama first and use this command instead. It also runs `make up`:
+
+   ```bash
+   make model-server M=host
+   ```
+
+   It shows the size of the missing models and asks before it downloads. If you already have a model with the same name, the demo uses your model and does not replace it. The choice is saved, so a later `make up` keeps it. `make model-server M=cluster` goes back.
+
+   With `cluster`, the first run downloads about 4 GB or more: 2.5 GB for the Ollama image, at least 1.4 GB of models, and the other images. The README says that this can take more than 20 minutes on a slow network. Later runs find the models on disk.
 
 3. Look at the parts. You can do this in a second terminal while `make up` still works.
 
@@ -51,7 +76,7 @@ Every `make` target that uses the cluster refuses any Kubernetes context except 
    make status
    ```
 
-   At the end you should see four pods with the status `Running`: `app`, `ollama`, `postgres` and `aspire-dashboard`. The `ollama-pull` pod should be `Completed`.
+   At the end you should see four pods with the status `Running`: `app`, `ollama`, `postgres` and `aspire-dashboard`. The `ollama-pull` pod should be `Completed`. With `host` you see three pods, without the two of Ollama.
 
 4. Open the parts to your machine. Leave this command running, and stop it with Ctrl-C.
 
@@ -76,7 +101,9 @@ These addresses work while `make ports` runs.
 
 If another program uses port 18888, `make ports` warns you. Press Ctrl-C and run `make ports ASPIRE_UI_PORT=18898`. If port 7777 is the problem, run `make ports APP_PORT=7778`.
 
-`make ports` also opens ports 5432 (Postgres) and 11434 (Ollama), and it does not warn you when another program already uses them. If you run another Postgres or Ollama on your machine, stop it first: its local clients can reach the demo's one while `make ports` runs.
+`make ports` also opens ports 5432 (Postgres) and 11434 (Ollama), and it does not warn you when another program already uses them. If you run another Postgres or Ollama on your machine, stop it first: its local clients can reach the demo's one while `make ports` runs. With `host`, keep your Ollama running: `make ports` does not open port 11434 then.
+
+With `host`, Ollama must keep its default address, `127.0.0.1`. Then only your machine can reach it. The app in the cluster still finds it through Docker Desktop.
 
 The app has no login because only your machine can reach it. Do not open it to a network as it is. [Design decision (ADR) 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says why.
 

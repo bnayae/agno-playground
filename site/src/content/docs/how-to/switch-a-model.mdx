@@ -5,4 +5,20 @@ description: "Steps to use a different model."
 
 :::caution
 This page is not written yet.
+Only the part below is ready.
 :::
+
+## Which file holds the model
+
+The model of the agents is the setting `SYSTEM2_MODEL`. Its file depends on [where the models run](/agno-playground/start/setup/#choose-where-the-models-run):
+
+| Choice | File | Value now |
+| --- | --- | --- |
+| `cluster` (the default) | `deploy/base/app.yaml` | `qwen3:0.6b` |
+| `host` | `deploy/host/kustomization.yaml` | `qwen3:1.7b` |
+
+`make up` applies the file of your choice and restarts the app.
+
+The list of models is the same for both: `deploy/base/models.env`. After you add a model there, run `make pull-models`. With `cluster`, it downloads into the pod. With `host`, it downloads into Ollama on your machine. It asks first, and it never replaces a model that you already have.
+
+To change where the models run, use `make model-server M=host` or `make model-server M=cluster`. We tested `host` only on a Mac with an M1 Pro.

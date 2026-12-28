@@ -18,13 +18,16 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 | `make image` | Build the app image and push it to the local registry |
 | `make pull-models` | Re-run the model pull after editing deploy/base/models.env |
 | `make ports` | Port-forward the app, Aspire, Postgres, Ollama to localhost (Ctrl-C stops) |
+| `make model-server` | Where the models run: `make model-server M=cluster\|host` (host: your own Ollama; saved) |
 | `make status` | Show pods, PVCs, services |
 | `make logs` | Follow logs: `make logs C=<deployment-or-job>` |
 | `make down` | Remove workloads; keep PVCs (models and data survive) |
 | `make nuke` | Delete the namespace and ALL data (asks first) |
 
 - A PVC (persistent volume claim) is disk space that stays when a pod goes away.
-- `make up` is safe to run again. It also sets the app's settings, such as the feedback mode, back to the values in `deploy/base/app.yaml`. It does not turn auth off: use `make auth-off` for that.
+- `make up` is safe to run again. It also sets the app's settings, such as the feedback mode, back to the values in `deploy/base/app.yaml`. With `host`, two values come from `deploy/host/kustomization.yaml`: the address of Ollama and the model of the agents. It does not turn auth off: use `make auth-off` for that.
+- `make model-server M=host` uses Ollama on your own machine in place of the Ollama pod. It runs `make up`, and later runs of `make up` keep the choice. The default is `cluster`. To use another choice for one command, set the variable: `MODEL_SERVER=cluster make up`. We tested `host` only on a Mac with an M1 Pro. [Set up your machine](/agno-playground/start/setup/#choose-where-the-models-run) helps you choose.
+- With `host`, `make pull-models` downloads into Ollama on your machine and asks first, and `make ports` does not open port 11434.
 - `make ports` can use other ports for two parts: `make ports APP_PORT=7778` and `make ports ASPIRE_UI_PORT=18898`. [Endpoints](/agno-playground/reference/endpoints/) lists all the addresses.
 
 [Lesson 0](/agno-playground/lessons/0-local-kubernetes/) shows `up`, `ports`, `status`, `logs`, `down` and `pull-models`.

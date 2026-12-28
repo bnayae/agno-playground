@@ -26,6 +26,10 @@ Agno `Knowledge` stores your texts and searches them by meaning, so a text can m
 
   If you see `qwen3:0.6b`, do the four steps of [Switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model) in lesson 3 first.
 
+<Aside type="note" title="If you chose host">
+After `make model-server M=host`, the app always uses `qwen3:1.7b`, also after `make up` and `make pull-models`. There is no `ollama` pod: where this page speaks of it, look at Ollama on your machine. Port 11434 is your own Ollama, also without `make ports`.
+</Aside>
+
 ## Run it
 
 You leave a note on NVIDIA, evaluate AMD, and find the note in the prompt of an agent. The demo calls this [Recall](/agno-playground/reference/glossary/): an agent gets notes about companies **of the same sector**.

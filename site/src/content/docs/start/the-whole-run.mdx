@@ -87,6 +87,8 @@ Five parts run in Kubernetes. You start them on the [next page](/agno-playground
 | `postgres` | Holds sessions, traces, saved Scorecards, Feedback and the vectors for Recall. |
 | `aspire-dashboard` | A web page that shows traces. |
 
+If you choose to [run the models on your own machine](/agno-playground/start/setup/#choose-where-the-models-run), the two parts `ollama` and `ollama-pull` are not in the cluster.
+
 A trace is the record of a run: which agent ran, what the model got, which tools it called. The lessons use traces to show you what Agno did. The demo sends them to two places, the Aspire dashboard and Postgres, where AgentOS reads them. [Tracing](/agno-playground/concepts/tracing/) says more.
 
 ## Names you meet later

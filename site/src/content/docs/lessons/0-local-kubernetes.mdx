@@ -20,6 +20,10 @@ import Tested from '../../../components/Tested.astro';
 - You are in the `agno-playground` folder, on the branch `main`.
 - `make up` is step 1 of this lesson. If you already ran it on the setup page, run it again: this is safe.
 
+<Aside type="note" title="If you chose host">
+This lesson describes the default, with Ollama in the cluster. After `make model-server M=host`, there is no `ollama` pod, no Service `ollama` and no `ollama-pull` Job. List the models with `ollama list` on your machine, not with `kubectl exec`. `make logs C=ollama-pull` has nothing to show, and `verify-m0.sh` prints two `NOT RUN` lines. To follow each step as written, run `make model-server M=cluster` first.
+</Aside>
+
 These Kubernetes words are used below:
 
 | Word | Meaning here |

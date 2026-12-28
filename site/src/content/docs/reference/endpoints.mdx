@@ -16,6 +16,8 @@ These addresses work while `make ports` runs. It uses `kubectl port-forward`, wh
 | Postgres | `localhost:5432` | User `agno`, password `agno`, database `agno`. The `pgvector` extension is on. |
 | Ollama | `http://localhost:11434` | The model server. `deploy/base/models.env` lists its models. |
 
+With `make model-server M=host`, Ollama runs on your machine and not in the cluster. The address `http://localhost:11434` is then your own Ollama, also when `make ports` does not run.
+
 **Auth is off** in this local deployment, so the app asks for no key. Port-forward listens only on your own machine. Do not open these ports to a network: [ADR 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says why.
 
 ### When a port is taken
@@ -27,7 +29,7 @@ make ports APP_PORT=7778
 make ports ASPIRE_UI_PORT=18898
 ```
 
-It does not warn for ports 5432 and 11434, and these two cannot be changed with a setting. Stop your own Postgres or Ollama before you run `make ports`.
+It does not warn for ports 5432 and 11434, and these two cannot be changed with a setting. Stop your own Postgres or Ollama before you run `make ports`. With `make model-server M=host`, keep your Ollama running: `make ports` does not use port 11434 then.
 
 ## Routes of the app
 
@@ -79,6 +81,8 @@ A pod in the namespace `agno-demo` reaches the other parts by the name of their 
 | Aspire, OTLP over gRPC | `aspire-dashboard:18889` | The app sends its traces here. |
 | Aspire, OTLP over HTTP | `aspire-dashboard:18890` | Open, but the app does not use it. |
 | Aspire dashboard page | `http://aspire-dashboard:18888` | The page that you open through `make ports`. |
+
+With `make model-server M=host`, there is no Service `ollama`. The value of `OLLAMA_HOST` is then `http://host.docker.internal:11434`, the name that Docker Desktop gives to your machine.
 
 OTLP is the protocol of OpenTelemetry, a common standard for traces. gRPC and HTTP are two ways to send it.
 

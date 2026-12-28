@@ -20,6 +20,19 @@ make verify   # run the M0 and M1 checks: all lines should say PASS (takes a few
 make ports    # port-forward to localhost; Ctrl-C stops
 ```
 
+### Where the models run
+
+By default Ollama runs in the cluster, on the CPU. On a Mac with Apple silicon, or a PC with a GPU that Ollama supports, you can use Ollama on your own machine:
+
+```bash
+make model-server M=host      # your own Ollama, with qwen3:1.7b; no Ollama pod
+make model-server M=cluster   # back to the pod (the default)
+```
+
+Install Ollama from <https://ollama.com/download> and start it first. Keep its default address, so that only your machine can reach it. The command shows the size of the missing models (up to 1.9 GB) and asks before it downloads. It never replaces a model that you already have. The choice is saved in `deploy/.model-server`, so `make up` keeps it. `scripts/verify-model-server.sh` checks the option with one evaluation.
+
+We tested `host` only on a Mac with an M1 Pro, where it was about 4 times faster than the pod. Details: [ADR 0008](docs/adr/0008-choose-where-the-models-run.md).
+
 ## Play with it
 
 1. Run `make ports` and leave it running.
@@ -89,6 +102,7 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | `make review R=<run_id> D=approve` | Save a paused evaluation (`D=reject` discards it).                                                |
 | `make feedback R=<run_id>`         | Port-forward the app and print the feedback form URL.                                             |
 | `make feedback-mode M=learning`    | Analysts read feedback as LearningMachine learnings (M8); `M=digest` goes back. Restarts the app. |
+| `make model-server M=host`         | Use Ollama on your own machine; `M=cluster` goes back to the pod. Saved. Restarts the app.        |
 | `make evals`                       | M7 eval report: Classifier accuracy, team reliability, performance (~10 min).                     |
 | `make auth-on` / `make auth-off`   | Turn `OS_SECURITY_KEY` on or off (lesson, ADR 0007). With it on, browser forms get 401.           |
 | `make check`                       | Lint, type check, unit tests. No cluster needed.                                                  |
@@ -109,7 +123,7 @@ Agno telemetry (to `os-api.agno.com`, outside your network) is off: `telemetry=F
 
 ## Models
 
-`registry.ollama.ai` is blocked on this network, so models come from Hugging Face GGUF builds and get short aliases. Edit `deploy/base/models.env` (`<alias>=<source>`), then run `make pull-models`.
+`registry.ollama.ai` is blocked on this network, so models come from Hugging Face GGUF builds and get short aliases. Edit `deploy/base/models.env` (`<alias>=<source>`), then run `make pull-models`. With `make model-server M=host`, the same command downloads into Ollama on your machine, and the model of the agents is in `deploy/host/kustomization.yaml`.
 
 ### Empty answers
 
@@ -117,7 +131,7 @@ qwen3 can return empty answers (agno bug [#12421](https://github.com/agno-agi/ag
 
 1. In `deploy/base/models.env`, append the commented `qwen2.5:1.5b=...` entry to `MODELS`.
 2. Run `make pull-models` (about 1 GB).
-3. In `deploy/base/app.yaml`, set `SYSTEM2_MODEL: qwen2.5:1.5b`.
+3. In `deploy/base/app.yaml`, set `SYSTEM2_MODEL: qwen2.5:1.5b`. With `M=host`, set it in `deploy/host/kustomization.yaml`.
 4. Run `make up`, then `make smoke`.
 
 Not yet tested here: the pull from Hugging Face, and whether Ollama accepts `think: false` for this model.

@@ -7,7 +7,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode docs docs-dev docs-check docs-videos video-takes videos videos-check videos-test
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode model-server docs docs-dev docs-check docs-videos video-takes videos videos-check videos-test
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -118,17 +118,29 @@ feedback: preflight ## Open the feedback form for one run: make feedback R=<run_
 	@echo "Feedback form  http://localhost:$(APP_PORT)/feedback/$(R)"
 	@$(KUBECTL) port-forward svc/app $(APP_PORT):7777
 
+model-server: preflight ## Where the models run: make model-server M=cluster|host (host: your own Ollama; saved)
+	@scripts/model-server.sh set "$(M)"
+
+# The choice (cluster or host) comes from scripts/model-server.sh show: the variable
+# MODEL_SERVER first, then the file deploy/.model-server, then cluster.
 up: image ## Build the app image, deploy everything, wait until ready
-	@out=$$(kubectl --context $(KUBE_CONTEXT) apply -k deploy/base 2>&1); rc=$$?; echo "$$out"; \
+	@server=$$(scripts/model-server.sh show) || exit 1; \
+	dir=deploy/base; if [ "$$server" = host ]; then dir=deploy/host; fi; \
+	out=$$(kubectl --context $(KUBE_CONTEXT) apply -k $$dir 2>&1); rc=$$?; echo "$$out"; \
 	if [ $$rc -ne 0 ]; then \
 	  echo "$$out" | grep -q 'field is immutable' && echo "Model list changed: run make pull-models"; \
 	  exit 1; \
+	fi; \
+	if [ "$$server" = host ]; then \
+	  $(KUBECTL) delete deploy/ollama svc/ollama job/ollama-pull --ignore-not-found || exit 1; \
 	fi
 	@# Same image tag on every push: restart so the pod runs the image just built.
 	$(KUBECTL) rollout restart deploy/app
-	@echo "First run downloads container images and ~1.7 GB of models. Follow with: make status / make logs C=ollama-pull"
+	@if [ "$$(scripts/model-server.sh show)" = host ]; then \
+	  echo "First run downloads container images. Follow with: make status. The models run in Ollama on this machine"; \
+	else echo "First run downloads container images and ~1.7 GB of models. Follow with: make status / make logs C=ollama-pull"; fi
 	$(KUBECTL) wait --for=condition=available deploy --all --timeout=20m
-	@scripts/wait-job.sh ollama-pull 15m
+	@if [ "$$(scripts/model-server.sh show)" = cluster ]; then scripts/wait-job.sh ollama-pull 15m; fi
 	@# "available" is already true for the old pod; wait until the new one serves.
 	$(KUBECTL) rollout status deploy/app --timeout=5m
 
@@ -143,9 +155,12 @@ auth-off: preflight ## Turn OS_SECURITY_KEY off again (the default)
 	@$(KUBECTL) rollout restart deploy/app && $(KUBECTL) rollout status deploy/app --timeout=3m
 
 pull-models: preflight ## Re-run the model pull after editing deploy/base/models.env
-	$(KUBECTL) delete job ollama-pull --ignore-not-found
-	kubectl --context $(KUBE_CONTEXT) apply -k deploy/base
-	@scripts/wait-job.sh ollama-pull 15m
+	@server=$$(scripts/model-server.sh show) || exit 1; \
+	if [ "$$server" = host ]; then scripts/model-server.sh pull; exit; fi; \
+	set -ex; \
+	$(KUBECTL) delete job ollama-pull --ignore-not-found; \
+	kubectl --context $(KUBE_CONTEXT) apply -k deploy/base; \
+	scripts/wait-job.sh ollama-pull 15m
 
 down: preflight ## Remove workloads; keep PVCs (models and data survive)
 	$(KUBECTL) delete deployments,services,jobs --all --ignore-not-found
@@ -162,12 +177,14 @@ ports: preflight ## Port-forward the app, Aspire, Postgres, Ollama to localhost 
 	@echo "App         http://localhost:$(APP_PORT)  (connect os.agno.com to it)"
 	@echo "Aspire UI   http://localhost:$(ASPIRE_UI_PORT)"
 	@echo "Postgres    localhost:5432 (agno/agno, db agno)"
-	@echo "Ollama      http://localhost:11434"
-	@trap 'kill 0' INT TERM; \
+	@server=$$(scripts/model-server.sh show) || exit 1; \
+	if [ "$$server" = host ]; then echo "Ollama      http://localhost:11434 (on this machine)"; \
+	else echo "Ollama      http://localhost:11434"; fi; \
+	trap 'kill 0' INT TERM; \
 	$(KUBECTL) port-forward svc/app $(APP_PORT):7777 & \
 	$(KUBECTL) port-forward svc/aspire-dashboard $(ASPIRE_UI_PORT):18888 & \
 	$(KUBECTL) port-forward svc/postgres 5432:5432 & \
-	$(KUBECTL) port-forward svc/ollama 11434:11434 & \
+	if [ "$$server" = cluster ]; then $(KUBECTL) port-forward svc/ollama 11434:11434; fi & \
 	wait
 
 logs: preflight ## Follow logs: make logs C=<deployment-or-job>
