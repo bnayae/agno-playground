@@ -1,0 +1,17 @@
+<style>
+  .flow { display: grid; gap: 22px; }
+  .flow .step { display: grid; grid-template-columns: 460px 1fr; gap: 44px; align-items: center; }
+  .flow .panel { padding: 22px 34px; }
+  .flow .panel h2 { margin: 0; font-size: 38px; }
+  .flow p { font-size: 34px; }
+</style>
+<main>
+  <h1>The path of one search</h1>
+  <div class="flow">
+    <div class="step" data-cue="The leader gives"><div class="panel"><h2>Task</h2></div><p>The leader writes it for an analyst</p></div>
+    <div class="step" data-cue="Agno sends"><div class="panel"><h2>Embedding model</h2></div><p>Turns the task into numbers</p></div>
+    <div class="step" data-cue="Then Postgres"><div class="panel"><h2>Postgres</h2></div><p>Finds the nearest notes in one sector</p></div>
+    <div class="step" data-cue="Agno adds"><div class="panel"><h2>Agno</h2></div><p>Adds at most three notes to the message</p></div>
+    <div class="step" data-cue="Now the model"><div class="panel"><h2>Model</h2></div><p>Answers, with the notes or without them</p></div>
+  </div>
+</main>
