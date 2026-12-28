@@ -1,0 +1,15 @@
+<style>
+  .pair { display: grid; grid-template-columns: 1fr 130px 1fr; align-items: center; margin-top: 30px; }
+  .pair .panel { min-height: 380px; }
+  .pair .arrow { text-align: center; font-size: 64px; color: var(--signal); }
+  .pair .mono { font-size: 32px; line-height: 1.7; }
+</style>
+<main>
+  <h1>From text to an object</h1>
+  <div class="pair">
+    <div class="panel" data-cue="A model writes"><h2>Text</h2><p>&ldquo;This is a technology company, and it looks quite risky.&rdquo;</p></div>
+    <div class="arrow" data-cue="an output schema">&#8594;</div>
+    <div class="panel" style="border-color:var(--signal)" data-cue="as an object"><h2>Object</h2><p class="mono">sector = "technology"<br>risk_tier = 4</p></div>
+  </div>
+  <p style="font-size:36px;color:var(--soft)" data-cue="a Python class">The output schema is a Python class: fields and their types.</p>
+</main>

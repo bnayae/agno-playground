@@ -1,0 +1,17 @@
+<style>
+  .flow { display: grid; gap: 26px; }
+  .flow .step { display: grid; grid-template-columns: 460px 1fr; gap: 44px; align-items: center; }
+  .flow .panel { padding: 28px 34px; }
+  .flow .panel h2 { margin: 0; font-size: 38px; }
+  .flow p { font-size: 36px; }
+</style>
+<main>
+  <h1>The path of one question</h1>
+  <div class="flow">
+    <div class="step" data-cue="Your code collects"><div class="panel"><h2>Your code</h2></div><p>Collects the facts</p></div>
+    <div class="step" data-cue="Agno sends"><div class="panel"><h2>Agno</h2></div><p>Sends facts, question and schema</p></div>
+    <div class="step" data-cue="The model server uses"><div class="panel"><h2>Model server</h2></div><p>Guides the text with the schema</p></div>
+    <div class="step" data-cue="Then Agno checks"><div class="panel"><h2>Agno</h2></div><p>Checks the text and returns the object</p></div>
+  </div>
+  <p style="font-size:36px;color:var(--soft)" data-cue="four times">Four questions, four short runs.</p>
+</main>

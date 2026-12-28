@@ -1,0 +1,14 @@
+<style>
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
+  .grid2 .panel { padding: 28px 34px; }
+  .grid2 .panel p { font-size: 30px; }
+</style>
+<main>
+  <h1>What the schema controls</h1>
+  <div class="grid2">
+    <div class="panel" data-cue="The list of labels"><h2>A list of labels</h2><p>Works: every answer was on the list</p></div>
+    <div class="panel" data-cue="Limits on a decimal"><h2>Limits on a decimal</h2><p>Ignored: the number can be far too high</p></div>
+    <div class="panel" data-cue="that whole answer"><h2>A limit in the class</h2><p>One bad number loses the whole answer</p></div>
+    <div class="panel" data-cue="corrects the number"><h2>What the demo does</h2><p>No limits, and a correction in code</p></div>
+  </div>
+</main>
