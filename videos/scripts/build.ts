@@ -40,8 +40,8 @@ function resolveStillCut(lesson: string, scene: Scene): Scene {
     return scene;
   }
   const file = join(VIDEOS, takeFiles(lesson, scene).file);
-  const { stderr } = run('ffmpeg', ['-hide_banner', '-i', file, '-vf', 'freezedetect=n=-60dB:d=1', '-an', '-f', 'null', '-']);
-  const stretch = stillStretch(stderr, secondsOf(file));
+  const freezes = (noise: string): string => run('ffmpeg', ['-hide_banner', '-i', file, '-vf', `freezedetect=n=${noise}:d=1`, '-an', '-f', 'null', '-']).stderr;
+  const stretch = stillStretch(freezes('-60dB'), freezes('-80dB'), secondsOf(file));
   if (stretch === undefined) {
     throw new Error(`${scene.id}: no still stretch to cut in take "${scene.take}"`);
   }
