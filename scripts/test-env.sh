@@ -9,7 +9,10 @@
 # The name of this run's database. A value from the environment is not ours.
 TEST_DB=""
 _made_db=""
+# Set while nobody knows if Postgres finished the create.
+_create_unsure=""
 TEST_FORWARDS=()
+_forward_log=""
 
 # Prints a free local port. The system picks a high one, so never 5432, 7777 or 11434.
 free_port() {
@@ -21,34 +24,35 @@ with socket.socket() as s:
 
 # forward <svc> <port> <remote>: port-forward on 127.0.0.1. Returns 1 when it does not start.
 forward() {
-  local svc="$1" port="$2" remote="$3" log pid
+  local svc="$1" port="$2" remote="$3" pid
   case "$port" in
     5432 | 7777 | 11434)
       echo "ERROR: port $port belongs to make ports" >&2
       return 1
       ;;
   esac
-  log="$(mktemp)" || return 1
-  "${KUBECTL[@]}" port-forward --address 127.0.0.1 "svc/$svc" "$port:$remote" >"$log" 2>&1 &
+  # Not local: the cleanup removes it after Ctrl-C.
+  _forward_log="$(mktemp)" || return 1
+  "${KUBECTL[@]}" port-forward --address 127.0.0.1 "svc/$svc" "$port:$remote" >"$_forward_log" 2>&1 &
   pid=$!
   TEST_FORWARDS+=("$pid")
   # kubectl prints this line when it listens. An open port alone can belong to another program.
   for _ in $(seq 1 60); do
-    if grep -q "^Forwarding from" "$log"; then
-      rm -f "$log"
+    if grep -q "^Forwarding from" "$_forward_log"; then
+      rm -f "$_forward_log"
       return 0
     fi
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.25
   done
-  echo "ERROR: no port-forward to svc/$svc: $(tail -1 "$log")" >&2
-  rm -f "$log"
+  echo "ERROR: no port-forward to svc/$svc: $(tail -1 "$_forward_log")" >&2
+  rm -f "$_forward_log"
   return 1
 }
 
 # _psql <database> <sql>
 _psql() {
-  "${KUBECTL[@]}" exec deploy/postgres -- psql -q -v ON_ERROR_STOP=1 -U agno -d "$1" -c "$2"
+  "${KUBECTL[@]}" exec deploy/postgres -- psql -q -tA -v ON_ERROR_STOP=1 -U agno -d "$1" -c "$2"
 }
 
 # Makes a database test_<8 letters> with the vector extension and sets TEST_DB.
@@ -62,18 +66,31 @@ create_test_db() {
   # Saved before the create: Ctrl-C or a lost connection must not leave a database behind.
   TEST_DB="$name"
   _made_db="$name"
+  _create_unsure=1
   if ! out="$(_psql postgres "create database $name" 2>&1)"; then
     echo "ERROR: no test database: $out" >&2
     if [[ "$out" == *"already exists"* ]]; then
       TEST_DB=""
       _made_db=""
+      _create_unsure=""
     fi
     return 1
   fi
+  _create_unsure=""
   if ! out="$(_psql "$name" "create extension vector" 2>&1)"; then
     echo "ERROR: no vector extension in $name: $out" >&2
     return 1
   fi
+}
+
+# After an interrupted create, psql in the pod can still go on. Waits up to 5 s for the database.
+_wait_for_late_create() {
+  local found
+  for _ in $(seq 1 10); do
+    found="$(_psql postgres "select 1 from pg_database where datname = '$TEST_DB'" 2>/dev/null)" || true
+    [[ "$found" == 1 ]] && return 0
+    sleep 0.5
+  done
 }
 
 # Drops the database in TEST_DB, only when create_test_db made it in this run.
@@ -83,6 +100,9 @@ drop_test_db() {
     echo "ERROR: '$TEST_DB' is not a test database of this run" >&2
     return 1
   fi
+  if [[ -n "$_create_unsure" ]]; then
+    _wait_for_late_create
+  fi
   # force: a killed test process can still have an open connection.
   if ! out="$(_psql postgres "drop database if exists $TEST_DB with (force)" 2>&1)"; then
     echo "ERROR: the test database $TEST_DB is still there: $out" >&2
@@ -90,6 +110,7 @@ drop_test_db() {
   fi
   TEST_DB=""
   _made_db=""
+  _create_unsure=""
 }
 
 # Stops the port-forwards of this run and drops its database. Safe to call twice.
@@ -102,6 +123,9 @@ cleanup_test_env() {
     wait "$pid" 2>/dev/null || true
   done
   TEST_FORWARDS=()
+  if [[ -n "$_forward_log" ]]; then
+    rm -f "$_forward_log"
+  fi
   if [[ -n "$_made_db" ]]; then
     TEST_DB="$_made_db"
     drop_test_db
