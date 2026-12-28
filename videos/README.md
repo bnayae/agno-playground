@@ -2,7 +2,7 @@
 
 Each lesson video is built from files in this folder. Design: [the learning site spec](../docs/superpowers/specs/2026-12-23-learning-site-design.md), "Video pipeline".
 
-**Status:** lesson 1 builds from start to end. It is the pilot: the other videos wait for the owner's approval of its look, voice and pace.
+**Status:** all ten videos build: the overview and lessons 0 to 8. The owner approved lesson 1, the pilot. The other nine wait for the owner's check.
 
 | Command | What it does |
 | --- | --- |
@@ -23,7 +23,7 @@ Each lesson video is built from files in this folder. Design: [the learning site
 | `take` | `terminal`, `browser` | The name of a screen recording. Scenes in a row with the same take continue it. |
 | `drawing` | `concept` | The name of a drawing in `<lesson>/composition/` |
 | `sample` | `code` | `<tag>:<path>#L<a>-L<b>` |
-| `cut` | `terminal`, `browser`, may repeat | `14.0-96.0 About a minute later`: these seconds of the take become a card with this text. `still A few minutes later`: the build finds the longest wait in the take and cuts it. |
+| `cut` | `terminal`, `browser`, may repeat | `14.0-96.0 About a minute later`: these seconds of the take become a card with this text. `still A few minutes later`: the build finds the longest wait in the take and cuts it. Use seconds when the command prints in parts, because then there are several waits. Check these seconds after a new recording. |
 | `focus` | `code`, may repeat | `12-16 @ The instructions say`: highlight these lines when the voice reaches this phrase |
 | `mark` | may repeat | `x,y,width,height @ Then you see`: a box on screen, in pixels, from this phrase until the next `mark` |
 
@@ -44,7 +44,7 @@ A take is out of date when its source file or the shared files change, or when a
 
 The answer of the model differs from run to run, and so does its time. The Mac must not sleep during a long recording: start it with `caffeinate -i`. Do not render at the same time, because then the models are too slow and the browser does not start in time.
 
-After a recording, look at the frames before you build: check that the text fits the narration, that each `mark` surrounds the right lines, and that no personal details show.
+After a recording, look at the frames before you build: check that the text fits the narration, that each `mark` surrounds the right lines, and that no personal details show. Look at the first second of a `mark` in a browser take, too: the page can still be loading. Then use a later phrase.
 
 ## Voice
 
@@ -90,3 +90,8 @@ On 2026-12-27, on an Apple silicon Mac:
 - **Browser.** Playwright's `.mp4` was too short: 2.8 seconds for a 4 second recording. Its `.webm` had steady 25 frames per second, so browser takes use `.webm`.
 - **Browser size.** The recording ignores `deviceScaleFactor`. The browser flag `--force-device-scale-factor` gives sharp, larger text at 1920x1080.
 - **Pilot.** Lesson 1 is 5 minutes long and about 16 MB. All its takes need about 3 minutes to record, and one render needs about 3 minutes.
+
+On 2026-12-28:
+
+- **All ten.** Together they are 42 minutes long and 116 MB. The overview takes 2 minutes, each lesson 4 to 5 minutes.
+- **Finding a wait.** `freezedetect` at `-60dB` does not see a typed command, and at `-80dB` it splits one wait into parts. The build reads both: the first gives the wait, the second the end of the typing.
