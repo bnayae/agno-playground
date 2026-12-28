@@ -28,7 +28,7 @@ This is the schema of one question, as the model server gets it. It is JSON sche
 ## see-the-trace
 - kind: browser
 - take: trace
-- mark: 1020,461,885,118 @ the facts about
+- mark: 1020,461,885,118 @ already in the message
 - mark: 1020,637,885,118 @ The model answers
 
 Now open the newest trace of the Classifier. The run is short: the agent, and one call to the model. Open the model call. The agent has no tools, so the facts about the company are already in the message, and the question comes after them. The model answers with a short piece of JSON text. One thing is missing here. Agno sends the schema in a separate field of the request, and the trace does not record it.

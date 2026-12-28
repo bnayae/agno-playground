@@ -22,7 +22,7 @@ Evaluate the company that you rated. The command is the same, and the scorecard 
 ## find-the-learnings
 - kind: browser
 - take: prompt
-- mark: 380,552,1150,308 @ Near the end is a block
+- mark: 380,552,1150,308 @ relevant learnings
 
 Open the newest evaluation, and the first model call of the market analyst. Open the whole system message. There is no line of the feedback digest now. Near the end is a block with the name relevant learnings. Your notes are inside, with their context and their tags. Agno wrote the lines around them. They tell the model to use the notes when they fit, and that the current request comes first. Again, this shows that the notes arrived. It does not show that they helped.
 

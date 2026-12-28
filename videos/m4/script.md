@@ -23,7 +23,7 @@ Now evaluate the same company again. You do not restart the app, because it read
 ## find-your-note
 - kind: browser
 - take: prompt
-- mark: 350,553,1230,66 @ Near the end is a line
+- mark: 350,553,1230,66 @ feedback digest, and
 
 Open the newest evaluation in the dashboard, and find the market analyst. Open its first model call. The first message is the system message. Agno built it from the role and the instructions of this analyst. Open the whole text. Near the end is a line that starts with feedback digest, and your note is in it. So your note reached the model. This does not prove that the model used it. A trace shows what went in and what came out, not the reason for an answer.
 
