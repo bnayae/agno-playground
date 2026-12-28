@@ -6,7 +6,8 @@
 # A failed part does not stop the others. The last line and the exit code say the result:
 #   PASSED 0    every part passed
 #   FAILED 1    at least one part failed or did not finish, or the settings are not back
-#   FAILED 2    the app does not use qwen3:1.7b. The run stopped, because the rest would prove nothing
+#   FAILED 2    the app does not use qwen3:1.7b or the feedback mode digest. The run stopped, because
+#               the rest would prove nothing
 # After a signal: STOPPED, and 128 + the signal.
 # At the end it puts back the settings that it found: the model, FEEDBACK_MODE, TEAM_MODE, and where
 # the models run. CHAIN_LIMIT_S is the limit of the chain in seconds.
@@ -28,6 +29,7 @@ KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
 source "$ROOT/scripts/test-env.sh"
 
 MODEL=qwen3:1.7b
+FEEDBACK=digest
 # For all parts. The saved choice in deploy/.model-server does not change.
 export MODEL_SERVER=cluster KUBE_CONTEXT NS
 export CHAIN_LIMIT_S="${CHAIN_LIMIT_S:-1800}"
@@ -83,7 +85,9 @@ save_settings() {
   [[ -n "$FOUND_MODEL" && -n "$FOUND_FEEDBACK" && -n "$FOUND_TEAM" && -n "$FOUND_OLLAMA" ]]
 }
 # The app used Ollama on this machine. The app is asked, not the saved choice: they can differ.
-found_host() { [[ "$FOUND_OLLAMA" == *host.docker.internal* ]]; }
+found_host() { [[ "$FOUND_OLLAMA" == http://host.docker.internal:11434 ]]; }
+# make up knows only these two addresses, so it could not put another one back.
+known_ollama() { found_host || [[ "$FOUND_OLLAMA" == http://ollama:11434 ]]; }
 
 # up <cluster|host>: make up with this choice. Its own session: a second Ctrl-C does not reach it.
 up() {
@@ -142,7 +146,7 @@ on_exit() {
   trap '' HUP INT TERM PIPE
   [[ -z "$PART_PID" ]] || echo "Stopping. The part that runs cleans up first, please wait."
   stop_part
-  put_back || back=" The settings are NOT all back."
+  put_back || back=" Left behind: the settings are not all back, see the WARN above."
   rm -rf "$TMP"
   release_live_lock
   echo "STOPPED before the end, after $SECONDS s. This is not a pass.$back"
@@ -187,16 +191,29 @@ finish() {
 
 # --- The parts ---
 
-# The pod is asked, not the ConfigMap: a change there works only after a restart.
-# A run of 2026-12-24 was worth nothing, because its model was the small one.
-check_model() {
-  local found=""
+# set_test_settings <when>: a failure here does not stop the run. check_settings then does it.
+set_test_settings() {
+  echo "Setting $MODEL and FEEDBACK_MODE=$FEEDBACK $1 (restarts the app)"
+  set_app_config "$CONFIG_LIMIT_S" "SYSTEM2_MODEL=$MODEL" "FEEDBACK_MODE=$FEEDBACK" ||
+    echo "WARN: the change of the settings $1 did not work" >&2
+}
+
+# check_settings <part>: the pod is asked, not the ConfigMap: a change there works only after a
+# restart. A run of 2026-12-24 was worth nothing, because its model was the small one.
+check_settings() {
+  local found="" model="" feedback="" wrong=""
   for _ in 1 2 3; do
-    found="$(limited "$SQL_LIMIT_S" "${KUBECTL[@]}" exec deploy/app -- printenv SYSTEM2_MODEL 2>&1)" && break
+    if found="$(limited "$SQL_LIMIT_S" "${KUBECTL[@]}" exec deploy/app -- printenv SYSTEM2_MODEL FEEDBACK_MODE 2>&1)"; then
+      { read -r model && read -r feedback; } <<<"$found"
+      [[ "$model" == "$MODEL" ]] || wrong="the model of the app is '$model', not $MODEL"
+      [[ "$feedback" == "$FEEDBACK" ]] ||
+        wrong+="${wrong:+, and }the feedback mode of the app is '$feedback', not $FEEDBACK"
+      [[ -z "$wrong" ]] || finish 2 "stopped before $1: $wrong"
+      return
+    fi
     sleep 5
   done
-  [[ "$found" == "$MODEL" ]] ||
-    finish 2 "stopped before $1: the model of the app is '$(tail -1 <<<"$found")', not $MODEL"
+  finish 2 "stopped before $1: cannot read the settings of the app: $(tail -1 <<<"$found")"
 }
 
 # run_part <name>
@@ -248,6 +265,11 @@ if ! save_settings; then
   # Without them, this run could not put anything back.
   finish 1 "cannot read the settings of the app. Run make up first"
 fi
+# After kill -9 or a power loss, a reader can put them back with this line.
+echo "Found settings: SYSTEM2_MODEL=$FOUND_MODEL FEEDBACK_MODE=$FOUND_FEEDBACK TEAM_MODE=$FOUND_TEAM OLLAMA_HOST=$FOUND_OLLAMA"
+if ! known_ollama; then
+  finish 1 "the app uses the Ollama $FOUND_OLLAMA. This run could not put that address back, so nothing was changed"
+fi
 RESTARTS="$(ollama_restarts)"
 CHANGED=1
 if found_host; then
@@ -259,14 +281,13 @@ fi
 
 run_part m0
 # make up in m0 sets the small model of deploy/base/app.yaml.
-echo "Setting the model $MODEL (restarts the app)"
-set_app_config "$CONFIG_LIMIT_S" "SYSTEM2_MODEL=$MODEL"
+set_test_settings "after m0"
 for part in "${PARTS[@]:1}"; do
-  check_model "$part"
+  check_settings "$part"
   if ! run_part "$part" && [[ "$part" == chain ]]; then
-    # An evaluation that still runs in the pod would slow down the next parts.
-    echo "Restarting the app after the failed chain"
-    set_app_config "$CONFIG_LIMIT_S" "SYSTEM2_MODEL=$MODEL"
+    # An evaluation that still runs in the pod would slow down the next parts, and the chain may
+    # have left the mode learning.
+    set_test_settings "after the failed chain"
   fi
 done
 finish

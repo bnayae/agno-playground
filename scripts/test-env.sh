@@ -176,6 +176,7 @@ stop_forwards() {
 }
 
 # Stops the port-forwards of this run and drops its database. Safe to call twice.
+# Returns 1 when the database is still there.
 cleanup_test_env() {
   # A second Ctrl-C must not stop the cleanup halfway.
   trap '' INT TERM

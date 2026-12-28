@@ -9,6 +9,7 @@
 # Prints "PASS <name>", "FAIL <name>: <reason>" or "NOT RUN <name>: <reason>" for each check.
 # The last line and the exit code say the result: PASSED 0, FAILED 1, INCOMPLETE 3 (nothing
 # failed, but at least one check did not run). After a signal: STOPPED, and 128 + the signal.
+# When the cleanup leaves something behind, the result is FAILED cleanup, and it names what is left.
 # CHAIN_LIMIT_S is the limit in seconds, default 900. The wait for another live run is not in it.
 set -uo pipefail
 
@@ -65,6 +66,8 @@ OVER=""
 NOTE_OPEN=""
 # The feedback mode to put back. Set just before this run changes it.
 MODE_BEFORE=""
+# What the cleanup could not delete or put back.
+LEFT=""
 FINISHED=""
 # The notes of this run. The words are letters, digits and dashes: they go into LIKE patterns.
 WORD="verify-chain-$(head -c 1000 /dev/urandom | LC_ALL=C tr -dc 'a-z0-9' | cut -c 1-10)"
@@ -140,7 +143,10 @@ stop_app() {
   APP_PID=""
 }
 
+left_behind() { LEFT+="${LEFT:+, }$1"; }
+
 # Only for the demo database: a test database goes away with its notes.
+# Returns 1 when notes can still be there.
 delete_own_notes() {
   local end=$SECONDS rc
   [[ "$MODE" == cluster && "$DB" == agno ]] || return 0
@@ -158,9 +164,11 @@ delete_own_notes() {
     if [[ "$rc" -eq 124 ]] || ((SECONDS >= end)); then break; fi
     sleep 2
   done
+  # Only the last try counts: it also deletes what the tries before did not.
+  [[ "$rc" -eq 0 ]]
 }
 
-# Only this run changed it, so only this run puts it back.
+# Only this run changed it, so only this run puts it back. Returns 1 when it is not back.
 put_feedback_mode_back() {
   local mode="$MODE_BEFORE"
   [[ -n "$mode" ]] || return 0
@@ -172,6 +180,7 @@ put_feedback_mode_back() {
     fi
   done
   echo "WARN: FEEDBACK_MODE is not back. Run make feedback-mode M=$mode" >&2
+  return 1
 }
 
 cleanup() {
@@ -183,9 +192,10 @@ cleanup() {
     CURL_PID=""
   fi
   stop_app
-  delete_own_notes
-  cleanup_test_env
-  put_feedback_mode_back
+  delete_own_notes || left_behind "notes with $WORD in the demo database"
+  # It fails only when the test database is still there. Then TEST_DB still has the name.
+  cleanup_test_env || left_behind "test database $TEST_DB"
+  put_feedback_mode_back || left_behind "FEEDBACK_MODE is not back to $MODE_BEFORE"
   rm -rf "$TMP"
   # Last: the next run may start only when this one is gone.
   release_live_lock
@@ -195,7 +205,7 @@ on_exit() {
   local rc=$?
   [[ -z "$FINISHED" ]] || return "$rc"
   cleanup
-  echo "STOPPED before the end, after $SECONDS s. This is not a pass."
+  echo "STOPPED before the end, after $SECONDS s. This is not a pass.${LEFT:+ Left behind: $LEFT.}"
 }
 exit_on_signals() {
   trap 'exit 129' HUP
@@ -213,20 +223,22 @@ finish() {
   for name in "${CHECKS[@]}"; do
     reported "$name" || not_run "$name" "$STOP"
   done
-  if [[ ${#FAILED[@]} -gt 0 ]]; then
-    explain
-    result="FAILED ${FAILED[*]}," rc=1
-  elif [[ ${#NOT_RUN[@]} -gt 0 ]]; then
-    result="INCOMPLETE, not run: ${NOT_RUN[*]}," rc=3
-  else
-    result="PASSED" rc=0
-  fi
+  if [[ ${#FAILED[@]} -gt 0 ]]; then explain; fi
   # The restart that puts the feedback mode back also ends an evaluation.
   if [[ -n "$OVER" && "$MODE" == cluster && -z "$MODE_BEFORE" ]]; then
     echo "WARN: an evaluation can still be running in the pod. It slows down the next run." >&2
   fi
   end="$(load)"
+  # Before the result: a run that leaves something behind is not a pass.
   cleanup
+  [[ -z "$LEFT" ]] || fail cleanup "left behind: $LEFT"
+  if [[ ${#FAILED[@]} -gt 0 ]]; then
+    result="FAILED ${FAILED[*]}${LEFT:+ (left behind: $LEFT)}," rc=1
+  elif [[ ${#NOT_RUN[@]} -gt 0 ]]; then
+    result="INCOMPLETE, not run: ${NOT_RUN[*]}," rc=3
+  else
+    result="PASSED" rc=0
+  fi
   FINISHED=1
   echo "$result after $SECONDS s. Load average: $LOAD_START at the start, $end at the end."
   exit "$rc"
@@ -449,7 +461,7 @@ EOF
   fi
   if [[ "$feedback" != "$wanted" ]]; then
     STOP="the app in the cluster uses the feedback mode $feedback, not $wanted"
-    echo "ERROR: $STOP. Run make feedback-mode M=digest, and run this again." >&2
+    echo "ERROR: $STOP. Run make feedback-mode M=$wanted, and run this again." >&2
     return 1
   fi
 }
