@@ -71,8 +71,13 @@ ANSWERS = {**TOOL_ANSWERS, DELEGATE_TOOL: "analysis is ready."}
 SETTINGS = Settings.from_env({})
 # These answer with a schema and have no tools. All others have tools and no schema.
 TYPED_ROLES: tuple[Role, ...] = ("classifier", "writer")
-# These send no `think`. All others turn it off to save time.
-THINKING_ROLES: tuple[Role, ...] = ("classifier", "leader")
+# What each role may send as `think`. All others turn it off to save time.
+THINK: dict[Role, tuple[bool | None, ...]] = {
+    "classifier": (None,),
+    "leader": (None, True, False),
+}
+# agno's text for a call that it did not run, because the Leader had asked enough Analysts.
+TOOL_LIMIT = "Tool call limit reached"
 # Inside every range that the Classifier can be asked for.
 CLASSIFIER_NUMBER = 3
 
@@ -207,7 +212,7 @@ def _check(role: Role, body: _ChatBody) -> None:
     """Refuses what a real Ollama refuses, and settings that the app must not send."""
     model = SETTINGS.system1_model if role == "classifier" else SETTINGS.system2_model
     context = None if body.options is None else body.options.num_ctx
-    think = None if role in THINKING_ROLES else False
+    think = THINK.get(role, (False,))
     if body.stream:
         raise UnexpectedRequest("the fake does not stream")
     if body.format and body.tools:
@@ -216,8 +221,8 @@ def _check(role: Role, body: _ChatBody) -> None:
         raise UnexpectedRequest(f"{role} asked for the model {body.model}, not {model}")
     if context != OLLAMA_CONTEXT:
         raise UnexpectedRequest(f"{role} sent num_ctx {context}, not {OLLAMA_CONTEXT}")
-    if body.think != think:
-        raise UnexpectedRequest(f"{role} sent think {body.think!r}, not {think!r}")
+    if body.think not in think:
+        raise UnexpectedRequest(f"{role} sent think {body.think!r}, not one of {think}")
     if role in TYPED_ROLES and body.tools:
         raise UnexpectedRequest(f"{role} has tools")
     if role in TYPED_ROLES and body.format is None:
@@ -230,7 +235,10 @@ def _answered_tools(messages: list[_Message]) -> list[str]:
     results = [m.content or "" for m in messages if m.role == "tool"]
     if len(results) != len(called):
         raise UnexpectedRequest(f"{len(called)} tool calls, but {len(results)} results")
+    analyst_answered = any(ANSWERS[DELEGATE_TOOL] in r for r in results)
     for name, result in zip(called, results, strict=True):
+        if name == DELEGATE_TOOL and analyst_answered and result.startswith(TOOL_LIMIT):
+            continue
         # agno sends the text of an exception as a normal result.
         if name not in ANSWERS or ANSWERS[name] not in result:
             raise UnexpectedRequest(f"{name} gave no fixed answer: {result[:200]!r}")

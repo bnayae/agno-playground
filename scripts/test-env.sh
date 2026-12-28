@@ -91,6 +91,7 @@ _wait_for_late_create() {
     [[ "$found" == 1 ]] && return 0
     sleep 0.5
   done
+  echo "WARN: the create of $TEST_DB was interrupted. It is not there now. If it shows up later, drop it." >&2
 }
 
 # Drops the database in TEST_DB, only when create_test_db made it in this run.

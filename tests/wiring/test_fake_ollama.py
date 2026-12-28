@@ -19,7 +19,14 @@ from agno_demo.analysts.market import INSTRUCTIONS as MARKET_INSTRUCTIONS
 from agno_demo.config import Settings
 from agno_demo.models import OLLAMA_CONTEXT
 from agno_demo.recall import EMBED_DIMENSIONS
-from tests.wiring.fake_ollama import ROLE_INSTRUCTION, WRONG_SYMBOL, FakeOllama, Role, SentCall
+from tests.wiring.fake_ollama import (
+    DELEGATE_TOOL,
+    ROLE_INSTRUCTION,
+    WRONG_SYMBOL,
+    FakeOllama,
+    Role,
+    SentCall,
+)
 
 SETTINGS = Settings.from_env({})
 PRICES = '{"symbol": "NVDA", "change_pct": -4.0}'
@@ -160,6 +167,12 @@ def test_the_request_of_the_app_is_accepted(ollama: FakeOllama, role: Role) -> N
     assert httpx.post(f"{ollama.url}/api/chat", json=chat_body(role)).status_code == 200
 
 
+@pytest.mark.parametrize("think", [True, False])
+def test_the_leader_may_think_or_not(ollama: FakeOllama, think: bool) -> None:
+    body = chat_body("leader", think=think)
+    assert httpx.post(f"{ollama.url}/api/chat", json=body).status_code == 200
+
+
 SCHEMA: dict[str, object] = {"type": "object", "properties": {}}
 TOOLS = [symbol_tool("price_trend")]
 
@@ -176,7 +189,8 @@ TOOLS = [symbol_tool("price_trend")]
         ("market", {"options": {"num_ctx": 4096}}, "num_ctx 4096"),
         ("market", {"think": "banana"}, "think 'banana'"),
         ("market", {"think": None}, "think None"),
-        ("leader", {"think": False}, "think False"),
+        ("leader", {"think": "banana"}, "think 'banana'"),
+        ("classifier", {"think": True}, "think True"),
         ("classifier", {"tools": TOOLS, "format": None}, "classifier has tools"),
         ("writer", {"tools": TOOLS, "format": None}, "writer has tools"),
         ("classifier", {"format": None}, "classifier has no schema"),
@@ -204,16 +218,47 @@ def test_wrong_embed_request_is_an_error(
     assert reason in refused(ollama, "/api/embed", body | changes)
 
 
+def tool_messages(role: Role, tool: str, *results: str) -> list[dict[str, object]]:
+    """A conversation in which `tool` ran once for each result."""
+    call = {"function": {"name": tool, "arguments": {"symbol": WRONG_SYMBOL}}}
+    return [
+        {"role": "system", "content": ROLE_INSTRUCTION[role]},
+        {"role": "assistant", "content": "", "tool_calls": [call] * len(results)},
+        *({"role": "tool", "content": r} for r in results),
+    ]
+
+
 @pytest.mark.parametrize("result", ["boom", "No price data for NVDA (week)", ""])
 def test_failed_tool_is_an_error(ollama: FakeOllama, result: str) -> None:
-    call = {"function": {"name": "price_trend", "arguments": {"symbol": WRONG_SYMBOL}}}
-    messages: list[dict[str, object]] = [
-        {"role": "system", "content": ROLE_INSTRUCTION["market"]},
-        {"role": "assistant", "content": "", "tool_calls": [call]},
-        {"role": "tool", "content": result},
-    ]
+    messages = tool_messages("market", "price_trend", result)
     error = refused(ollama, "/api/chat", chat_body("market", messages=messages))
     assert "price_trend gave no fixed answer" in error
+
+
+def test_compact_json_of_a_tool_is_accepted(ollama: FakeOllama) -> None:
+    messages = tool_messages("market", "price_trend", '{"symbol":"NVDA","change_pct":-4.0}')
+    body = chat_body("market", messages=messages)
+    assert httpx.post(f"{ollama.url}/api/chat", json=body).status_code == 200
+
+
+LIMIT = "Tool call limit reached. Tool call delegate_task_to_member not executed."
+
+
+def test_tool_limit_after_an_answer_is_accepted(ollama: FakeOllama) -> None:
+    # agno writes this when the Leader asks for more Analysts than the limit allows.
+    messages = tool_messages("leader", DELEGATE_TOOL, "The news analysis is ready.", LIMIT)
+    body = chat_body("leader", messages=messages)
+    assert httpx.post(f"{ollama.url}/api/chat", json=body).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("role", "tool"), [("leader", "delegate_task_to_member"), ("market", "price_trend")]
+)
+def test_tool_limit_without_an_answer_is_an_error(
+    ollama: FakeOllama, role: Role, tool: str
+) -> None:
+    body = chat_body(role, messages=tool_messages(role, tool, LIMIT))
+    assert f"{tool} gave no fixed answer" in refused(ollama, "/api/chat", body)
 
 
 def test_every_method_reaches_the_errors(ollama: FakeOllama) -> None:

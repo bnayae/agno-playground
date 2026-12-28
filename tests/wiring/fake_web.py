@@ -9,7 +9,7 @@ PEERS = ["PEERA", "PEERB"]
 _DAY_MS = 86_400_000
 # A part of the fixed answer of each tool that the fake Ollama asks for.
 TOOL_ANSWERS = {
-    "price_trend": '"change_pct": -4.0',
+    "price_trend": "-4.0",
     "get_current_stock_price": "100.0000",
     "get_analyst_recommendations": '"buy":3',
     "peer_fundamentals": "PEERA Company",
