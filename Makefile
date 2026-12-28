@@ -123,7 +123,11 @@ model-server: preflight ## Where the models run: make model-server M=cluster|hos
 
 # The choice (cluster or host) comes from scripts/model-server.sh show: the variable
 # MODEL_SERVER first, then the file deploy/.model-server, then cluster.
-up: image ## Build the app image, deploy everything, wait until ready
+.PHONY: check-choice
+check-choice: # refuses a wrong choice before a target does any work
+	@scripts/model-server.sh show >/dev/null
+
+up: check-choice image ## Build the app image, deploy everything, wait until ready
 	@server=$$(scripts/model-server.sh show) || exit 1; \
 	dir=deploy/base; if [ "$$server" = host ]; then dir=deploy/host; fi; \
 	out=$$(kubectl --context $(KUBE_CONTEXT) apply -k $$dir 2>&1); rc=$$?; echo "$$out"; \
@@ -154,7 +158,7 @@ auth-off: preflight ## Turn OS_SECURITY_KEY off again (the default)
 	@$(KUBECTL) delete secret os-security --ignore-not-found
 	@$(KUBECTL) rollout restart deploy/app && $(KUBECTL) rollout status deploy/app --timeout=3m
 
-pull-models: preflight ## Re-run the model pull after editing deploy/base/models.env
+pull-models: preflight check-choice ## Re-run the model pull after editing deploy/base/models.env
 	@server=$$(scripts/model-server.sh show) || exit 1; \
 	if [ "$$server" = host ]; then scripts/model-server.sh pull; exit; fi; \
 	set -ex; \
@@ -169,7 +173,7 @@ nuke: preflight ## Delete the namespace and ALL data (asks first)
 	@read -r -p "Delete namespace $(NS) and all data? [y/N] " ans; \
 	if [ "$$ans" = "y" ]; then kubectl --context $(KUBE_CONTEXT) delete namespace $(NS); else echo "Aborted."; fi
 
-ports: preflight ## Port-forward the app, Aspire, Postgres, Ollama to localhost (Ctrl-C stops)
+ports: preflight check-choice ## Port-forward the app, Aspire, Postgres, Ollama to localhost (Ctrl-C stops)
 	@if lsof -nP -iTCP:$(APP_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
 	  echo "WARN: port $(APP_PORT) is already in use. Try: make ports APP_PORT=7778"; fi
 	@if lsof -nP -iTCP:$(ASPIRE_UI_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \

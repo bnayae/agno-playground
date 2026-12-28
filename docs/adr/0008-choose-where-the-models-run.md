@@ -22,5 +22,5 @@ ADR 0001 accepted slow models on the CPU to keep everything inside the cluster. 
 - With `host`, the demo is no longer only in the cluster. Lesson 0 describes `cluster`.
 - Ollama on the machine must keep its default address, `127.0.0.1`, so that only this machine can reach it. Docker Desktop still leads the pod to it.
 - We tested `host` only on a Mac with an M1 Pro and Docker Desktop. On Linux without Docker Desktop, the name `host.docker.internal` may not exist.
-- `ollama pull` can stop with `http: no Location header in response` for models from Hugging Face (Ollama issue 20912). `scripts/model-server.sh pull` then downloads the small files of the model itself, checks their hash, and puts them into the folder of Ollama. This needs a folder that the reader can write to.
+- `ollama pull` can stop with `http: no Location header in response` for models from Hugging Face (Ollama issue 20912). `scripts/model-server.sh pull` then downloads the small files of the model itself, checks their hash, and sends them to Ollama through its API. So it does not need to know where Ollama keeps its models.
 - Nothing proves `host` in `make verify`. `scripts/verify-model-server.sh` does, and it must run when `deploy/` or the model settings change.

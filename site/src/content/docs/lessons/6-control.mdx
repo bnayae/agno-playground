@@ -16,7 +16,7 @@ Agno can pause a run and wait for a person, before a step of a workflow or befor
 ## Before you start
 
 - You did [lesson 5](/agno-playground/lessons/5-knowledge/).
-- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back.
+- `make up` finished without an error when you started the demo. Do not run it again now: it puts the smaller model back (not if you chose `host`).
 - You are in the `agno-playground` folder, on the branch `main`.
 - The app uses the larger model, `qwen3:1.7b`. Check it:
 
@@ -696,7 +696,7 @@ Some parts of this page were not done by hand on the test machine. The review pa
 - **`make review` says `is not waiting for review`.** You already approved or rejected this run.
 - **`make review` says `unknown run`.** The `run_id` is wrong. Copy it again from the output of `make evaluate`.
 - **The feedback form says `no saved evaluation`.** The run was rejected, or it still waits. Only an approved run can be rated.
-- **`FAIL confirm` says `run did not pause on get_current_stock_price`.** The model answered without the tool, or the call failed. Check the model first: `make up` puts `qwen3:0.6b` back. Then run `scripts/verify-m6.sh confirm` again.
+- **`FAIL confirm` says `run did not pause on get_current_stock_price`.** The model answered without the tool, or the call failed. Check the model first: `make up` puts `qwen3:0.6b` back (not with `host`). Then run `scripts/verify-m6.sh confirm` again.
 - **The review page or a `curl` to `/agents` gives 401, but `/health` works.** Auth is still on. Run `make auth-off`.
 - **`curl` says `Empty reply from server` or `Failed to connect`.** The app got a new pod, and `make ports` still uses the old one. Stop `make ports` and start it again.
 - **`members_called` is `[]`, or an evaluation fails or times out.** See "If it fails" in [lesson 3](/agno-playground/lessons/3-team/#if-it-fails).

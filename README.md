@@ -83,11 +83,11 @@ The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.
 | App (AgentOS)    | <http://localhost:7777>  | Agent API. Connect os.agno.com to it. No auth (local only). `GET /profile/{ticker}` returns a Company Profile. `POST /evaluate/{ticker}` runs the Evaluation Workflow and returns a Scorecard and `run_id` (2–8 min); the run waits for review. `GET /review/{run_id}` approves or rejects it. `GET /feedback/{run_id}` is the feedback form for a saved run. |
 | Aspire dashboard | <http://localhost:18888> | Traces UI. No login.                                                                                                                                                                                                                                                                                                                                          |
 | Postgres         | `localhost:5432`         | user `agno`, password `agno`, db `agno`. pgvector on.                                                                                                                                                                                                                                                                                                         |
-| Ollama           | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`.                                                                                                                                                                                                                                                                                                                           |
+| Ollama           | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`. With `M=host`: your own Ollama, also without `make ports`.                                                                                                                                                                                                                                                                |
 
 If port 18888 is taken (for example by another Aspire container), `make ports` warns you. Then run `make ports ASPIRE_UI_PORT=18898`. Port 7777 works the same way with `APP_PORT`.
 
-Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-dashboard:18889`, OTLP HTTP `aspire-dashboard:18890`.
+Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-dashboard:18889`, OTLP HTTP `aspire-dashboard:18890`. With `M=host` there is no `ollama:11434`: the app uses `http://host.docker.internal:11434`.
 
 ## Targets
 

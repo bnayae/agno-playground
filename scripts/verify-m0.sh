@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # M0 acceptance checks. Usage: verify-m0.sh [all|<check>...]
 # Each check prints "PASS <name>" or "FAIL <name>: <reason>".
-# Exit code is 0 only when every requested check passed.
+# With models on this machine (make model-server M=host), the checks about the pull job
+# print "NOT RUN <name>: <reason>". That is not a pass, and not a failure.
+# Exit code is 0 only when no requested check failed.
 set -uo pipefail
 
 KUBE_CONTEXT="${KUBE_CONTEXT:-docker-desktop}"
@@ -76,6 +78,12 @@ check_ollama() {
   MODELS="$(sed -n 's/^MODELS=//p' "$env_file")"
   if ! listed="$("${OLLAMA_LIST[@]}" 2>&1)"; then
     fail ollama "$listed"
+    return
+  fi
+  # The right models on a server that the app does not use prove nothing.
+  local mismatch
+  if ! mismatch="$("$ROOT/scripts/model-server.sh" matches-app 2>&1)"; then
+    fail ollama "$mismatch"
     return
   fi
   # Entries are "<alias>=<source>"; the alias is the name agents use.
