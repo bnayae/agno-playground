@@ -16,7 +16,7 @@ Every `make` target and every script in `scripts/` refuses any kube context exce
 
 ```bash
 make up       # build the app image; deploy Postgres, Ollama (+ models), Aspire, app; wait
-make verify   # run the M0 to M8 checks: all lines should say PASS (slow: real model runs)
+make verify   # run the M0 to M8 checks: the last line should say PASSED (about 40 min: real model runs)
 make ports    # port-forward to localhost; Ctrl-C stops
 ```
 
@@ -94,7 +94,7 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | Target                             | What it does                                                                                      |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `make up`                          | Deploy everything and wait. Safe to run again.                                                    |
-| `make verify`                      | M0–M8 checks (slow: real model runs).                                                             |
+| `make verify`                      | All M0–M8 checks in the cluster on `qwen3:1.7b`, with three live evaluations. About 40 min.       |
 | `make app`                         | Build and push the app image, restart the app.                                                    |
 | `make smoke`                       | One real Market Analyst run through the cluster.                                                  |
 | `make profile T=NVDA`              | Company Profile for one ticker.                                                                   |

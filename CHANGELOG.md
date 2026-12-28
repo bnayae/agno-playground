@@ -1,5 +1,19 @@
 # Changelog
 
+## One shared chain for the full run (2026-12-28)
+
+- `make verify` now runs the new `scripts/verify-all.sh`. M3 to M8 share three evaluations, where they needed eight before. The other checks of M0, M1, M2, M5, M6 and M7 run as before. The run takes about 40 minutes.
+- Breaking: a failed part no longer stops `make verify`. All parts run, and the last line starts with `PASSED` or `FAILED` and shows the seconds of each part. A caller that reads the output must look at this line.
+- Breaking: `make verify` now runs on `qwen3:1.7b`, and always with the models in the cluster, also after `make model-server M=host`. When the app has another model before a part, the run stops with exit code 2. Before, it used the model of `deploy/base/app.yaml`.
+- Exit codes of `scripts/verify-all.sh`: 0 passed, 1 failed, 2 wrong model, 128 + the signal after a signal. `make` turns 1 into 2, so a program that needs the code must call the script.
+- At the end, and also after Ctrl-C, `make verify` puts back what it found: the model, `FEEDBACK_MODE`, `TEAM_MODE` and where the models run. Before, `make up` in M0 left the values of `deploy/base/app.yaml`. It does not change `deploy/.model-server`.
+- `make verify` needs a deployed app. Run `make up` first.
+- `make verify` holds the lock for live runs all the time. A `make test-branch` waits until it ends, and the other way round.
+- `scripts/verify-chain.sh cluster` has a third evaluation and a new check `learning_in_trace`. It sets `FEEDBACK_MODE=learning`, restarts the app, and puts the mode back at the end. `CHAIN_LIMIT_S` is still 900 by default. `make verify` gives the chain 1800 seconds.
+- `scripts/verify-m0.sh` to `scripts/verify-m8.sh` do not change and still work one by one.
+- Fix: Ctrl-C during the start of a program no longer lets `make test-fast` or `make test-branch` wait until that program ends.
+- Fix: `verify-chain.sh` no longer says that the Ollama pod restarted when it cannot read the number of restarts.
+
 ## Two shared live evaluations for a branch (2026-12-28)
 
 - New `make test-branch`. It starts the app of your folder on your machine and evaluates NVDA and AMD on the real `qwen3:1.7b`. The limit is 15 minutes. It needs Ollama, Postgres and Aspire in the cluster, and the internet. With `make model-server M=host` it uses Ollama on your machine.

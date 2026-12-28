@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Two shared evaluations on the real qwen3:1.7b, with the checks of M3 to M6 and M8.
+# Shared evaluations on the real qwen3:1.7b, with the checks of M3 to M6 and M8.
 # Usage: verify-chain.sh local|cluster
-#   local    the app of this folder as a process on this machine, with a new database (make test-branch)
-#   cluster  the app that runs in the cluster, with the demo database. It must use qwen3:1.7b and
-#            the feedback mode digest. The two saved evaluations stay, the notes of this run do not
+#   local    two evaluations. The app of this folder as a process on this machine, with a new
+#            database (make test-branch)
+#   cluster  three evaluations. The app that runs in the cluster, with the demo database. It must use
+#            qwen3:1.7b and the feedback mode digest. The third one runs in the mode learning, and
+#            then the script puts the mode back. The saved evaluations stay, the notes do not
 # Prints "PASS <name>", "FAIL <name>: <reason>" or "NOT RUN <name>: <reason>" for each check.
 # The last line and the exit code say the result: PASSED 0, FAILED 1, INCOMPLETE 3 (nothing
 # failed, but at least one check did not run). After a signal: STOPPED, and 128 + the signal.
@@ -25,6 +27,8 @@ LIMIT="${CHAIN_LIMIT_S:-900}"
 # The first Classifier call after a start can take long.
 WARM_UP_S=180
 APP_START_S=180
+# A change of the feedback mode restarts the app.
+SWITCH_S=180
 
 if [[ ! "$LIMIT" =~ ^[1-9][0-9]{0,5}$ ]]; then
   echo "FAILED setup: CHAIN_LIMIT_S must be a number of seconds, not '$LIMIT'" >&2
@@ -43,6 +47,7 @@ KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
 source "$ROOT/scripts/test-env.sh"
 
 CHECKS=(evaluate review delegation team_session workflow feedback learning digest_in_trace recall)
+[[ "$MODE" == local ]] || CHECKS+=(learning_in_trace)
 REPORTED=" "
 FAILED=()
 NOT_RUN=()
@@ -58,6 +63,8 @@ APP_AUTH=()
 OVER=""
 # Set while a note may still be on its way into the demo database.
 NOTE_OPEN=""
+# The feedback mode to put back. Set just before this run changes it.
+MODE_BEFORE=""
 FINISHED=""
 # The notes of this run. The words are letters, digits and dashes: they go into LIKE patterns.
 WORD="verify-chain-$(head -c 1000 /dev/urandom | LC_ALL=C tr -dc 'a-z0-9' | cut -c 1-10)"
@@ -153,6 +160,20 @@ delete_own_notes() {
   done
 }
 
+# Only this run changed it, so only this run puts it back.
+put_feedback_mode_back() {
+  local mode="$MODE_BEFORE"
+  [[ -n "$mode" ]] || return 0
+  echo "  putting FEEDBACK_MODE=$mode back"
+  for _ in 1 2; do
+    if set_app_config "$SWITCH_S" "FEEDBACK_MODE=$mode"; then
+      MODE_BEFORE=""
+      return 0
+    fi
+  done
+  echo "WARN: FEEDBACK_MODE is not back. Run make feedback-mode M=$mode" >&2
+}
+
 cleanup() {
   # A second Ctrl-C, or a closed pipe, must not stop the cleanup halfway.
   trap '' HUP INT TERM PIPE
@@ -164,6 +185,7 @@ cleanup() {
   stop_app
   delete_own_notes
   cleanup_test_env
+  put_feedback_mode_back
   rm -rf "$TMP"
   # Last: the next run may start only when this one is gone.
   release_live_lock
@@ -199,7 +221,8 @@ finish() {
   else
     result="PASSED" rc=0
   fi
-  if [[ -n "$OVER" && "$MODE" == cluster ]]; then
+  # The restart that puts the feedback mode back also ends an evaluation.
+  if [[ -n "$OVER" && "$MODE" == cluster && -z "$MODE_BEFORE" ]]; then
     echo "WARN: an evaluation can still be running in the pod. It slows down the next run." >&2
   fi
   end="$(load)"
@@ -215,21 +238,12 @@ explain() {
   for pid in ${TEST_FORWARDS[@]+"${TEST_FORWARDS[@]}"}; do
     kill -0 "$pid" 2>/dev/null || echo "WARN: a port-forward of this run stopped by itself" >&2
   done
-  if [[ -n "$RESTARTS" && "$(ollama_restarts)" != "$RESTARTS" ]]; then
-    echo "WARN: the Ollama pod restarted during this run" >&2
-  fi
+  report_ollama_restart "$RESTARTS" "during this run"
   if [[ -s "$TMP/app.log" ]]; then
     echo "=== The last lines of the app ==="
     tail -20 "$TMP/app.log"
     echo "==="
   fi
-}
-
-# "<pod> <restarts>": a new pod counts too. Empty when Ollama is not in the cluster.
-ollama_restarts() {
-  [[ "$SERVER" == cluster ]] || return 0
-  limited "$CLEANUP_LIMIT_S" "${KUBECTL[@]}" get pods -l app=ollama --no-headers 2>/dev/null \
-    -o custom-columns='N:.metadata.name,R:.status.containerStatuses[0].restartCount'
 }
 
 # --- Calls with a limit ---
@@ -390,14 +404,9 @@ setup_local() {
   wait_for_app
 }
 
-setup_cluster() {
-  local app_port plain=("${KUBECTL[@]}")
-  DB=agno
-  # Its key, when `make auth-on` is active. In local mode the app has no key.
-  KUBECTL=(limited "$SQL_LIMIT_S" "${plain[@]}")
-  # shellcheck source=scripts/auth.sh
-  source "$ROOT/scripts/auth.sh"
-  KUBECTL=("${plain[@]}")
+# Sets APP to a new port-forward to the app in the cluster.
+open_app() {
+  local app_port
   if ! { app_port="$(free_port)" && forward app "$app_port" 7777; }; then
     setup_failed "the app in the cluster cannot be reached (make status)"
     return 1
@@ -406,10 +415,22 @@ setup_cluster() {
   wait_for_app
 }
 
-# A pass with another model would prove nothing. The pod is asked, not the ConfigMap: a change
-# there works only after a restart. In local mode this script itself sets both values.
+setup_cluster() {
+  local plain=("${KUBECTL[@]}")
+  DB=agno
+  # Its key, when `make auth-on` is active. In local mode the app has no key.
+  KUBECTL=(limited "$SQL_LIMIT_S" "${plain[@]}")
+  # shellcheck source=scripts/auth.sh
+  source "$ROOT/scripts/auth.sh"
+  KUBECTL=("${plain[@]}")
+  open_app
+}
+
+# right_settings <feedback mode>: a pass with another model would prove nothing. The pod is asked,
+# not the ConfigMap: a change there works only after a restart. In local mode this script itself
+# sets both values.
 right_settings() {
-  local settings model feedback
+  local wanted="$1" settings model feedback
   [[ "$MODE" == cluster ]] || return 0
   if ! settings="$(limited "$SQL_LIMIT_S" "${KUBECTL[@]}" exec deploy/app -- printenv SYSTEM2_MODEL FEEDBACK_MODE 2>&1)"; then
     setup_failed "cannot read the settings of the app: $settings"
@@ -426,8 +447,8 @@ ERROR: $STOP. Set it, and run this again:
 EOF
     return 1
   fi
-  if [[ "$feedback" != digest ]]; then
-    STOP="the app in the cluster uses the feedback mode $feedback, not digest"
+  if [[ "$feedback" != "$wanted" ]]; then
+    STOP="the app in the cluster uses the feedback mode $feedback, not $wanted"
     echo "ERROR: $STOP. Run make feedback-mode M=digest, and run this again." >&2
     return 1
   fi
@@ -631,29 +652,85 @@ check_recall() {
   fi
 }
 
-run_chain() {
-  local eval1="$TMP/eval1" eval2="$TMP/eval2" run1 run2 members name reason
-  right_settings || return
+# From m8: in the mode learning, a note of evaluation 1 is in the learnings of the Market Analyst, and
+# there is no digest. Both notes count: learnings do not use the sector. Only the block of the
+# learnings counts, because the same prompt can hold the note in <references> too.
+check_learning_in_trace() {
+  local run_id="$1" members="$2" asked block calls reason
+  block="substring(m.attributes->>'input.value' from '<relevant_learnings>.*</relevant_learnings>')"
+  calls="from ai.agno_spans m
+    join ai.agno_spans a on m.parent_span_id = a.span_id
+    join ai.agno_traces t on m.trace_id = t.trace_id
+    where t.run_id = '$run_id' and a.name = 'Market_Analyst.run' and m.name = 'Ollama.invoke'"
+  sql "select count(*) $calls"
+  asked="$OUT"
+  if [[ "$asked" == 0 && "$members" != *'"Market Analyst"'* ]]; then
+    model_choice learning_in_trace "the Leader did not ask the Market Analyst (it asked $members)"
+    return
+  fi
+  if [[ ! "$asked" =~ ^[1-9][0-9]*$ ]]; then
+    failed learning_in_trace "run $run_id: Market Analyst model calls in the trace '$asked', but the app says it asked $members"
+    return
+  fi
+  sql "select count(*) $calls and m.attributes->>'input.value' like '%Feedback Digest (market)%'"
+  if [[ "$OUT" != 0 ]]; then
+    failed learning_in_trace "run $run_id: Market Analyst model calls with a digest '$OUT' (expected 0)"
+    return
+  fi
+  sql "select 'found: ' || substring($block from '.{0,60}$WORD-[a-z]*') $calls and $block like '%$WORD%' limit 1"
+  if [[ "$OUT" == "found: "* ]]; then
+    echo "  learning: ${OUT#found: }"
+    pass learning_in_trace
+    return
+  fi
+  reason="run $run_id: no learning with $WORD in $asked Market Analyst model calls $OUT"
+  if [[ -n "$OVER" ]]; then
+    not_run learning_in_trace "$STOP"
+    return
+  fi
+  # agno gives the 5 nearest learnings, so many other notes can push ours out.
+  sql "select count(*) from ai.feedback_learnings where meta_data->>'namespace' = 'market'"
+  fail learning_in_trace "$reason (market learnings in the database: $OUT)"
+}
+
+# The first Classifier call after a start often times out.
+warm_up() {
   http "$WARM_UP_S" "$TMP/profile" "$APP/profile/$FIRST"
   echo "  profile $FIRST (warm-up, not a check): HTTP $CODE"
+}
+
+run_chain() {
+  first_evaluation || return
+  second_evaluation || return
+  [[ "$MODE" == local ]] || third_evaluation
+}
+
+# The run id of evaluation 1.
+RUN1=""
+# Returns 1 when the other evaluations have nothing to check.
+first_evaluation() {
+  local eval1="$TMP/eval1" run1 name
+  right_settings digest || return 1
+  warm_up
 
   if ! evaluate "$FIRST" "$eval1"; then
-    [[ -z "$OVER" ]] || return
+    [[ -z "$OVER" ]] || return 1
     fail evaluate "$(answer "$eval1")"
     STOP="evaluation 1 failed"
-    return
+    return 1
   fi
   check_evaluate "$eval1"
   run1="$(json "$eval1" run_id)"
+  RUN1="$run1"
   check_review "$run1" "$(json "$eval1" status)"
   sleep 1 # give the last span write a moment
   check_delegation "$run1" "$(json "$eval1" members_called)"
   check_team_session "$(json "$eval1" team_session_id)"
   check_workflow "$run1"
-  [[ -z "$OVER" ]] || return
+  [[ -z "$OVER" ]] || return 1
   if [[ -z "$SAVED" ]]; then
     STOP="evaluation 1 is not saved, so it takes no feedback"
-    return
+    return 1
   fi
 
   # The app takes a rating only for a dimension of the Scorecard.
@@ -661,14 +738,14 @@ run_chain() {
 import json, sys
 dimensions = json.load(open(sys.argv[1]))["scorecard"]["dimensions"]
 sys.exit(0 if any(d["dimension"] == "market" for d in dimensions) else 1)' "$eval1"; then
-    for name in feedback learning digest_in_trace recall; do
-      model_choice "$name" "evaluation 1 has no market score, so there is no market note"
+    for name in "${CHECKS[@]}"; do
+      reported "$name" || model_choice "$name" "evaluation 1 has no market score, so there is no market note"
     done
-    return
+    return 1
   fi
   if ! check_feedback "$run1"; then
     [[ -n "$OVER" ]] || STOP="the notes are not saved"
-    return
+    return 1
   fi
   check_learning
   # The second note becomes a note of another sector: only its vector row changes.
@@ -679,9 +756,13 @@ sys.exit(0 if any(d["dimension"] == "market" for d in dimensions) else 1)' "$eva
   if [[ "$OUT" != 1 ]]; then
     failed recall "vector rows of the second note '$OUT' (expected 1) $(grep -o 'Saved, but[^<]*' "$TMP/feedback")"
   fi
-  [[ -z "$OVER" ]] || return
+  [[ -z "$OVER" ]]
+}
 
-  right_settings || return
+# Returns 1 when evaluation 3 cannot run.
+second_evaluation() {
+  local eval2="$TMP/eval2" run2 members reason=""
+  right_settings digest || return 1
   if ! evaluate "$SECOND" "$eval2"; then
     reason="evaluation 2: $(answer "$eval2")"
   else
@@ -689,16 +770,67 @@ sys.exit(0 if any(d["dimension"] == "market" for d in dimensions) else 1)' "$eva
     approve "$run2"
     [[ "$CODE" == 200 ]] || reason="approval of evaluation 2: $(answer "$TMP/approve")"
   fi
-  if [[ -n "${reason:-}" ]]; then
+  if [[ -n "$reason" ]]; then
     failed digest_in_trace "$reason"
     reported recall || failed recall "$reason"
+    # Evaluation 3 needs only the notes of evaluation 1.
+    [[ -z "$OVER" ]]
     return
   fi
   sleep 1
   members="$(json "$eval2" members_called)"
   echo "  members: $members"
   check_digest_in_trace "$run2" "$members"
-  reported recall || check_recall "$run1" "$run2"
+  reported recall || check_recall "$RUN1" "$run2"
+  [[ -z "$OVER" ]]
+}
+
+# Restarts the app in the mode learning and opens it again. Returns 1 when that did not work.
+switch_to_learning() {
+  local mode limit="$SWITCH_S" left cut="" rc
+  if ! mode="$(limited "$SQL_LIMIT_S" "${KUBECTL[@]}" get configmap app-config -o jsonpath='{.data.FEEDBACK_MODE}' 2>&1)" ||
+    [[ ! "$mode" =~ ^(digest|learning)$ ]]; then
+    fail learning_in_trace "cannot read the feedback mode, so nothing was changed: $mode"
+    return 1
+  fi
+  left="$(time_left)"
+  if ((left <= 0)); then
+    time_is_over
+    return 1
+  fi
+  if ((limit >= left)); then limit="$left" cut=1; fi
+  echo "  switching to FEEDBACK_MODE=learning (restarts the app)"
+  MODE_BEFORE="$mode"
+  set_app_config "$limit" FEEDBACK_MODE=learning 2>"$TMP/switch.err"
+  rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    if [[ "$rc" -eq 124 && -n "$cut" ]]; then time_is_over; fi
+    failed learning_in_trace "cannot switch the app to the mode learning: $(tail -1 "$TMP/switch.err")"
+    return 1
+  fi
+  # The old port-forward ended with the old pod.
+  stop_forwards
+  open_app
+}
+
+third_evaluation() {
+  local eval3="$TMP/eval3" run3 reason=""
+  switch_to_learning || return
+  right_settings learning || return
+  warm_up
+  if ! evaluate "$FIRST" "$eval3"; then
+    reason="evaluation 3: $(answer "$eval3")"
+  else
+    run3="$(json "$eval3" run_id)"
+    approve "$run3"
+    [[ "$CODE" == 200 ]] || reason="approval of evaluation 3: $(answer "$TMP/approve")"
+  fi
+  if [[ -n "$reason" ]]; then
+    failed learning_in_trace "$reason"
+    return
+  fi
+  sleep 1
+  check_learning_in_trace "$run3" "$(json "$eval3" members_called)"
 }
 
 echo "Live run ($MODE), pid $$"
@@ -709,7 +841,7 @@ if ! take_live_lock; then
 fi
 SECONDS=0
 LOAD_START="$(load)"
-RESTARTS="$(ollama_restarts)"
+[[ "$SERVER" != cluster ]] || RESTARTS="$(ollama_restarts)"
 echo "Start. Limit: $LIMIT s. Load average: $LOAD_START"
 case "$MODE" in
   local) setup_local && run_chain ;;

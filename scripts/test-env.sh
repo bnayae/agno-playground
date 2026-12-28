@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Sourced by the test scripts: free ports, port-forwards, one new test database and the live lock.
+# Sourced by the test scripts: free ports, port-forwards, one new test database, the
+# settings of the app in the cluster and the live lock.
 # Run preflight.sh first and set KUBECTL (an array), as for auth.sh. Then:
 #   trap cleanup_test_env EXIT
 #   trap 'exit 130' INT TERM
@@ -55,27 +56,42 @@ forward() {
 # limited <seconds> <command>...: runs a program and kills it after the limit. Then it returns 124.
 # The kill comes from outside: kubectl ignores the alarm signal. The program has its own session,
 # so a second Ctrl-C does not reach kubectl during the cleanup. The first one stops it here.
+# A signal during the start only leaves its number: the kill waits until the program is known.
 limited() {
   python3 -c '
 import os, signal, subprocess, sys
 
+caught = 0
+program = None
+
+def kill():
+    if program is not None and program.returncode is None:
+        try:
+            os.killpg(program.pid, signal.SIGKILL)
+        except OSError:
+            pass  # it ended by itself in this moment
+
 def stop(number, frame):
-    sys.exit(128 + number)
+    global caught
+    caught = caught or number
+    kill()
 
 for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
     if signal.getsignal(number) != signal.SIG_IGN:
         signal.signal(number, stop)
 limit = int(sys.argv[1])
 program = subprocess.Popen(sys.argv[2:], start_new_session=True)
+if caught:
+    kill()
 try:
     code = program.wait(timeout=limit)
 except subprocess.TimeoutExpired:
     print(f"no answer in {limit} s", file=sys.stderr)
     code = 124
-finally:
-    if program.poll() is None:
-        os.killpg(program.pid, signal.SIGKILL)
-        program.wait()
+    kill()
+    program.wait()
+if caught:
+    sys.exit(128 + caught)
 sys.exit(code if code >= 0 else 128 - code)' "$@"
 }
 
@@ -149,22 +165,72 @@ drop_test_db() {
   _create_unsure=""
 }
 
-# Stops the port-forwards of this run and drops its database. Safe to call twice.
-cleanup_test_env() {
+# Stops the port-forwards of this run.
+stop_forwards() {
   local pid
-  # A second Ctrl-C must not stop the cleanup halfway.
-  trap '' INT TERM
   for pid in ${TEST_FORWARDS[@]+"${TEST_FORWARDS[@]}"}; do
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
   done
   TEST_FORWARDS=()
+}
+
+# Stops the port-forwards of this run and drops its database. Safe to call twice.
+cleanup_test_env() {
+  # A second Ctrl-C must not stop the cleanup halfway.
+  trap '' INT TERM
+  stop_forwards
   if [[ -n "$_forward_log" ]]; then
     rm -f "$_forward_log"
   fi
   if [[ -n "$_made_db" ]]; then
     TEST_DB="$_made_db"
     drop_test_db
+  fi
+}
+
+# _kubectl_until <SECONDS value> <arguments>...: kubectl, stopped at that moment of the clock SECONDS.
+_kubectl_until() {
+  local left=$(($1 - SECONDS))
+  shift
+  if ((left <= 0)); then
+    echo "no time left" >&2
+    return 124
+  fi
+  limited "$left" "${KUBECTL[@]}" "$@"
+}
+
+# set_app_config <seconds> <KEY=VALUE>...: changes ConfigMap app-config, restarts the app, and waits
+# until the old pod is gone: before that, exec and port-forward can still reach it.
+# Prints only errors. Returns 124 when the time is over.
+set_app_config() {
+  local end=$((SECONDS + $1)) data old
+  shift
+  data="$(python3 -c 'import json, sys
+print(json.dumps({"data": dict(pair.split("=", 1) for pair in sys.argv[1:])}))' "$@")" || return 1
+  old="$(_kubectl_until "$end" get pods -l app=app --field-selector=status.phase=Running -o name)" || return
+  _kubectl_until "$end" patch configmap app-config --type merge -p "$data" >/dev/null || return
+  _kubectl_until "$end" rollout restart deploy/app >/dev/null || return
+  _kubectl_until "$end" rollout status deploy/app >/dev/null || return
+  # An app with a running evaluation needs more than 30 s to stop, the default limit of kubectl wait.
+  # shellcheck disable=SC2086 # a list of pod names, split on purpose
+  [[ -z "$old" ]] || _kubectl_until "$end" wait --for=delete $old --timeout=1h >/dev/null
+}
+
+# "<pod> <restarts>" of Ollama in the cluster: a new pod counts too. Empty when nobody knows.
+ollama_restarts() {
+  limited "$CLEANUP_LIMIT_S" "${KUBECTL[@]}" get pods -l app=ollama --no-headers 2>/dev/null \
+    -o custom-columns='N:.metadata.name,R:.status.containerStatuses[0].restartCount'
+}
+
+# report_ollama_restart <earlier output of ollama_restarts> <when>
+report_ollama_restart() {
+  local now
+  [[ -n "$1" ]] || return 0
+  if ! now="$(ollama_restarts)" || [[ -z "$now" ]]; then
+    echo "WARN: cannot see if the Ollama pod restarted $2" >&2
+  elif [[ "$now" != "$1" ]]; then
+    echo "WARN: the Ollama pod restarted $2" >&2
   fi
 }
 
@@ -219,6 +285,8 @@ print("taken")' "$1" "$_live_lock" "$$"
 }
 
 # Waits until this run has the lock. Returns 1 when the lock cannot be made.
+# The full run (verify-all.sh) has the lock for all its parts and puts its process id into
+# LIVE_LOCK_HOLDER, so its own parts do not wait for it. They do not release its lock.
 take_live_lock() {
   local holder told=""
   while true; do
@@ -226,7 +294,7 @@ take_live_lock() {
       echo "ERROR: cannot make the lock $_live_lock" >&2
       return 1
     }
-    [[ "$holder" != taken ]] || return 0
+    [[ "$holder" != taken && "$holder" != "${LIVE_LOCK_HOLDER:-}" ]] || return 0
     if [[ "$holder" != "$told" ]]; then
       echo "waiting for another live run (pid $holder)"
       told="$holder"
