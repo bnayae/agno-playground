@@ -31,12 +31,13 @@ check_tests() { run_npm tests test; }
 check_samples() { run_npm samples check:samples; }
 check_map() { run_npm map check:map; }
 check_pages() { run_npm pages check:pages; }
+check_videos() { run_npm videos check:videos; }
 check_build() { run_npm build build; }
 # By name only: these fail until every page is written.
 check_map_complete() { run_npm map_complete check:map -- --complete; }
 check_pages_strict() { run_npm pages_strict check:pages -- --strict; }
 
-ALL=(types tests samples map pages build)
+ALL=(types tests samples map pages videos build)
 
 [[ $# -eq 0 ]] && set -- all
 requested=()

@@ -7,7 +7,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode docs docs-dev docs-check video-takes videos videos-check videos-test
+.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode docs docs-dev docs-check docs-videos video-takes videos videos-check videos-test
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -24,7 +24,10 @@ docs: ## Build the learning site into site/dist
 docs-dev: ## Serve the learning site locally (Ctrl-C stops)
 	@cd site && { test -d node_modules || npm ci; } && npm run dev
 
-docs-check: ## Check the site: types, tests, samples, capability map, pages, links
+docs-videos: ## Copy the built lesson videos into the site
+	@scripts/site-videos.sh
+
+docs-check: ## Check the site: types, tests, samples, capability map, pages, videos, links
 	@scripts/check-docs.sh all map_complete pages_strict
 
 # Stops unless L names a folder under videos/ that has a script.

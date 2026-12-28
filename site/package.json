@@ -16,6 +16,7 @@
     "check:samples": "node scripts/check-samples.ts",
     "check:map": "node scripts/check-map.ts",
     "check:pages": "node scripts/check-pages.ts",
+    "check:videos": "node scripts/check-videos.ts",
     "astro": "ASTRO_TELEMETRY_DISABLED=1 astro"
   },
   "dependencies": {

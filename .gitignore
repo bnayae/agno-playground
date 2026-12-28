@@ -13,6 +13,9 @@ site/.astro/
 site/src/content/docs/reference/glossary.md
 site/src/content/docs/reference/decisions/
 
+# Copies of the lesson videos, see scripts/site-videos.sh
+site/public/videos/
+
 # Database file that the example scripts of the lessons make
 agno.db
 

@@ -1,0 +1,40 @@
+---
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+interface Props {
+  name: string;
+  title: string;
+}
+
+const { name, title } = Astro.props;
+// The files are not in git: scripts/site-videos.sh puts them into public/videos.
+const built = existsSync(join(process.cwd(), 'public', 'videos', `${name}.mp4`));
+if (!built && process.env.REQUIRE_VIDEOS === '1') {
+  throw new Error(`public/videos/${name}.mp4 is missing: run scripts/site-videos.sh`);
+}
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+{
+  built ? (
+    <video controls preload="metadata" aria-label={`Video: ${title}`}>
+      <source src={`${base}/videos/${name}.mp4`} type="video/mp4" />
+      <track kind="captions" src={`${base}/videos/${name}.vtt`} srclang="en" label="English" default />
+    </video>
+  ) : (
+    <p>
+      <em>
+        The video “{title}” is not built on your machine. <code>videos/README.md</code> says how to build it.
+      </em>
+    </p>
+  )
+}
+
+<style>
+  video {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.5rem;
+  }
+</style>

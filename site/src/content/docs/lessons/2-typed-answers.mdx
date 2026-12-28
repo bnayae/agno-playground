@@ -4,11 +4,14 @@ description: "How an Agno agent returns a typed object instead of text, and what
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import LessonVideo from '../../../components/LessonVideo.astro';
 import Tested from '../../../components/Tested.astro';
 
 ## What Agno gives you
 
 Give an Agno `Agent` an `output_schema`, and its answer comes back as a typed Python object, not as free text: see [Structured output for agents](https://docs.agno.com/input-output/structured-output/agent) in the Agno docs. This lesson uses the [Classifier](/agno-playground/reference/glossary/) as the sample, an agent that answers four short questions about a company. With the model server of this demo, any agent without tools can use an `output_schema` the same way.
+
+<LessonVideo name="m2" title="Lesson 2: Typed answers from a model" />
 
 ## Before you start
 

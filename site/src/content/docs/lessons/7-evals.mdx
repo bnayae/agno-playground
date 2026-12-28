@@ -4,11 +4,14 @@ description: "How Agno measures an agent or a team against known answers, how a 
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import LessonVideo from '../../../components/LessonVideo.astro';
 import Tested from '../../../components/Tested.astro';
 
 ## What Agno gives you
 
 An Agno Eval measures how well an agent or a team works: it compares an answer with the expected one, checks which tools were called, or measures the time. The result can go to your database, and AgentOS lists it. The Agno docs say more in [What are Evals?](https://docs.agno.com/evals/overview).
+
+<LessonVideo name="m7" title="Lesson 7: Evals" />
 
 <Aside type="note" title="An Eval is not an Evaluation">
 In this demo, an [Evaluation](/agno-playground/reference/glossary/) scores a company: that is what `make evaluate` does. An [Eval](/agno-playground/reference/glossary/) measures the system itself against known answers: that is what `make evals` does. The two commands differ by a few letters, so read them twice.

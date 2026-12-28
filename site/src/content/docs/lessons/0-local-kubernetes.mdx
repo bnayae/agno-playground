@@ -4,11 +4,14 @@ description: "What an Agno app needs around it, and how one command puts it all 
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import LessonVideo from '../../../components/LessonVideo.astro';
 import Tested from '../../../components/Tested.astro';
 
 ## What Agno gives you
 
 [AgentOS](https://docs.agno.com/agent-os/overview), the server part of Agno, is a web app that you run in your own infrastructure. It is built with FastAPI, a Python framework for web APIs. Your agents call a model server that you choose, and Agno keeps their sessions, runs and traces (records of what each run did) in your own database.
+
+<LessonVideo name="m0" title="Lesson 0: Agno on a local Kubernetes" />
 
 ## Before you start
 
