@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # `make up`, for the tests of the scripts: it sets the values of deploy/base or deploy/host.
-# The file up-fails-<cluster|host> makes it fail before it changes anything.
+# The file up-fails-<cluster|host> makes it fail before it changes anything, and
+# up-fails-late-<cluster|host> after it changed the settings.
 set -uo pipefail
 cd "$FAKE_STATE" || exit 1
 case "$*" in
@@ -21,3 +22,7 @@ echo digest >config/FEEDBACK_MODE
 echo coordinate >config/TEAM_MODE
 echo "$address" >config/OLLAMA_HOST
 cp config/* pod/
+if [[ -f "up-fails-late-$server" ]]; then
+  cat "up-fails-late-$server"
+  exit 2
+fi

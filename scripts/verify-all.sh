@@ -96,13 +96,16 @@ up() {
 
 # Returns 1 when a setting is not back. Then it prints what to do.
 put_back() {
-  local now
+  local now up_failed=""
   [[ -n "$CHANGED" ]] || return 0
   echo
   echo "Putting the settings back: $FOUND_MODEL, FEEDBACK_MODE=$FOUND_FEEDBACK, TEAM_MODE=$FOUND_TEAM"
   if found_host; then
     echo "The models go back to Ollama on this machine (make up)"
-    up host >"$TMP/up" 2>&1 || tail -5 "$TMP/up"
+    up host >"$TMP/up" 2>&1 || {
+      up_failed=1
+      tail -5 "$TMP/up"
+    }
   fi
   for _ in 1 2; do
     # The restart also ends an evaluation that still runs.
@@ -110,6 +113,8 @@ put_back() {
       "TEAM_MODE=$FOUND_TEAM" || continue
     now="$(read_settings)" || continue
     if [[ "$now" == "$FOUND_MODEL"$'\n'"$FOUND_FEEDBACK"$'\n'"$FOUND_TEAM"$'\n'"$FOUND_OLLAMA" ]]; then
+      # The settings can match while the Ollama pod is still there.
+      [[ -z "$up_failed" ]] || break
       CHANGED=""
       return 0
     fi

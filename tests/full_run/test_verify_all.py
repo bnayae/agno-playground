@@ -30,6 +30,7 @@ SCENARIOS = {
     "unknown Ollama": _scenario(UNKNOWN),
     "host": _scenario(FOUND_HOST),
     "host, make up fails": _scenario(FOUND_HOST, up_fails_cluster="\n".join(UP_OUTPUT)),
+    "host, way back fails": _scenario(FOUND_HOST, up_fails_late_host="cannot delete deploy/ollama"),
 }
 
 
@@ -116,3 +117,13 @@ def test_failed_move_to_the_cluster_stops_the_run(runs: Runs) -> None:
     assert run.cluster.parts() == []
     assert run.cluster.log()[:2] == ["make up cluster", "make up host"]
     assert run.cluster.settings() == FOUND_HOST
+
+
+def test_failed_way_back_to_the_machine_is_not_a_pass(runs: Runs) -> None:
+    run = runs("host, way back fails")
+    # All settings match again, but the Ollama pod can still be there.
+    assert run.cluster.settings() == FOUND_HOST
+    assert "cannot delete deploy/ollama" in run.output, run.output
+    assert "  MODEL_SERVER=host make up\n" in run.output, run.output
+    assert run.last_line.startswith("FAILED put back after "), run.output
+    assert run.code == 1

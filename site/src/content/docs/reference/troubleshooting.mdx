@@ -254,7 +254,7 @@ If there is any other `FAIL` line, look for its cause first.
 
 **Fix:** Repeat only the chain. It takes about 10 minutes.
 
-If you changed the feedback mode or the team mode, run `make up` first. It sets `digest` and `coordinate`, as in `make verify`.
+If you changed the feedback mode or the team mode, run `make up` first. It sets `digest` and `coordinate`, as in `make verify`. Your own values are then gone, and step 3 says how to find them.
 
 1. Set the larger model, because `make verify` put your old one back. With `host`, skip this step and step 3: the app already uses `qwen3:1.7b`. The repeat then tests your own Ollama, not the pod.
 
@@ -264,21 +264,23 @@ If you changed the feedback mode or the team mode, run `make up` first. It sets 
    kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
    ```
 
-2. Run the chain, with the same limit of 30 minutes as in `make verify`.
+2. First wait until `make status` shows only one `app` pod: the old one needs a moment to stop. Then run the chain, with the same limit of 30 minutes as in `make verify`.
 
    ```bash
    CHAIN_LIMIT_S=1800 scripts/verify-chain.sh cluster
    ```
 
-   The last line should start with `PASSED`. Together with the parts that passed before, this completes the full run. The model can decide otherwise again: then repeat this step.
+   The last line should start with `PASSED`. With `cluster`, this completes the full run, together with the parts that passed before. With `host` it does not, because the repeat did not test the pod. The model can decide otherwise again: then repeat this step.
 
-3. Put the small model back.
+3. Put your old model back. These commands are for the default, `qwen3:0.6b`.
 
    ```bash
    kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"qwen3:0.6b"}}'
    kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
    kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
    ```
+
+   If you had another model, feedback mode or team mode, set it again, also with `host`. The line `Found settings` at the start of the output of `make verify` shows your old values.
 
 ### `INCOMPLETE`, `FAILED setup` or `FAILED cleanup`
 

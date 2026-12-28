@@ -30,16 +30,21 @@ The model alone can cause this, with no fault in the code. In 4 of our 9 live ru
 - `evaluation 1 has no market score`
 - `the Leader did not ask the Market Analyst`
 
-If there is no other `FAIL` line, repeat only the chain, in about 10 minutes. `make verify` put your old model back, so set `qwen3:1.7b` first. With `M=host` the app already uses it: run only the line with `verify-chain.sh`.
+If there is no other `FAIL` line, repeat only the chain, in about 10 minutes. `make verify` put your old model back, so set `qwen3:1.7b` first. With `M=host` the app already uses it: run only `verify-chain.sh`. The repeat then tests your own Ollama, not the pod.
 
 ```bash
 kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"qwen3:1.7b"}}'
 kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
 kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
-CHAIN_LIMIT_S=1800 scripts/verify-chain.sh cluster   # the last line should start with PASSED
 ```
 
-If you changed the feedback mode or the team mode, run `make up` before these commands. To go back to the small model, run the first three commands again with `qwen3:0.6b`.
+Then wait until `make status` shows only one `app` pod: the old one needs a moment to stop. Now run the chain. The last line should start with `PASSED`:
+
+```bash
+CHAIN_LIMIT_S=1800 scripts/verify-chain.sh cluster
+```
+
+If you changed the feedback mode or the team mode, run `make up` before these commands. To go back to the default model, run the first three commands again with `qwen3:0.6b`. If you had another model, feedback mode or team mode, set it again: the line `Found settings` at the start of the output of `make verify` shows your old values.
 
 ### Where the models run
 
