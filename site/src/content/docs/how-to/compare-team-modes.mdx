@@ -41,7 +41,9 @@ Goal: evaluate one company in three [team modes](/agno-playground/concepts/team-
 
    Evaluate and reject again, with the two commands of step 1.
 
-3. Optional: do step 2 again with `broadcast`. If the models run in the pod, expect no reply: our test took more than 600 seconds. You then see `curl: (28) Operation timed out`, but the app still works on the run.
+   If you see `curl: (28) Operation timed out`, you get no `run_id`, so you cannot reject the run. The app still works on it. If you go on, the restart in the next step ends it. If you wait until it ends by itself, it then waits for a review, and you can leave it like that.
+
+3. Optional: do step 2 again with `broadcast`. All six Analysts run, so it can take longer than the 600 seconds that `make evaluate` waits. In the pod, one of our two runs did, and the other took 197 seconds.
 
 ## Read the difference
 
@@ -50,10 +52,10 @@ Run `make ports` in a second terminal, and open `http://localhost:18888/traces`.
 | Mode | `members_called` | Trace | Our time on CPU |
 | --- | --- | --- | --- |
 | `coordinate` | At most three | One `delegate_task_to_member` for each Analyst | 202 s |
-| `tasks` | Those that got a task: all six in our run | `create_task`, then `execute_task` or `execute_tasks_parallel` | 376 s |
-| `broadcast` | All six, if it ends in time | One `delegate_task_to_members` | Over 600 s |
+| `tasks` | Those that got a task: five or six in most of our runs, once none | `create_task`, then `execute_task` or `execute_tasks_parallel` | 376 s, and twice over 600 s |
+| `broadcast` | All six | One `delegate_task_to_members` | Over 600 s, and once 197 s |
 
-The times are single runs with `qwen3:1.7b`, from [ADR 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/).
+The times are single runs with `qwen3:1.7b`: the first one in each row is from [ADR 0003](/agno-playground/reference/decisions/0003-team-inside-workflow/), the others are from a later test on a busy machine. They show what can happen, not which mode is faster.
 
 - In `coordinate`, the demo stops the Leader after three Analysts. So three names do not prove that it chose them. The first `Ollama.invoke` of the Leader shows whom it asked.
 - More Analysts give more Dimensions in the Scorecard. That does not make the scores right.

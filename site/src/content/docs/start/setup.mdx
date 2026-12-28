@@ -17,8 +17,12 @@ Tested on a clean checkout: not yet.
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Kubernetes turned on. The Kubernetes context must be `docker-desktop`. The demo was built on the `kind` mode of Docker Desktop Kubernetes.
 - Enough memory for Docker: at least 9.6 GiB. The demo's pods reserve 8.25 GiB, Kubernetes itself needs about 0.3 GiB, and each restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work.
-- `git`, `kubectl` and `make`. Some `make` targets also use `curl` and `python3`.
-- [`uv`](https://docs.astral.sh/uv/), only if you want to run `make check` (the lint and unit tests).
+- `git`, `kubectl`, `make`, `curl` and `python3`.
+
+That is all for the demo. You need more only for the tests of the code:
+
+- [`uv`](https://docs.astral.sh/uv/) for `make check` and `make test-branch`. The commands that start with `uv run` in the lessons need it too.
+- `uv` and [Node.js](https://nodejs.org/) for `make test-fast`, because it also checks this site. Node must be version 22.23.4 or a later 22, or version 24.2.0 or later.
 
 If your machine has less memory, read [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/).
 

@@ -132,7 +132,7 @@ If it happens again, follow [Run on a small machine](/agno-playground/how-to/run
 
 `make evaluate` then also prints `Expecting value: line 1 column 1 (char 0)`, because it got no JSON.
 
-**Cause:** `make evaluate` waits at most 600 seconds. The machine is too busy, or the team mode is `broadcast`, which runs all six Analysts.
+**Cause:** `make evaluate` waits at most 600 seconds. The machine is too busy, or the team mode is `tasks` or `broadcast`, where up to six Analysts run.
 
 **Fix:** Close heavy programs. Check the mode, and [put `coordinate` back](/agno-playground/how-to/compare-team-modes/#go-back) if you changed it:
 
@@ -141,6 +141,14 @@ kubectl --context docker-desktop -n agno-demo exec deploy/app -- printenv TEAM_M
 ```
 
 The app still works on the old run. Wait for it, or run `make app`: this builds the app again and restarts it, which ends the run.
+
+### `Unable to connect to the server: … i/o timeout`
+
+`kubectl` and the `make` targets that use the cluster stop with this error.
+
+**Cause:** Probably an evaluation uses all processors, and Docker Desktop does not answer for some minutes. We saw this twice, during long runs in the mode `tasks`. The run itself went on.
+
+**Fix:** Wait until the run ends, then try again. Close heavy programs.
 
 ## Ports
 
@@ -170,7 +178,7 @@ To change both, put both settings in one command.
 
 **Fix:** Open `http://localhost:7777/feedback/<run_id>` in the browser yourself, or run `make feedback R=<run_id> APP_PORT=7778`.
 
-`make ports` also needs 5432 (Postgres) and 11434 (Ollama). It does not warn you about these two, and they have no setting. Stop your own Postgres or Ollama first. With `host`, keep your Ollama: `make ports` does not use 11434 then.
+`make ports` also needs 5432 (Postgres) and 11434 (Ollama). It does not warn you about these two, and they have no setting. If the port belongs to a Docker container, you can see no error at all: while `make ports` runs, `localhost:5432` leads to the demo's Postgres and not to yours. Stop your own Postgres or Ollama first. With `host`, keep your Ollama: `make ports` does not use 11434 then.
 
 ### `Empty reply from server`
 
@@ -186,7 +194,7 @@ You can also see `Failed to connect`, or a page that does not load.
 
 **Cause:** Read the text after the colon. Without a `run_id` in it, the request itself failed: read `make logs C=app`. With a `run_id`, there are three cases: the run failed, the model called no tool, or its answer was empty. In a failed run, `content` holds the start of the error. One known cause of an empty answer from `qwen3` is [Agno issue 12421](https://github.com/agno-agi/agno/issues/12421).
 
-**Fix:** If the run failed, correct that error first. If not, run `make smoke` again. If the answer stays empty, [switch the model](/agno-playground/how-to/switch-a-model/) to `qwen2.5:1.5b`. We did not test that model in the demo.
+**Fix:** If the run failed, correct that error first. If not, run `make smoke` again. If the answer stays empty, [switch the model](/agno-playground/how-to/switch-a-model/) to `qwen2.5:1.5b`. In our test that model answered, but it is too weak to lead the team.
 
 ### `"members_called": []`
 
@@ -208,15 +216,15 @@ If it is `qwen3:0.6b`, [switch to the larger model](/agno-playground/lessons/3-t
 
 **Cause:** The Leader chooses the Analysts, and in `coordinate` mode at most three of the six run.
 
-**Fix:** Evaluate again, or run the script again. To reach all six, try the mode `tasks`: [Compare team modes](/agno-playground/how-to/compare-team-modes/).
+**Fix:** Evaluate again, or run the script again. To reach all six, try the mode `tasks`: [Compare team modes](/agno-playground/how-to/compare-team-modes/). In `tasks` mode, the Leader can also fail to start its tasks. Then `members_called` is empty: evaluate again.
 
 ### `recall needs one sector`
 
-The full text is `classifier gave NVDA '…' vs AMD '…'; recall needs one sector`. In your own runs, the symptom is a missing `<references>` block.
+`scripts/verify-m5.sh` prints `classifier gave NVDA '…' vs AMD '…'; recall needs one sector`. `make verify` and `make test-branch` print `the Classifier gave NVDA '…' and AMD '…'. Recall needs one sector`. In your own runs, the symptom is a missing `<references>` block.
 
 **Cause:** Recall finds only notes of the same sector. The Classifier is a very small model, and it gave the two companies different sectors.
 
-**Fix:** Run the script or the evaluation again. You cannot set the sector by hand. [Lesson 5](/agno-playground/lessons/5-knowledge/#the-filter-decides-which-notes-count) explains the filter.
+**Fix:** Run the script or the evaluation again. After `make verify`, repeat only the [chain](#failed-chain). You cannot set the sector by hand. [Lesson 5](/agno-playground/lessons/5-knowledge/#the-filter-decides-which-notes-count) explains the filter.
 
 ### `team run failed` or `scorecard writer failed`
 
@@ -229,6 +237,80 @@ The full text is `classifier gave NVDA '…' vs AMD '…'; recall needs one sect
 **Cause:** Yahoo Finance has no company for this ticker. With `Yahoo Finance unavailable`, the app could not get data from Yahoo at all.
 
 **Fix:** Use the symbol from Yahoo Finance, for example `BRK-B`. For the second text, check your network and try again.
+
+## Results of the tests
+
+### `FAILED chain`
+
+The last line of `make verify` starts with `FAILED chain after`, so all the other parts passed.
+
+**Cause:** Read the `FAIL` lines of the part `chain`. These texts mean that the model decided otherwise. They are not a fault in the code:
+
+- `FAIL recall: the Classifier gave NVDA '…' and AMD '…'. Recall needs one sector`. This happened in 4 of our 9 live runs.
+- `evaluation 1 has no market score, so there is no market note`, on several lines.
+- `the Leader did not ask the Market Analyst`, after `FAIL digest_in_trace` or `FAIL learning_in_trace`.
+
+If there is any other `FAIL` line, look for its cause first.
+
+**Fix:** Repeat only the chain. It takes about 10 minutes.
+
+If you changed the feedback mode or the team mode, run `make up` first. It sets `digest` and `coordinate`, as in `make verify`.
+
+1. Set the larger model, because `make verify` put your old one back. With `host`, skip this step and step 3: the app already uses `qwen3:1.7b`. The repeat then tests your own Ollama, not the pod.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"qwen3:1.7b"}}'
+   kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+   kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+   ```
+
+2. Run the chain, with the same limit of 30 minutes as in `make verify`.
+
+   ```bash
+   CHAIN_LIMIT_S=1800 scripts/verify-chain.sh cluster
+   ```
+
+   The last line should start with `PASSED`. Together with the parts that passed before, this completes the full run. The model can decide otherwise again: then repeat this step.
+
+3. Put the small model back.
+
+   ```bash
+   kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"qwen3:0.6b"}}'
+   kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+   kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+   ```
+
+### `INCOMPLETE`, `FAILED setup` or `FAILED cleanup`
+
+These are results of `make test-branch` and `scripts/verify-chain.sh`. None of them is a pass. [Make targets](/agno-playground/reference/make-targets/#check-the-demo-and-the-code) explains all results.
+
+- **`INCOMPLETE`:** nothing failed, but a check did not run. The line `NOT RUN` gives the reason: the model decided otherwise, or the time was over. Close heavy programs and run it again.
+- **`FAILED setup`:** the run could not start. The lines above say why. Often Postgres, Aspire or Ollama is not ready: look at `make status`.
+- **`FAILED cleanup`:** the run left something behind, and the last line names it. For a feedback mode, run `make feedback-mode M=<mode>` with the mode in that line. For a test database, see [the entry below](#a-test-database-stays-in-postgres). Notes that start with `verify-chain-` stay in the demo database, and your next evaluations can read them.
+
+### `waiting for another live run`
+
+**Cause:** Another `make test-branch`, `make verify` or `scripts/verify-chain.sh` works. Only one can run at a time. The number after `pid` is its process.
+
+**Fix:** Wait. The run starts by itself, and the wait does not count in its limit. If the other run is dead, the new one sees that and does not wait.
+
+### A test database stays in Postgres
+
+**Cause:** `kill -9` or a crash stopped `make test-fast` or `make test-branch`, so it could not delete its database.
+
+**Fix:** Wait until no test runs, because a running test has such a database too. Then list them:
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d postgres -tAc "select datname from pg_database where datname ~ '^test_[a-z]{8}$'"
+```
+
+Delete each one by its name. The name must be `test_` and 8 small letters. Never use `agno` here: that is the database of the demo.
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d postgres -c "drop database test_<8 letters>"
+```
+
+If Postgres says `is being accessed by other users`, a test still uses it.
 
 ## Review and sign-in
 

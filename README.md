@@ -8,7 +8,9 @@ Design: [docs/design.md](docs/design.md). Terms: [docs/GLOSSARY.md](docs/GLOSSAR
 
 - Docker Desktop with Kubernetes turned on (context `docker-desktop`).
 - Enough memory for Docker: at least 9.6 GiB. The pods reserve 8.25 GiB, Kubernetes needs about 0.3 GiB, and a restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work. With `make model-server M=host` the pods reserve 2.25 GiB.
-- `kubectl`, `make`, `uv` (for `make check`).
+- `kubectl`, `make`, `curl` and `python3`.
+
+This is enough for the demo. The tests of the code need more: `uv` for `make check` and `make test-branch`, and `uv` and Node.js (22.23.4 or a later 22, or 24.2.0 or later) for `make test-fast`. The site checks in `make test-fast` also need the git tags `m0` to `m8` (`git fetch --tags`).
 
 Every `make` target and every script in `scripts/` refuses any kube context except `docker-desktop`, and any namespace except `agno-demo`.
 
@@ -16,9 +18,28 @@ Every `make` target and every script in `scripts/` refuses any kube context exce
 
 ```bash
 make up       # build the app image; deploy Postgres, Ollama (+ models), Aspire, app; wait
-make verify   # run the M0 to M8 checks: the last line should say PASSED (about 40 min: real model runs)
+make verify   # run the M0 to M8 checks (about 40 min: real model runs). The last line says PASSED or FAILED, see below
 make ports    # port-forward to localhost; Ctrl-C stops
 ```
+
+### When `make verify` says `FAILED chain`
+
+The model alone can cause this, with no fault in the code. In 4 of our 9 live runs, the Classifier gave NVDA and AMD different sectors. Look at the `FAIL` lines of the part `chain`. These texts come from the model:
+
+- `Recall needs one sector`
+- `evaluation 1 has no market score`
+- `the Leader did not ask the Market Analyst`
+
+If there is no other `FAIL` line, repeat only the chain, in about 10 minutes. `make verify` put your old model back, so set `qwen3:1.7b` first. With `M=host` the app already uses it: run only the line with `verify-chain.sh`.
+
+```bash
+kubectl --context docker-desktop -n agno-demo patch configmap app-config --type merge -p '{"data":{"SYSTEM2_MODEL":"qwen3:1.7b"}}'
+kubectl --context docker-desktop -n agno-demo rollout restart deploy/app
+kubectl --context docker-desktop -n agno-demo rollout status deploy/app --timeout=3m
+CHAIN_LIMIT_S=1800 scripts/verify-chain.sh cluster   # the last line should start with PASSED
+```
+
+If you changed the feedback mode or the team mode, run `make up` before these commands. To go back to the small model, run the first three commands again with `qwen3:0.6b`.
 
 ### Where the models run
 
@@ -45,7 +66,7 @@ Without the browser: `make smoke` sends one question and checks the answer.
 
 Company Profile (M2): `make profile T=NVDA` asks the Classifier (gemma3:270m) four typed questions and prints the answers with their confidences. Each question is one `Classifier.run` trace. Expect wrong answers: a 270M-parameter model shows the typed-answer feature, not good judgement.
 
-Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evaluation Team (a Leader and six Analysts on the System 2 model, `qwen3:0.6b` as deployed: News, Market, Sentiment, Fundamentals, Risk, Peer), and prints a Scorecard with the Analysts the Leader called. If `members_called` is `[]`, no Analyst ran and the scores come from the Leader's text alone, not from tool data. One run takes 2–8 min on CPU (coordinate mode: about 160 s). The reply's `run_id` is the Evaluation Workflow run: find its trace by that id (not `team_run_id`). The trace shows `classify`, `evaluate` and `store` steps, and each `<Name>_Analyst.run` under `Evaluation_Team.run`. You can also chat with **Evaluation Team** in os.agno.com; chat replies are plain text, without the Scorecard. Set `TEAM_MODE` in `deploy/base/app.yaml` to `coordinate`, `broadcast` or `tasks` to compare the modes. With the six M5 Analysts, `broadcast` runs past the 600 s timeout on CPU (measured), `tasks` takes about 6 min, and `coordinate` about 3 min (the Leader asks 3 of the 6). This is a learning demo, not financial advice.
+Evaluation (M3): `make evaluate T=NVDA` runs the Company Profile, then the Evaluation Team (a Leader and six Analysts on the System 2 model, `qwen3:0.6b` as deployed: News, Market, Sentiment, Fundamentals, Risk, Peer), and prints a Scorecard with the Analysts the Leader called. If `members_called` is `[]`, no Analyst ran and the scores come from the Leader's text alone, not from tool data. One run takes 2–8 min on CPU (coordinate mode: about 160 s). The reply's `run_id` is the Evaluation Workflow run: find its trace by that id (not `team_run_id`). The trace shows `classify`, `evaluate` and `store` steps, and each `<Name>_Analyst.run` under `Evaluation_Team.run`. You can also chat with **Evaluation Team** in os.agno.com; chat replies are plain text, without the Scorecard. Set `TEAM_MODE` in `deploy/base/app.yaml` to `coordinate`, `broadcast` or `tasks` to compare the modes. With the six M5 Analysts, `coordinate` takes about 3 min on CPU (the Leader asks 3 of the 6). `tasks` took about 6 min, and more than the 600 s timeout in two later runs on a busy machine. `broadcast` took more than 600 s once, and 197 s once. These are single runs. This is a learning demo, not financial advice.
 
 ### Review a run (M6)
 
@@ -139,7 +160,7 @@ qwen3 can return empty answers (agno bug [#12421](https://github.com/agno-agi/ag
 3. In `deploy/base/app.yaml`, set `SYSTEM2_MODEL: qwen2.5:1.5b`. With `M=host`, set it in `deploy/host/kustomization.yaml`.
 4. Run `make up`, then `make smoke`.
 
-Not yet tested here: the pull from Hugging Face, and whether Ollama accepts `think: false` for this model.
+In our test this model passed `make smoke`, but it did not lead the team: in two of two evaluations it called no Analyst.
 
 ## Commands
 

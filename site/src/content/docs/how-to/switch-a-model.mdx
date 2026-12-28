@@ -22,7 +22,7 @@ The model is the setting `SYSTEM2_MODEL`. Its file depends on [where the models 
 
 ## Add a new model
 
-The example is `qwen2.5:1.5b`. The README names it as the way out when `qwen3` returns empty answers. We did not test it in the demo, also not whether it accepts the setting `think: false` that the demo sends.
+The example is `qwen2.5:1.5b`. The README names it as the way out when `qwen3` returns empty answers. In our test it passed `make smoke`, but it did not lead the team: in two of two evaluations, `members_called` was empty.
 
 1. Open `deploy/base/models.env`. The list is the same for `cluster` and `host`. Add the model at the end of the line that starts with `MODELS=`, after a space. The form is `<short name>=<source>`:
 
