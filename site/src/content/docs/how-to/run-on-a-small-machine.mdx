@@ -19,7 +19,7 @@ Do not lower the 6 GiB in `deploy/base/ollama.yaml`. A team run in `tasks` mode 
 
 ## Move the models out of Docker
 
-You can run Ollama directly on your machine. The demo's pods then reserve 2.25 GiB. The models still need memory, but outside Docker. The agents then use the larger model `qwen3:1.7b`. We tested this only on a Mac with an M1 Pro.
+You can run Ollama directly on your machine. The demo's pods then reserve 2.25 GiB, so Docker needs at least 3.6 GiB. The models still need memory, but outside Docker. The agents then use the larger model `qwen3:1.7b`. We tested this only on a Mac with an M1 Pro.
 
 1. If `make ports` runs, stop it with Ctrl-C. It uses the port that your own Ollama needs.
 2. [Install Ollama](https://ollama.com/download) and start it. Keep its default address, so that only your machine can reach it.

@@ -97,9 +97,17 @@ A pod stays `Pending`, and this text is in its events:
 kubectl --context docker-desktop -n agno-demo get events --field-selector reason=FailedScheduling
 ```
 
-**Cause:** The pod wants to reserve more memory than Docker has left. The whole demo needs at least 9.6 GiB. During a restart of the app, the old and the new pod run together, so the new `app` pod can be the one that waits. `make` warns only below 8 GiB. So you can have too little memory and see no warning.
+**Cause:** The pod wants to reserve more memory than Docker has left. The whole demo needs at least 9.6 GiB. During a restart of the app, the old and the new pod run together, so the new `app` pod can be the one that waits. `make` warns when Docker has less than the demo needs. It does not look at your other containers. So you can have too little memory and see no warning.
 
 **Fix:** Give Docker more memory, or move the models out of Docker: [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/).
+
+### `WARN: Docker has … GiB of memory`
+
+**Cause:** Docker has less memory than the demo needs: 9.6 GiB with the models in the cluster, and 3.6 GiB with the models on your machine. The command goes on, but a pod can stay `Pending` or be killed later.
+
+**Fix:** Give Docker more memory, or move the models out of Docker: [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/).
+
+With `WARN: cannot read the memory of Docker`, Docker is probably not running. Start Docker Desktop and run the command again.
 
 ### `OOMKilled`
 
@@ -130,7 +138,7 @@ If it happens again, follow [Run on a small machine](/agno-playground/how-to/run
 
 ### `curl: (28) Operation timed out`
 
-`make evaluate` then also prints `Expecting value: line 1 column 1 (char 0)`, because it got no JSON.
+`make evaluate` then also prints `No result to review: no answer in 600 s.` and ends with an error. There is no `run_id` that you can approve.
 
 **Cause:** `make evaluate` waits at most 600 seconds. The machine is too busy, or the team mode is `tasks` or `broadcast`, where up to six Analysts run.
 
@@ -154,31 +162,28 @@ The app still works on the old run. Wait for it, or run `make app`: this builds 
 
 ### `WARN: port 7777 is already in use`
 
-The same warning exists for port 18888.
+The same warning exists for the ports 18888, 5432 and 11434.
 
-**Cause:** Another program, or another `make ports`, uses the port.
+**Cause:** Another program, or another `make ports`, uses the port. For 5432 and 11434 it is often your own Postgres or Ollama.
 
-**Fix:** Press Ctrl-C, and choose another port. For the app, port 7777:
+**Fix:** Press Ctrl-C, and choose another port. The warning shows the command:
 
-```bash
-make ports APP_PORT=7778
-```
+| Part | Port | Command |
+| --- | --- | --- |
+| App | 7777 | `make ports APP_PORT=7778` |
+| Aspire | 18888 | `make ports ASPIRE_UI_PORT=18898` |
+| Postgres | 5432 | `make ports PG_PORT=5433` |
+| Ollama | 11434 | `make ports OLLAMA_LOCAL_PORT=11435` |
 
-For Aspire, port 18888:
+To change more than one, put the settings in one command.
 
-```bash
-make ports ASPIRE_UI_PORT=18898
-```
-
-To change both, put both settings in one command.
+Do not ignore the warning. If the port belongs to a Docker container, you can see no error at all: while `make ports` runs, `localhost:5432` leads to the demo's Postgres and not to yours. With `host`, there is no warning for 11434, because `make ports` does not use it then.
 
 ### `address already in use`
 
 **Cause:** `make feedback` needs port 7777, and `make ports` often has it already.
 
 **Fix:** Open `http://localhost:7777/feedback/<run_id>` in the browser yourself, or run `make feedback R=<run_id> APP_PORT=7778`.
-
-`make ports` also needs 5432 (Postgres) and 11434 (Ollama). It does not warn you about these two, and they have no setting. If the port belongs to a Docker container, you can see no error at all: while `make ports` runs, `localhost:5432` leads to the demo's Postgres and not to yours. Stop your own Postgres or Ollama first. With `host`, keep your Ollama: `make ports` does not use 11434 then.
 
 ### `Empty reply from server`
 
@@ -190,11 +195,17 @@ You can also see `Failed to connect`, or a page that does not load.
 
 ## Answers of the model
 
+### `FAIL smoke: the run failed`
+
+**Cause:** The text after it is the start of the real error. `Server disconnected` can mean that Ollama was stopped, most often because the memory ran out. Another model does not help then.
+
+**Fix:** First look at the memory: see [OOMKilled](#oomkilled). When the `ollama` pod is `Running` again, run `make smoke` again. For another error, read `make logs C=app`.
+
 ### `FAIL smoke: empty answer or no tool call`
 
-**Cause:** Read the text after the colon. Without a `run_id` in it, the request itself failed: read `make logs C=app`. With a `run_id`, there are three cases: the run failed, the model called no tool, or its answer was empty. In a failed run, `content` holds the start of the error. One known cause of an empty answer from `qwen3` is [Agno issue 12421](https://github.com/agno-agi/agno/issues/12421).
+**Cause:** Read the text after the colon. Without a `run_id` in it, the request itself failed: read `make logs C=app`. With a `run_id`, the model called no tool, or its answer was empty. One known cause of an empty answer from `qwen3` is [Agno issue 12421](https://github.com/agno-agi/agno/issues/12421).
 
-**Fix:** If the run failed, correct that error first. If not, run `make smoke` again. If the answer stays empty, [switch the model](/agno-playground/how-to/switch-a-model/) to `qwen2.5:1.5b`. In our test that model answered, but it is too weak to lead the team.
+**Fix:** Run `make smoke` again. If the answer stays empty, [switch the model](/agno-playground/how-to/switch-a-model/) to `qwen2.5:1.5b`. In our test that model answered, but it is too weak to lead the team.
 
 ### `"members_called": []`
 
@@ -287,7 +298,7 @@ These are results of `make test-branch` and `scripts/verify-chain.sh`. None of t
 
 - **`INCOMPLETE`:** nothing failed, but a check did not run. The line `NOT RUN` gives the reason: the model decided otherwise, or the time was over. Close heavy programs and run it again.
 - **`FAILED setup`:** the run could not start. The lines above say why. Often Postgres, Aspire or Ollama is not ready: look at `make status`.
-- **`FAILED cleanup`:** the run left something behind, and the last line names it. For a feedback mode, run `make feedback-mode M=<mode>` with the mode in that line. For a test database, see [the entry below](#a-test-database-stays-in-postgres). Notes that start with `verify-chain-` stay in the demo database, and your next evaluations can read them.
+- **`FAILED cleanup`:** the run left something behind, and the last line names it. For a feedback mode, run `make feedback-mode M=<mode>` with the mode in that line. For a test database, see [the entry below](#a-test-database-stays-in-postgres). For notes, see [Notes with `verify-chain-` stay](#notes-with-verify-chain--stay).
 
 ### `waiting for another live run`
 
@@ -312,6 +323,32 @@ kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U ag
 ```
 
 If Postgres says `is being accessed by other users`, a test still uses it.
+
+### Notes with `verify-chain-` stay
+
+**Cause:** `kill -9`, a crash or a `FAILED cleanup` stopped `make verify` or `scripts/verify-chain.sh cluster`, so it could not delete its notes. They stay in the demo database, and your next evaluations can read them.
+
+**Fix:** Wait until no test runs, because a running test needs its notes. Then list them:
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c "
+  select 'feedback' as place, note as text from public.feedback where note like 'verify-chain-%'
+  union all
+  select 'feedback_notes', content from ai.feedback_notes where content like '%: verify-chain-%'
+  union all
+  select 'feedback_learnings', content from ai.feedback_learnings where content like '%: verify-chain-%'"
+```
+
+One note can be on many rows, because the test stores a copy for each sector. Your own notes are not in the list, unless they start with `verify-chain-` too. This command deletes what the list shows, in all three tables:
+
+```bash
+kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c "
+  delete from public.feedback where note like 'verify-chain-%';
+  delete from ai.feedback_notes where content like '%: verify-chain-%';
+  delete from ai.feedback_learnings where content like '%: verify-chain-%'"
+```
+
+Run the first command again. It should now show `(0 rows)`.
 
 ## Review and sign-in
 

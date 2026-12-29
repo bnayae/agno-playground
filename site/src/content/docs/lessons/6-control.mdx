@@ -597,6 +597,7 @@ agent = Agent(
         host="http://localhost:11434",
         timeout=300,
         request_params={"think": False},
+        options={"num_ctx": 8192},
     ),
     tools=[refund],
     instructions=["Always call refund when the user asks for money back."],

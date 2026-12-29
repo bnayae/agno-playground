@@ -379,7 +379,13 @@ store.save(title="new password", learning="Ask for the user name first.", namesp
 
 agent = Agent(
     name="Billing Agent",
-    model=Ollama(id="qwen3:1.7b", host=OLLAMA, timeout=300, request_params={"think": False}),
+    model=Ollama(
+        id="qwen3:1.7b",
+        host=OLLAMA,
+        timeout=300,
+        request_params={"think": False},
+        options={"num_ctx": 8192},
+    ),
     instructions=["Answer the customer in one or two sentences."],
     db=SqliteDb(db_file="agno.db"),
     learning=LearningMachine(learned_knowledge=store),
@@ -391,7 +397,7 @@ for message in run.messages or []:
     print(f"--- {message.role}\n{message.content}")
 ```
 
-You do not need to run it now. The two addresses reach the demo's Ollama and Postgres only while `make ports` runs, and the code makes a new table, `ai.support_learnings`. In our run with `qwen3:1.7b`, the system message held the two `billing` notes, with `refund time` first. The `login` note was not there.
+You do not need to run it now. The two addresses reach the demo's Ollama and Postgres only while `make ports` runs, and the code makes a new table, `ai.support_learnings`. If you started it with another `PG_PORT` or `OLLAMA_LOCAL_PORT`, change the port in `DATABASE` or `OLLAMA`. In our run with `qwen3:1.7b`, the system message held the two `billing` notes, with `refund time` first. The `login` note was not there.
 
 Things to watch:
 

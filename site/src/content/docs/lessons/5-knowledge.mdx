@@ -376,7 +376,13 @@ for name, product, text in ANSWERS:
 
 agent = Agent(
     name="Support Agent",
-    model=Ollama(id="qwen3:1.7b", host=OLLAMA, timeout=300, request_params={"think": False}),
+    model=Ollama(
+        id="qwen3:1.7b",
+        host=OLLAMA,
+        timeout=300,
+        request_params={"think": False},
+        options={"num_ctx": 8192},
+    ),
     instructions=["Answer in one sentence. Use only the references."],
     knowledge=knowledge,
     add_knowledge_to_context=True,
@@ -390,7 +396,7 @@ for found in run.references or []:
 print(run.content)
 ```
 
-You do not need to run it now. The two addresses reach the demo's Ollama and Postgres only while `make ports` runs, and the code makes a new table, `ai.support_answers`.
+You do not need to run it now. The two addresses reach the demo's Ollama and Postgres only while `make ports` runs, and the code makes a new table, `ai.support_answers`. If you started it with another `PG_PORT` or `OLLAMA_LOCAL_PORT`, change the port in `DATABASE` or `OLLAMA`.
 
 Things to watch:
 

@@ -356,6 +356,7 @@ def local_model() -> Ollama:
         host="http://localhost:11434",
         timeout=300,
         request_params={"think": False},
+        options={"num_ctx": 8192},
     )
 
 

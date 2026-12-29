@@ -266,14 +266,14 @@ A Job cannot be changed after it is created. So when you edit `models.env`, `mak
 
 The Services have names only inside the cluster. `make ports` opens them on your machine with `kubectl port-forward`, until you press Ctrl-C:
 
-| Part | Port on your machine | Warns when the port is in use |
+| Part | Port on your machine | Setting for another port |
 | --- | --- | --- |
-| `app` | 7777 | Yes |
-| `aspire-dashboard` | 18888 | Yes |
-| `postgres` | 5432 | No |
-| `ollama` | 11434 | No |
+| `app` | 7777 | `APP_PORT` |
+| `aspire-dashboard` | 18888 | `ASPIRE_UI_PORT` |
+| `postgres` | 5432 | `PG_PORT` |
+| `ollama` | 11434 | `OLLAMA_LOCAL_PORT` |
 
-If you run another Postgres or Ollama on your machine, stop it before `make ports`. If you do not, its local clients can reach the demo's one. [ADR 0006](/agno-playground/reference/decisions/0006-kustomize-and-port-forward/) says why the demo uses port-forward.
+`make ports` warns you when a port is in use, for example by your own Postgres. Then choose another port: `make ports PG_PORT=5433`. If you do not, the local clients of your Postgres can reach the demo's one. [ADR 0006](/agno-playground/reference/decisions/0006-kustomize-and-port-forward/) says why the demo uses port-forward.
 
 The app and the dashboard have no login, and the database password is in the repository. This is acceptable only because nothing is open beyond your own machine. [ADR 0007](/agno-playground/reference/decisions/0007-agentos-auth-off-locally/) says more.
 
@@ -299,6 +299,7 @@ agent = Agent(
         id=os.environ["MODEL_ID"],
         host=os.environ["OLLAMA_HOST"],
         timeout=300,
+        options={"num_ctx": 8192},
     ),
     db=db,
     telemetry=False,
@@ -404,7 +405,7 @@ One thing on this page was not run as written on the test machine. `make ports` 
 - **`job/ollama-pull FAILED`.** The lines below it show the end of the download log. Check your network and the sources in `deploy/base/models.env`, then run `make pull-models`.
 - **`The pull job or its model list changed: run make pull-models, then make up`.** You edited `models.env`, or you got a newer version of the demo. Run these two commands.
 - **The `ollama` pod restarts with `OOMKilled`.** One known cause: Docker has too little memory for everything that runs in it. Stop other containers, or give Docker more memory. [Run on a small machine](/agno-playground/how-to/run-on-a-small-machine/) has more.
-- **`make ports` warns that a port is in use.** Press Ctrl-C. For port 18888, run `make ports ASPIRE_UI_PORT=18898`. For port 7777, run `make ports APP_PORT=7778`.
+- **`make ports` warns that a port is in use.** Press Ctrl-C and run the command that the warning shows, for example `make ports ASPIRE_UI_PORT=18898`.
 - **An address stops working after `make up`.** `make up` replaces the `app` pod, and a port-forward ends when its pod ends. Stop `make ports` and start it again.
 
 [Troubleshooting](/agno-playground/reference/troubleshooting/) has more.

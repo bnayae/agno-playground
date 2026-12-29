@@ -331,7 +331,12 @@ def invoice_total(customer: str) -> str:
 
 
 def local_model() -> Ollama:
-    return Ollama(id="qwen3:1.7b", host="http://localhost:11434", timeout=300)
+    return Ollama(
+        id="qwen3:1.7b",
+        host="http://localhost:11434",
+        timeout=300,
+        options={"num_ctx": 8192},
+    )
 
 
 team = Team(

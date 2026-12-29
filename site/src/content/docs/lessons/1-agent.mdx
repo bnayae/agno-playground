@@ -278,6 +278,7 @@ agent = Agent(
         host="http://localhost:11434",
         timeout=300,
         request_params={"think": False},
+        options={"num_ctx": 8192},
     ),
     tools=[ticket_status],
     instructions=["Always call ticket_status before you answer."],
@@ -338,9 +339,10 @@ You should see eight lines that start with `PASS`. The script makes a model run 
 
 - **`make ports` warns that port 18888 is in use.** Press Ctrl-C, run `make ports ASPIRE_UI_PORT=18898`, and open `http://localhost:18898`.
 - **`make ports` warns that port 7777 is in use.** Press Ctrl-C, run `make ports APP_PORT=7778`, and use port 7778 in the commands of this lesson.
-- **Another Postgres or Ollama runs on your machine.** `make ports` also opens ports 5432 (Postgres) and 11434 (Ollama), and it does not warn you when another program already uses them. Stop the other program first. If you do not, its local clients can reach the demo's Postgres or Ollama while `make ports` runs.
+- **`make ports` warns that port 5432 or 11434 is in use.** Another Postgres or Ollama runs on your machine. Press Ctrl-C and run `make ports PG_PORT=5433` or `make ports OLLAMA_LOCAL_PORT=11435`. If you do not, the local clients of the other program can reach the demo's Postgres or Ollama while `make ports` runs.
 - **The tool result is `No price data for <ticker>`.** The app could not reach Yahoo Finance, or Yahoo sent a day without a price: `price_trend` then drops the whole period. Check your network, or ask about another period or another ticker. The lesson still works: the path of the run is the same.
-- **`FAIL smoke` says "empty answer or no tool call".** Read the text after the colon. It is the start of what came back: the app's reply, or an error from `curl`. If that text holds no `run_id`, the request itself failed, so read the app's log with `make logs C=app`. If it holds a `run_id`, the model called no tool, the answer came back empty, or the run failed. For a failed run, the `content` in that text is the start of the model's error. One known cause of an empty answer: Agno drops the text before a `<think>` block in the answer ([Agno issue 12421](https://github.com/agno-agi/agno/issues/12421)). Run `make smoke` again. If it keeps failing, [switch the model](/agno-playground/how-to/switch-a-model/).
+- **`FAIL smoke` says "empty answer or no tool call".** Read the text after the colon. It is the start of what came back: the app's reply, or an error from `curl`. If that text holds no `run_id`, the request itself failed, so read the app's log with `make logs C=app`. If it holds a `run_id`, the model called no tool, or the answer came back empty. One known cause of an empty answer: Agno drops the text before a `<think>` block in the answer ([Agno issue 12421](https://github.com/agno-agi/agno/issues/12421)). Run `make smoke` again. If it keeps failing, [switch the model](/agno-playground/how-to/switch-a-model/).
+- **`FAIL smoke` says "the run failed".** The text after it is the start of the error. First look at the memory: after `Server disconnected`, see [OOMKilled](/agno-playground/reference/troubleshooting/#oomkilled).
 - **A run times out.** The machine is busy. Close heavy programs and try again.
 - **`FAIL app_code`.** The pod runs older code than your `src/` folder. Run `make app`.
 - **The trace is not in Aspire yet.** The app sends spans to Aspire every 5 seconds. Wait a moment and look again.

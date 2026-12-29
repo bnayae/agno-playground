@@ -16,7 +16,7 @@ Tested on a clean checkout: not yet.
 ## What you need
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Kubernetes turned on. The Kubernetes context must be `docker-desktop`. The demo was built on the `kind` mode of Docker Desktop Kubernetes.
-- Enough memory for Docker: at least 9.6 GiB. The demo's pods reserve 8.25 GiB, Kubernetes itself needs about 0.3 GiB, and each restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work.
+- Enough memory for Docker: at least 9.6 GiB. The demo's pods reserve 8.25 GiB, Kubernetes itself needs about 0.3 GiB, and each restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work. With the models on your own machine, Docker needs at least 3.6 GiB. `make` warns when Docker has less.
 - `git`, `kubectl`, `make`, `curl` and `python3`.
 
 That is all for the demo. You need more only for the tests of the code:
@@ -103,9 +103,7 @@ These addresses work while `make ports` runs.
 | Postgres | `localhost:5432` | User `agno`, password `agno`, database `agno`. |
 | Ollama | `http://localhost:11434` | The API of the model server. |
 
-If another program uses port 18888, `make ports` warns you. Press Ctrl-C and run `make ports ASPIRE_UI_PORT=18898`. If port 7777 is the problem, run `make ports APP_PORT=7778`.
-
-`make ports` also opens ports 5432 (Postgres) and 11434 (Ollama), and it does not warn you when another program already uses them. If you run another Postgres or Ollama on your machine, stop it first: its local clients can reach the demo's one while `make ports` runs. With `host`, keep your Ollama running: `make ports` does not open port 11434 then.
+If another program uses one of these ports, `make ports` warns you and shows the command for another port. For example, if you run your own Postgres on port 5432, press Ctrl-C and run `make ports PG_PORT=5433`. Do not ignore the warning: while `make ports` runs, the local clients of the other program can reach the demo's part. [Endpoints](/agno-playground/reference/endpoints/#when-a-port-is-taken) lists the four settings. With `host`, keep your Ollama running: `make ports` does not open port 11434 then.
 
 With `host`, Ollama must keep its default address, `127.0.0.1`. Then only your machine can reach it. The app in the cluster still finds it through Docker Desktop.
 

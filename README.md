@@ -9,7 +9,7 @@ Design: [docs/design.md](docs/design.md). Terms: [docs/GLOSSARY.md](docs/GLOSSAR
 ## Prerequisites
 
 - Docker Desktop with Kubernetes turned on (context `docker-desktop`).
-- Enough memory for Docker: at least 9.6 GiB. The pods reserve 8.25 GiB, Kubernetes needs about 0.3 GiB, and a restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work. With `make model-server M=host` the pods reserve 2.25 GiB.
+- Enough memory for Docker: at least 9.6 GiB. The pods reserve 8.25 GiB, Kubernetes needs about 0.3 GiB, and a restart of the app needs 1 GiB more for a short time. 11.7 GiB is known to work. With `make model-server M=host` the pods reserve 2.25 GiB, so Docker needs at least 3.6 GiB. `make` warns when Docker has less.
 - `kubectl`, `make`, `curl` and `python3`.
 
 This is enough for the demo. The tests of the code need more: `uv` for `make check` and `make test-branch`, and `uv` and Node.js (22.23.4 or a later 22, or 24.2.0 or later) for `make test-fast`. The site checks in `make test-fast` also need the git tags `m0` to `m8` (`git fetch --tags`).
@@ -112,7 +112,7 @@ The first `make up` downloads container images (Ollama's is 2.5 GB) and about 1.
 | Postgres         | `localhost:5432`         | user `agno`, password `agno`, db `agno`. pgvector on.                                                                                                                                                                                                                                                                                                         |
 | Ollama           | <http://localhost:11434> | Models `qwen3:1.7b`, `gemma3:270m`. With `M=host`: your own Ollama, also without `make ports`.                                                                                                                                                                                                                                                                |
 
-If port 18888 is taken (for example by another Aspire container), `make ports` warns you. Then run `make ports ASPIRE_UI_PORT=18898`. Port 7777 works the same way with `APP_PORT`.
+If port 18888 is taken (for example by another Aspire container), `make ports` warns you. Then run `make ports ASPIRE_UI_PORT=18898`. The other ports work the same way: 7777 with `APP_PORT`, 5432 with `PG_PORT`, and 11434 with `OLLAMA_LOCAL_PORT`.
 
 Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-dashboard:18889`, OTLP HTTP `aspire-dashboard:18890`. With `M=host` there is no `ollama:11434`: the app uses `http://host.docker.internal:11434`.
 

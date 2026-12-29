@@ -330,7 +330,12 @@ def instructions() -> list[str]:
 
 writer = Agent(
     name="Reply Writer",
-    model=Ollama(id="qwen3:1.7b", host="http://localhost:11434", timeout=300),
+    model=Ollama(
+        id="qwen3:1.7b",
+        host="http://localhost:11434",
+        timeout=300,
+        options={"num_ctx": 8192},
+    ),
     instructions=instructions,
     telemetry=False,
 )
@@ -423,7 +428,7 @@ Evaluate a ticker that does not exist:
 make evaluate T=ZZZZQQ
 ```
 
-After a few seconds you should see `unknown ticker, or Yahoo returned no data: ZZZZQQ`. The last line, `Not saved yet: ...`, always appears. You can ignore it here, because there is nothing to approve. Now ask the database what Agno stored:
+After a few seconds you should see `unknown ticker, or Yahoo returned no data: ZZZZQQ`. Then comes `No result to review`, because there is nothing to approve, and `make` ends with an error line of its own. Both are normal here. Now ask the database what Agno stored:
 
 ```bash
 kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c \
