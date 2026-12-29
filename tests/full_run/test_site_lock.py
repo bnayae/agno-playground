@@ -46,3 +46,18 @@ def test_command_inside_the_lock_does_not_wait_for_itself(tmp_path: Path) -> Non
     assert code == 0, output
     assert WAITING not in output
     assert cluster.log() == ["npm run build"]
+
+
+def test_lock_holds_without_descriptor_3(tmp_path: Path) -> None:
+    cluster = site(tmp_path)
+    lock = cluster.root / "scripts" / "site-lock.sh"
+    # The inner one does not know that it runs inside the lock, so it is a second run.
+    code, output = cluster.execute(
+        "bash",
+        "-c",
+        f"{lock} env -u SITE_LOCK_HELD {lock} echo both 3>&-",
+        variables={"DOCS_WAIT_S": "1"},
+    )
+    assert code == 1
+    assert WAITING in output
+    assert "both" not in output

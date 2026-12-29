@@ -90,6 +90,7 @@ def test_evaluate_shows_the_reply_and_the_hint(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("reply", "shown"),
     [
+        ("", "the app sent an empty reply with HTTP status 502"),
         ('{"detail": "unknown ticker, or Yahoo returned no data: ZZZZQQ"}', "unknown ticker"),
         ("Internal Server Error", "Internal Server Error"),
         ('{"run_id": "run-1", "status": "failed"}', '"status": "failed"'),
@@ -100,9 +101,11 @@ def test_evaluate_shows_the_reply_and_the_hint(tmp_path: Path) -> None:
 def test_evaluate_without_a_result_gives_no_hint(tmp_path: Path, reply: str, shown: str) -> None:
     cluster = FakeCluster(tmp_path)
     cluster.write("evaluate-reply", reply)
+    cluster.write("evaluate-code", "502")
     code, output = cluster.make("evaluate", "T=NVDA")
     assert code != 0
     assert shown in output
+    assert "HTTP status 502" in output
     assert output.count(NOTHING) == 1, output
     assert HINT not in output
     assert RUNNING not in output
@@ -128,9 +131,12 @@ def smoke(cluster: FakeCluster, **reply: object) -> str:
     return output
 
 
-def test_smoke_after_a_failed_run_does_not_blame_the_model(tmp_path: Path) -> None:
+@pytest.mark.parametrize("tools", [[], ["price_trend"]])
+def test_smoke_after_a_failed_run_does_not_blame_the_model(
+    tmp_path: Path, tools: list[str]
+) -> None:
     failed = "Server disconnected without sending a response."
-    output = smoke(FakeCluster(tmp_path), status="ERROR", content=failed)
+    output = smoke(FakeCluster(tmp_path), status="ERROR", content=failed, tools=tools)
     assert f"FAIL smoke: the run failed: {failed}" in output
     assert "First look at the memory" in output
     assert "12421" not in output
@@ -142,3 +148,12 @@ def test_smoke_with_an_empty_answer_names_the_bug_of_agno(tmp_path: Path) -> Non
     assert "FAIL smoke: empty answer or no tool call" in output
     assert "Possible agno #12421" in output
     assert "memory" not in output
+
+
+def test_smoke_with_a_tool_call_and_an_answer_passes(tmp_path: Path) -> None:
+    cluster = FakeCluster(tmp_path)
+    reply = {"run_id": "run-1", "status": "COMPLETED", "content": "Up.", "tools": ["price_trend"]}
+    cluster.write("agent-reply", json.dumps(reply))
+    code, output = cluster.make("smoke")
+    assert "PASS smoke" in output
+    assert code == 0

@@ -130,7 +130,7 @@ check_smoke() {
   if python3 -c '
 import json, sys
 d = json.load(sys.stdin)
-ok = bool((d.get("content") or "").strip()) and bool(d.get("tools"))
+ok = d.get("status") != "ERROR" and bool((d.get("content") or "").strip()) and bool(d.get("tools"))
 sys.exit(0 if ok else 1)' <<<"$out" 2>/dev/null; then
     SMOKE_RUN_ID="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])' <<<"$out")"
     pass smoke

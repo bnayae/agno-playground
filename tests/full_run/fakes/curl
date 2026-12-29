@@ -51,4 +51,5 @@ JSON
     ;;
   *) unexpected ;;
 esac
-[[ -z "$format" ]] || printf '%s' "$code"
+# As curl does: \n in the format is a new line.
+[[ -z "$format" ]] || printf '%b' "${format/"%{http_code}"/$code}"

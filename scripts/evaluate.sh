@@ -19,8 +19,11 @@ for _ in $(seq 1 30); do
 done
 
 SECONDS=0
-reply="$("$ROOT/scripts/app-curl.sh" -sS -m "$LIMIT_S" -X POST "localhost:27777/evaluate/$TICKER")"
+# The last line is the HTTP status.
+answer="$("$ROOT/scripts/app-curl.sh" -sS -m "$LIMIT_S" -w '\n%{http_code}' -X POST "localhost:27777/evaluate/$TICKER")"
 code=$?
+status="${answer##*$'\n'}"
+reply="${answer%$'\n'*}"
 if [[ -n "$reply" ]]; then
   # A reply that is not JSON is the text of an error: shown as it is.
   python3 -m json.tool <<<"$reply" 2>/dev/null || printf '%s\n' "$reply"
@@ -40,7 +43,11 @@ sys.exit(0 if waits else 1)' <<<"$reply"; then
 fi
 if [[ "$code" -eq 28 ]]; then
   echo "No result to review: no answer in $LIMIT_S s. The evaluation can still be running in the pod."
+elif [[ "$code" -ne 0 ]]; then
+  echo "No result to review: no answer from the app, see the error above."
+elif [[ -z "$reply" ]]; then
+  echo "No result to review: the app sent an empty reply with HTTP status $status."
 else
-  echo "No result to review: see the error above."
+  echo "No result to review: HTTP status $status, see the reply above."
 fi
 exit 1

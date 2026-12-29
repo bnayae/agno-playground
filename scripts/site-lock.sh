@@ -3,6 +3,7 @@
 # folder waits: make docs, make docs-check and the site checks of make test-fast would disturb each
 # other. Usage: site-lock.sh <command> [<argument>...] 3>&2
 # The notice of a wait goes to file descriptor 3, because test-fast.sh keeps the output of its jobs.
+# Without a descriptor 3 it goes to stderr.
 # DOCS_WAIT_S is the limit of the wait in seconds. Then it ends with code 1 and runs nothing.
 # The system frees the lock when the command ends, also after kill -9. A command that runs inside
 # the lock and calls this script again does not wait: SITE_LOCK_HELD names the lock file. It is
@@ -17,6 +18,10 @@ import fcntl, os, signal, sys, time
 if signal.getsignal(signal.SIGINT) != signal.SIG_IGN:
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+try:
+    os.fstat(3)
+except OSError:
+    os.dup2(2, 3)  # or the lock file would get this number, and close(3) below would free the lock
 limit = int(sys.argv[2])
 lock = os.open(sys.argv[1], os.O_CREAT | os.O_RDWR, 0o600)
 file = os.fstat(lock)
