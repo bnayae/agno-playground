@@ -135,7 +135,18 @@ sys.exit(0 if ok else 1)' <<<"$out" 2>/dev/null; then
     SMOKE_RUN_ID="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])' <<<"$out")"
     pass smoke
   else
-    local hint=""
+    local hint="" error
+    # A run that failed is not an empty answer: most often Ollama was stopped, and another model
+    # does not help then.
+    if error="$(python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+if d["status"] != "ERROR":
+    sys.exit(1)
+print(d.get("content") or "no text")' <<<"$out" 2>/dev/null)"; then
+      fail smoke "the run failed: $(head -c 200 <<<"$error"). First look at the memory: did the Ollama pod restart (make status)? See OOMKilled on the page Troubleshooting."
+      return
+    fi
     # Model hint only when a run came back empty; an HTTP error is a different problem.
     [[ "$out" == *'"run_id"'* ]] && hint=" Possible agno #12421: see README 'Empty answers' to switch to qwen2.5:1.5b."
     fail smoke "empty answer or no tool call: $(head -c 200 <<<"$out").$hint"

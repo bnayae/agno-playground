@@ -1,5 +1,13 @@
 # Changelog
 
+## Small faults of the make targets and the scripts (2026-12-29)
+
+- Breaking: `make evaluate` now ends with an error when no run waits for review, for example after an error of the app or a timeout. It prints `No result to review` in place of `Not saved yet: make review ...`. Before, it always ended with exit code 0. A caller that evaluates in a loop must expect this.
+- `make ports` has two new variables: `PG_PORT` (default 5432) and `OLLAMA_LOCAL_PORT` (default 11434). It now also warns when one of these two ports is in use. A variable with one of these names in your shell now changes the port.
+- `make` now warns when Docker has less than 9.6 GiB, or less than 3.6 GiB when the models run on your machine. Before, the limit was 8 GiB for both. Fix: with Docker off, `scripts/preflight.sh` no longer stops with `mem_gb: unbound variable`.
+- `make docs` and `make docs-check` now need `python3`, and wait for each other and for the site checks of `make test-fast` in the same folder, for at most 5 minutes.
+- `make smoke` no longer blames the model when the run failed. The line is then `FAIL smoke: the run failed: ...`, and it says to look at the memory first.
+
 ## Clearer failures of the full run and the site checks (2026-12-28)
 
 - `make verify` with the models on your own machine now says what it does before it moves them to the cluster: it starts the Ollama pod (6 GiB) and can download 1.9 GB. When this `make up` fails, the run stops with `FAILED` and exit code 1, and puts everything back. Before, it went on with the other parts.

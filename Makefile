@@ -2,6 +2,9 @@ KUBE_CONTEXT ?= docker-desktop
 NS ?= agno-demo
 ASPIRE_UI_PORT ?= 18888
 APP_PORT ?= 7777
+PG_PORT ?= 5432
+# Not OLLAMA_PORT: only the port of make ports, not the one of Ollama on this machine.
+OLLAMA_LOCAL_PORT ?= 11434
 APP_IMAGE ?= localhost:5001/agno-demo-app:dev
 KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
@@ -87,13 +90,7 @@ profile: preflight ## Company Profile for one ticker: make profile T=NVDA
 
 evaluate: preflight ## Evaluate one company with the workflow (2-8 min): make evaluate T=NVDA
 	@test -n "$(T)" || { echo "usage: make evaluate T=<ticker>"; exit 1; }
-	@$(KUBECTL) port-forward svc/app 27777:7777 >/dev/null 2>&1 & pf=$$!; \
-	trap 'kill $$pf 2>/dev/null' EXIT; \
-	for _ in $$(seq 1 30); do curl -s -o /dev/null localhost:27777/health && break; sleep 0.5; done; \
-	start=$$(date +%s); \
-	scripts/app-curl.sh -sS -m 600 -X POST "localhost:27777/evaluate/$(T)" | python3 -m json.tool; \
-	echo "took $$(( $$(date +%s) - start )) s"; \
-	echo "Not saved yet: make review R=<run_id> D=approve (or D=reject)"
+	@scripts/evaluate.sh "$(T)"
 
 review: preflight ## Approve or reject an evaluation: make review R=<run_id> D=approve|reject
 	@test -n "$(R)" -a -n "$(D)" || { echo "usage: make review R=<run_id> D=approve|reject"; exit 1; }
@@ -176,17 +173,21 @@ ports: preflight check-choice ## Port-forward the app, Aspire, Postgres, Ollama 
 	  echo "WARN: port $(APP_PORT) is already in use. Try: make ports APP_PORT=7778"; fi
 	@if lsof -nP -iTCP:$(ASPIRE_UI_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
 	  echo "WARN: port $(ASPIRE_UI_PORT) is already in use (another Aspire?). Try: make ports ASPIRE_UI_PORT=18898"; fi
+	@if lsof -nP -iTCP:$(PG_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
+	  echo "WARN: port $(PG_PORT) is already in use (another Postgres?). Try: make ports PG_PORT=5433"; fi
+	@if [ "$$(scripts/model-server.sh show)" = cluster ] && lsof -nP -iTCP:$(OLLAMA_LOCAL_PORT) -sTCP:LISTEN >/dev/null 2>&1; then \
+	  echo "WARN: port $(OLLAMA_LOCAL_PORT) is already in use (your own Ollama?). Try: make ports OLLAMA_LOCAL_PORT=11435"; fi
 	@echo "App         http://localhost:$(APP_PORT)  (connect os.agno.com to it)"
 	@echo "Aspire UI   http://localhost:$(ASPIRE_UI_PORT)"
-	@echo "Postgres    localhost:5432 (agno/agno, db agno)"
+	@echo "Postgres    localhost:$(PG_PORT) (agno/agno, db agno)"
 	@server=$$(scripts/model-server.sh show) || exit 1; \
 	if [ "$$server" = host ]; then echo "Ollama      http://localhost:11434 (on this machine)"; \
-	else echo "Ollama      http://localhost:11434"; fi; \
+	else echo "Ollama      http://localhost:$(OLLAMA_LOCAL_PORT)"; fi; \
 	trap 'kill 0' INT TERM; \
 	$(KUBECTL) port-forward svc/app $(APP_PORT):7777 & \
 	$(KUBECTL) port-forward svc/aspire-dashboard $(ASPIRE_UI_PORT):18888 & \
-	$(KUBECTL) port-forward svc/postgres 5432:5432 & \
-	if [ "$$server" = cluster ]; then $(KUBECTL) port-forward svc/ollama 11434:11434; fi & \
+	$(KUBECTL) port-forward svc/postgres $(PG_PORT):5432 & \
+	if [ "$$server" = cluster ]; then $(KUBECTL) port-forward svc/ollama $(OLLAMA_LOCAL_PORT):11434; fi & \
 	wait
 
 logs: preflight ## Follow logs: make logs C=<deployment-or-job>
