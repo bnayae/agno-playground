@@ -25,7 +25,7 @@ test-branch: ## Two live evaluations of the app in this folder, on qwen3:1.7b, w
 	@scripts/verify-chain.sh local
 
 docs: ## Build the learning site into site/dist
-	@cd site && { test -d node_modules || npm ci; } && npm run build
+	@scripts/site-lock.sh sh -c 'cd site && { test -d node_modules || npm ci; } && npm run build' 3>&2
 
 docs-dev: ## Serve the learning site locally (Ctrl-C stops)
 	@cd site && { test -d node_modules || npm ci; } && npm run dev
@@ -34,7 +34,7 @@ docs-videos: ## Copy the built lesson videos into the site
 	@scripts/site-videos.sh
 
 docs-check: ## Check the site: types, tests, samples, capability map, pages, videos, links
-	@scripts/check-docs.sh all map_complete pages_strict
+	@scripts/site-lock.sh scripts/check-docs.sh all map_complete pages_strict 3>&2
 
 # Stops unless L names a folder under videos/ that has a script.
 video_lesson = { printf "%s" "$(L)" | grep -Eqx "[a-z0-9]+" && test -f "videos/$(L)/script.md"; } || { echo "usage: make $@ L=<lesson>  (a folder under videos/ with a script.md)"; exit 1; }
