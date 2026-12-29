@@ -60,7 +60,8 @@ sql() {
     "select count(*) from ai.agno_spans "*"Feedback Digest (market)%'"*) echo 0 ;;
     "select count(*) from ai.agno_spans "*"'Market_Analyst.run'"*) count '"Market Analyst"' <members ;;
     "select count(*) from ai.agno_spans "*) echo 1 ;;
-    "select substring("*) echo "Feedback Digest (market): avg 2.0" ;;
+    # With the dot: the copies for recall are in the same prompt, and they are not the digest.
+    "select substring("*"-same.%'"*) echo "Feedback Digest (market): avg 2.0" ;;
     "select 'found: '"*) echo "found: a note" ;;
     *) unexpected "psql $1" ;;
   esac
