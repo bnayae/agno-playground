@@ -246,7 +246,7 @@ The last line of `make verify` starts with `FAILED chain after`, so all the othe
 
 **Cause:** Read the `FAIL` lines of the part `chain`. These texts mean that the model decided otherwise. They are not a fault in the code:
 
-- `FAIL recall: the Classifier gave NVDA '…' and AMD '…'. Recall needs one sector`. This happened in 4 of our 9 live runs.
+- `FAIL recall: the Classifier gave NVDA '…' and AMD '…'. Recall needs one sector`. This happened in 8 of our 13 live runs, so you may need more than one repeat.
 - `evaluation 1 has no market score, so there is no market note`, on several lines.
 - `the Leader did not ask the Market Analyst`, after `FAIL digest_in_trace` or `FAIL learning_in_trace`.
 

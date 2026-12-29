@@ -9,7 +9,7 @@
 
 ## One shared chain for the full run (2026-12-28)
 
-- `make verify` now runs the new `scripts/verify-all.sh`. M3 to M8 share three evaluations, where they needed eight before. The other checks of M0, M1, M2, M5, M6 and M7 run as before. The run takes about 40 minutes.
+- `make verify` now runs the new `scripts/verify-all.sh`. M3 to M8 share three evaluations, where they needed eight before. The other checks of M0, M1, M2, M5, M6 and M7 run as before. The run took 14.5 minutes in our test. A busy machine needs longer.
 - Breaking: a failed part no longer stops `make verify`. All parts run, and the last line starts with `PASSED` or `FAILED` and shows the seconds of each part. A caller that reads the output must look at this line.
 - Breaking: `make verify` now runs on `qwen3:1.7b`, and always with the models in the cluster, also after `make model-server M=host`. When the app has another model or another feedback mode than `digest` before a part, the run stops with exit code 2. Before, it used the model of `deploy/base/app.yaml`.
 - Exit codes of `scripts/verify-all.sh`: 0 passed, 1 failed, 2 wrong model or feedback mode, 128 + the signal after a signal. `make` turns 1 into 2, so a program that needs the code must call the script.

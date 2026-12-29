@@ -62,7 +62,7 @@ help: ## List targets
 preflight: ## Refuse any cluster but docker-desktop; warn on low Docker RAM
 	@scripts/preflight.sh $(KUBE_CONTEXT) $(NS)
 
-verify: ## All M0-M8 checks in the cluster on qwen3:1.7b, with three shared live evaluations (about 40 min)
+verify: ## All M0-M8 checks in the cluster on qwen3:1.7b, with three shared live evaluations (about 15 min)
 	@scripts/verify-all.sh
 
 image: preflight ## Build the app image and push it to the local registry

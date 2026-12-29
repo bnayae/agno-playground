@@ -256,7 +256,7 @@ run_part() {
   return "$rc"
 }
 
-echo "Full run, pid $$. It takes about 40 minutes."
+echo "Full run, pid $$. It takes about 15 minutes, and longer on a busy machine."
 LOAD_START="$(load)"
 if ! take_live_lock; then
   finish 1 "no lock"

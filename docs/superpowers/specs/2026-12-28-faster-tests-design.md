@@ -56,6 +56,15 @@ model on the CPU. The owner wants to waste less time on tests and still trust th
 
 The limits are targets, not measurements, except where this text says "measured". The plan starts by measuring them.
 
+Measured on 2026-12-28 and 2026-12-29, on a Mac with 10 cores and 11.7 GiB for Docker:
+
+| Command | Time | Note |
+| --- | --- | --- |
+| `make test-fast` | 39 to 59 s | |
+| `make test-branch`, models in the pod | 267 to 362 s | one run took 740 s, because the Mac slept |
+| `make test-branch`, models on the GPU | 78 s | one run |
+| `make verify` | 872 s | m0 62, m1 40, m2 17, chain 502, m5 2, m6 10, m7 207 |
+
 ### Fast
 
 Three jobs run at the same time: `make check`, `scripts/check-docs.sh all`, and the new wiring

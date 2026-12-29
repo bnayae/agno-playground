@@ -18,13 +18,13 @@ Every `make` target and every script in `scripts/` refuses any kube context exce
 
 ```bash
 make up       # build the app image; deploy Postgres, Ollama (+ models), Aspire, app; wait
-make verify   # run the M0 to M8 checks (about 40 min: real model runs). The last line says PASSED or FAILED, see below
+make verify   # run the M0 to M8 checks (about 15 min: real model runs). The last line says PASSED or FAILED, see below
 make ports    # port-forward to localhost; Ctrl-C stops
 ```
 
 ### When `make verify` says `FAILED chain`
 
-The model alone can cause this, with no fault in the code. In 4 of our 9 live runs, the Classifier gave NVDA and AMD different sectors. Look at the `FAIL` lines of the part `chain`. These texts come from the model:
+The model alone can cause this, with no fault in the code. In 8 of our 13 live runs, the Classifier gave NVDA and AMD different sectors. Look at the `FAIL` lines of the part `chain`. These texts come from the model:
 
 - `Recall needs one sector`
 - `evaluation 1 has no market score`
@@ -120,7 +120,7 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 | Target                             | What it does                                                                                      |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `make up`                          | Deploy everything and wait. Safe to run again.                                                    |
-| `make verify`                      | All M0–M8 checks in the cluster on `qwen3:1.7b`, with three live evaluations. About 40 min.       |
+| `make verify`                      | All M0–M8 checks in the cluster on `qwen3:1.7b`, with three live evaluations. About 15 min.       |
 | `make app`                         | Build and push the app image, restart the app.                                                    |
 | `make smoke`                       | One real Market Analyst run through the cluster.                                                  |
 | `make profile T=NVDA`              | Company Profile for one ticker.                                                                   |
