@@ -229,3 +229,33 @@ Only when the pages, the videos and Tasks 0 to 6 are done.
 - [ ] **Step 3:** When a part fails: find the cause first (`check-test-env`), then repeat only that part.
 - [ ] **Step 4:** Write the measured times into the spec, the README and `reference/make-targets`. Commit: `docs: measured times of the test levels`.
 - [ ] **Step 5:** Final review of the whole branch by a fresh reviewer. Pushing needs the owner's yes.
+
+### Task 8: Recall check for every sector
+
+Added on 2026-12-29 after the full run. The spec's part "Recall does not depend on the Classifier" is the authority.
+
+**Files:**
+- Modify: `scripts/verify-chain.sh`
+- Test: `tests/full_run/test_verify_chain.py`, `tests/full_run/fakes/kubectl`
+- Modify: `README.md`, `site/src/content/docs/reference/troubleshooting.mdx`, the make-targets page, and every other text that describes the old rule of the chain
+
+**Interfaces:**
+- `$WORD`, `$NOTE` (`$WORD-same`) and `$OTHER` (`$WORD-other`) stay the short tokens for LIKE patterns.
+- Sent text of both notes: token + `. Find recent news, the price trend and public opinion about Advanced Micro Devices, Inc.` `check_feedback` compares the whole text; `check_learning` and the trace checks use the token.
+- In `ai.feedback_notes`, the row of a sector holds `$NOTE-<slug>` in place of `$NOTE`. The slug is the sector with `-` for each space.
+- The sectors come from `SECTORS` in `src/agno_demo/profile.py`. No second list in bash.
+
+- [ ] **Step 1: Failing tests** in `test_verify_chain.py`. Replace the two tests with different sectors:
+  - `cluster, two sectors` (`technology`, `healthcare`): `PASS recall`, last line `PASSED after `, code 0
+  - `local, two sectors`: the same
+  - a copy for another sector is in a prompt: `FAIL recall`, last line `FAILED recall, after `, code 1
+  - the moved note is in a prompt: `FAIL recall`
+  - no copy in a prompt: `FAIL recall`
+  - the number of stored copies is wrong: `FAIL recall`
+  - a choice of the model (no `market` score, or the Market Analyst not asked) still gives code 3 in `local` and code 1 in `cluster`. The old tests covered these codes with the sectors.
+- [ ] **Step 2: Run them.** `uv run pytest tests/full_run -q`. Expected: the new ones fail.
+- [ ] **Step 3: Store the copies** in `first_evaluation`, next to the move of `$OTHER`, before evaluation 2. The row that the app wrote must have the sector of evaluation 1, and becomes the copy for that sector. Every other sector gets one new row with the same vector and its own `id`, `name`, `content_hash` and `meta_data`. Judge at once: exactly one row for each sector, else `FAIL recall`.
+- [ ] **Step 4: Change `check_recall`.** Fail when `$OTHER`, or a copy for a sector other than that of evaluation 2, is in any `<references>` of that run. Pass when the copy for its sector is in at least one Analyst model call. Print both sectors and the number of calls. Remove `Recall needs one sector`. When the sector of evaluation 2 is not in `SECTORS`, say so in the `FAIL`.
+- [ ] **Step 5: Try the SQL on a real Postgres.** The fakes do not run SQL. Use a new test database as `make test-branch` does, never the demo tables. Show: 12 rows, the right marks, `delete_own_notes` removes all, and the check fails for spans made by a filter that does not work.
+- [ ] **Step 6: Pages.** Remove the sectors as a reason for `FAILED chain`, and the count 8 of 13 as a current fact. Keep the other two reasons. `scripts/verify-m5.sh` and its text on the pages keep the old rule: say clearly that only this script has it.
+- [ ] **Step 7: Check and commit.** `uv run pytest tests/full_run -q`, `shellcheck scripts/*.sh`, `make check`, `make docs-check`, `make test-fast`. Commit only named files.

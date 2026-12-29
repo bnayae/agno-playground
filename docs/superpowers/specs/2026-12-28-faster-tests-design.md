@@ -107,9 +107,11 @@ One command starts the app of the branch on this machine and runs two evaluation
 
 1. **NVDA:** valid Scorecard, at least one Analyst called, session stored, steps in the trace.
    The run pauses, is approved, and is saved. A second approval gives 409. Then the script saves
-   two market notes, and moves one of them to another sector.
-2. **AMD:** the first note is in the Market Analyst's digest and in the `<references>` of at least
-   one Analyst. The moved note is in no `<references>`.
+   two market notes. It stores a marked copy of the first note under every sector, and moves the
+   second one to a sector that does not exist.
+2. **AMD:** the first note is in the Market Analyst's digest. The copy for the sector of this run is
+   in the `<references>` of at least one Analyst. No copy for another sector, and not the moved
+   note, is in any `<references>`.
 
 Before the first evaluation the script calls `/profile` once, because the first Classifier call
 after a start often times out.
@@ -131,10 +133,21 @@ An evaluation usually took 2 to 4 minutes on `qwen3:1.7b` (measured on 2026-12-2
 "not finished", not a failure of the code. The script prints the load average at the start and at
 the end, so the reader can tell the two apart.
 
-**Known variation.** Recall needs both companies in one sector. The note needs a `market` score in
-evaluation 1, and the digest check needs the Market Analyst in evaluation 2. The model decides all three. When it decides otherwise, the check prints
+**Known variation.** The note needs a `market` score in evaluation 1, and the digest check needs the
+Market Analyst in evaluation 2. The model decides both. When it decides otherwise, the check prints
 `NOT RUN <name>: <reason>`, not `FAIL`, because the wiring tests already prove the logic. The full
 run keeps today's rule and prints `FAIL`.
+
+**Recall does not depend on the Classifier** (changed on 2026-12-29, approved by the owner). The
+first version needed NVDA and AMD in one sector. In 8 of 13 live runs the Classifier gave them
+different ones, and the full run failed with no fault in the code. Now the note is there for every
+sector, so the check works for each choice of the Classifier. Two details keep it honest:
+
+- Each copy names its sector in its text. Recall returns only three notes, so three equal copies
+  could hide a filter that does not work. A copy for another sector in a prompt is a `FAIL`.
+- The text of both notes is close to the tasks of the Analysts. The four notes of a reader in
+  `technology` kept a short test note out of the three nearest in 9 of 45 simulated runs. With the
+  longer text it was among them in 45 of 45.
 
 ### Full
 
