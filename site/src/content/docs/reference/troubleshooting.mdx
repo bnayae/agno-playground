@@ -332,20 +332,20 @@ If Postgres says `is being accessed by other users`, a test still uses it.
 
 ```bash
 kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c "
-  select 'feedback' as place, note as text from public.feedback where note like 'verify-chain-%'
+  select 'feedback' as place, note as text from public.feedback where note ~ '^verify-chain-[a-z0-9]{10}-(same|other)'
   union all
-  select 'feedback_notes', content from ai.feedback_notes where content like '%: verify-chain-%'
+  select 'feedback_notes', content from ai.feedback_notes where content ~ '^[a-z]+ note on [^ ]+: verify-chain-[a-z0-9]{10}-(same|other)'
   union all
-  select 'feedback_learnings', content from ai.feedback_learnings where content like '%: verify-chain-%'"
+  select 'feedback_learnings', content from ai.feedback_learnings where content ~ 'analysis of [^ ]+: verify-chain-[a-z0-9]{10}-(same|other)'"
 ```
 
-One note can be on many rows, because the test stores a copy for each sector. Your own notes are not in the list, unless they start with `verify-chain-` too. This command deletes what the list shows, in all three tables:
+One note can be on many rows, because the test stores a copy for each sector. The commands look for the exact form of the notes of the test. So your own notes are not in the list, also when one of them mentions such a name. This command deletes what the list shows, in all three tables:
 
 ```bash
 kubectl --context docker-desktop -n agno-demo exec deploy/postgres -- psql -U agno -d agno -c "
-  delete from public.feedback where note like 'verify-chain-%';
-  delete from ai.feedback_notes where content like '%: verify-chain-%';
-  delete from ai.feedback_learnings where content like '%: verify-chain-%'"
+  delete from public.feedback where note ~ '^verify-chain-[a-z0-9]{10}-(same|other)';
+  delete from ai.feedback_notes where content ~ '^[a-z]+ note on [^ ]+: verify-chain-[a-z0-9]{10}-(same|other)';
+  delete from ai.feedback_learnings where content ~ 'analysis of [^ ]+: verify-chain-[a-z0-9]{10}-(same|other)'"
 ```
 
 Run the first command again. It should now show `(0 rows)`.
