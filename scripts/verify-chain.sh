@@ -43,6 +43,21 @@ if ! SERVER="$("$ROOT/scripts/model-server.sh" show)"; then
   echo "FAILED setup: no valid model server. No check ran." >&2
   exit 1
 fi
+# The sectors of the Classifier: their number, and the list as JSON. Not with an import: the full
+# run does not need the packages of the app. The names go into SQL, so other letters are an error.
+if ! sectors="$(python3 -c '
+import ast, json, re, sys
+[value] = [node.value for node in ast.parse(open(sys.argv[1]).read()).body
+           if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "SECTORS"]
+names = ast.literal_eval(value)
+if not names or len(set(names)) != len(names) or not all(re.fullmatch("[a-z]+( [a-z]+)*", n) for n in names):
+    sys.exit(f"unexpected names: {names}")
+print(len(names))
+print(json.dumps(names))' "$ROOT/src/agno_demo/profile.py")"; then
+  echo "FAILED setup: cannot read SECTORS in src/agno_demo/profile.py. No check ran." >&2
+  exit 1
+fi
+{ read -r SECTOR_COUNT && read -r SECTORS; } <<<"$sectors"
 KUBECTL=(kubectl --context "$KUBE_CONTEXT" -n "$NS")
 # shellcheck source=scripts/test-env.sh
 source "$ROOT/scripts/test-env.sh"
@@ -73,6 +88,9 @@ FINISHED=""
 WORD="verify-chain-$(head -c 1000 /dev/urandom | LC_ALL=C tr -dc 'a-z0-9' | cut -c 1-10)"
 NOTE="$WORD-same"
 OTHER="$WORD-other"
+# The rest of both notes. It is close to the tasks of the Analysts, so recall finds our note also
+# when a reader has notes of their own in the same sector. The dot ends the name of the note.
+ABOUT=". Find recent news, the price trend and public opinion about Advanced Micro Devices, Inc."
 
 load() { uptime | sed 's/.*averages*: *//'; }
 # Nothing is left after a step was cut off, also when the clock shows a last second.
@@ -579,12 +597,12 @@ rate_market() {
 check_feedback() {
   local run_id="$1"
   WRONG=""
-  rate_market "$run_id" "$NOTE"
+  rate_market "$run_id" "$NOTE$ABOUT"
   expect "first note" 200 "$CODE"
-  rate_market "$run_id" "$OTHER"
+  rate_market "$run_id" "$OTHER$ABOUT"
   expect "second note" 200 "$CODE"
   sql "select count(distinct note) || ' notes in ' || count(*) || ' rows' from public.feedback
-    where run_id = '$run_id' and dimension = 'market' and rating = 2 and note in ('$NOTE', '$OTHER')"
+    where run_id = '$run_id' and dimension = 'market' and rating = 2 and note in ('$NOTE$ABOUT', '$OTHER$ABOUT')"
   expect "feedback table" "2 notes in 2 rows" "$OUT"
   conclude feedback "run $run_id"
 }
@@ -597,7 +615,8 @@ check_learning() {
 }
 
 # From m4: the note is in the prompt of the Market Analyst's own model call. The Leader carries
-# every digest too, so only a model span under Market_Analyst.run counts.
+# every digest too, so only a model span under Market_Analyst.run counts. The dot after the name
+# leaves out the copies for recall: they are in the same prompt.
 check_digest_in_trace() {
   local run_id="$1" members="$2" asked
   sql "select count(*) from ai.agno_spans s join ai.agno_traces t on s.trace_id = t.trace_id
@@ -617,7 +636,7 @@ check_digest_in_trace() {
     join ai.agno_spans a on m.parent_span_id = a.span_id
     join ai.agno_traces t on m.trace_id = t.trace_id
     where t.run_id = '$run_id' and a.name = 'Market_Analyst.run' and m.name = 'Ollama.invoke'
-      and m.attributes->>'input.value' like '%$NOTE%'
+      and m.attributes->>'input.value' like '%$NOTE.%'
     limit 1"
   if [[ "$OUT" == "Feedback Digest (market)"* ]]; then
     echo "  digest: $OUT"
@@ -627,17 +646,45 @@ check_digest_in_trace() {
   fi
 }
 
-# From m5: the note reaches an Analyst for another company of the same sector, and the note of
-# another sector reaches nobody. Only the <references> block is recall.
-check_recall() {
-  local run1="$1" run2="$2" sector1 sector2 seen
-  local refs="substring(m.attributes->>'input.value' from '<references>.*</references>')"
-  sql "select count(*) from ai.agno_spans m join ai.agno_traces t on m.trace_id = t.trace_id
-    where t.run_id = '$run2' and $refs like '%$OTHER%'"
-  if [[ "$OUT" != 0 ]]; then
-    failed recall "run $run2: spans with other-sector note '$OUT'"
-    return
+# store_copies <run id>: puts the first note under every sector, so recall can be checked for each
+# choice of the Classifier. Each copy names its sector: recall returns only three notes, and equal
+# copies would hide a filter that does not work. The row of the app becomes the copy for the sector
+# of evaluation 1, but only when the app gave it this sector. Fails recall when a copy is not right.
+store_copies() {
+  local expected="$SECTOR_COUNT right copies in $SECTOR_COUNT rows"
+  # Postgres can still store the copies when the call was cut off.
+  NOTE_OPEN=1
+  # One call is one transaction.
+  if sql "update ai.feedback_notes n
+      set content = replace(n.content, '$NOTE.', '$NOTE-' || replace(e.sector, ' ', '-') || '.')
+      from public.evaluations e
+      where e.run_id = '$1' and n.content like '%$NOTE.%' and n.meta_data->>'sector' = e.sector;
+    insert into ai.feedback_notes
+      (id, name, content_hash, meta_data, content, embedding, filters, usage, content_id, user_id)
+      select md5(c.note_id), c.note_id, c.note_id,
+        n.meta_data || jsonb_build_object('sector', c.sector, 'note_id', c.note_id),
+        regexp_replace(n.content, '$NOTE-[a-z-]*', '$NOTE-' || replace(c.sector, ' ', '-')),
+        n.embedding, n.filters, n.usage, n.content_id, n.user_id
+      from ai.feedback_notes n
+      cross join (select sector, md5('$NOTE' || sector) as note_id
+        from jsonb_array_elements_text('$SECTORS') sector) c
+      where n.content like '%$NOTE-%' and c.sector <> n.meta_data->>'sector';
+    select count(*) filter (where copies = 1) || ' right copies in ' ||
+      (select count(*) from ai.feedback_notes where content like '%$NOTE%') || ' rows'
+      from (select count(n.id) as copies from jsonb_array_elements_text('$SECTORS') sector
+        left join ai.feedback_notes n on n.meta_data->>'sector' = sector
+          and n.content like '%$NOTE-' || replace(sector, ' ', '-') || '.%'
+        group by sector) s"; then
+    NOTE_OPEN=""
   fi
+  [[ "$OUT" == "$expected" ]] || failed recall "copies of the first note '$OUT' (expected $expected)"
+}
+
+# From m5: the note reaches an Analyst for another company, as the copy for the sector of that run.
+# The copies for other sectors and the moved note reach nobody. Only the <references> block counts.
+check_recall() {
+  local run1="$1" run2="$2" sector1 sector2 copy
+  local refs="substring(m.attributes->>'input.value' from '<references>.*</references>')"
   if ! sql "select sector from public.evaluations where run_id = '$run1'" || [[ -z "$OUT" ]]; then
     failed recall "no sector for run $run1: '$OUT'"
     return
@@ -648,21 +695,28 @@ check_recall() {
     return
   fi
   sector2="$OUT"
-  if [[ "$sector1" != "$sector2" ]]; then
-    model_choice recall "the Classifier gave $FIRST '$sector1' and $SECOND '$sector2'. Recall needs one sector"
+  if [[ "$SECTORS" != *"\"$sector2\""* ]]; then
+    fail recall "run $run2: the Classifier gave $SECOND '$sector2', which is not in SECTORS (src/agno_demo/profile.py)"
+    return
+  fi
+  copy="$NOTE-${sector2// /-}."
+  sql "select count(*) from ai.agno_spans m join ai.agno_traces t on m.trace_id = t.trace_id
+    where t.run_id = '$run2'
+      and (replace($refs, '$copy', '') like '%$NOTE%' or $refs like '%$OTHER%')"
+  if [[ "$OUT" != 0 ]]; then
+    failed recall "run $run2 ($sector2): spans with a note that is not for this sector: '$OUT'"
     return
   fi
   sql "select count(*) from ai.agno_spans m
     join ai.agno_spans a on m.parent_span_id = a.span_id
     join ai.agno_traces t on m.trace_id = t.trace_id
     where t.run_id = '$run2' and a.name like '%\_Analyst.run' and m.name = 'Ollama.invoke'
-      and $refs like '%$NOTE%'"
-  seen="$OUT"
-  if [[ "$seen" =~ ^[0-9]+$ ]] && ((seen >= 1)); then
-    echo "  sector $sector1: the note on $FIRST reached $seen Analyst model call(s) for $SECOND"
+      and $refs like '%$copy%'"
+  if [[ "$OUT" =~ ^[1-9][0-9]*$ ]]; then
+    echo "  sectors: $FIRST '$sector1', $SECOND '$sector2'. The note reached $OUT Analyst model call(s)"
     pass recall
   else
-    failed recall "run $run2 ($sector2): Analyst spans with the note '$seen'"
+    failed recall "run $run2 ($sector2): Analyst model calls with the copy for this sector: '$OUT'"
   fi
 }
 
@@ -770,6 +824,7 @@ sys.exit(0 if any(d["dimension"] == "market" for d in dimensions) else 1)' "$eva
   if [[ "$OUT" != 1 ]]; then
     failed recall "vector rows of the second note '$OUT' (expected 1) $(grep -o 'Saved, but[^<]*' "$TMP/feedback")"
   fi
+  reported recall || store_copies "$run1"
   [[ -z "$OVER" ]]
 }
 

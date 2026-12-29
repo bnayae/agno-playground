@@ -462,7 +462,7 @@ scripts/verify-m5.sh all
 
 The script makes two evaluations and approves both, so it takes about twice as long as `make evaluate`. You should see two lines that start with `PASS`: `models` and `recall`. It writes notes of its own and deletes them at the end. Your notes stay.
 
-The check `recall` needs the same sector for NVDA and AMD, so it can fail although nothing is broken: see `FAIL recall` in "If it fails".
+The check `recall` needs the same sector for NVDA and AMD, so it can fail although nothing is broken: see `FAIL recall` in "If it fails". Only this script has this rule. `make verify` checks Recall for every sector.
 
 <Aside type="caution">
 Some parts of this page were not done by hand on the test machine. Nobody clicked in the feedback form: a script sent the same form fields to the same address. Two `kubectl port-forward` commands took the place of `make feedback` and `make ports`, with another port for Aspire. The model call in Aspire was opened by its address, not with a click, and the icon that opens a long value was not clicked.

@@ -220,11 +220,11 @@ If it is `qwen3:0.6b`, [switch to the larger model](/agno-playground/lessons/3-t
 
 ### `recall needs one sector`
 
-`scripts/verify-m5.sh` prints `classifier gave NVDA '…' vs AMD '…'; recall needs one sector`. `make verify` and `make test-branch` print `the Classifier gave NVDA '…' and AMD '…'. Recall needs one sector`. In your own runs, the symptom is a missing `<references>` block.
+`scripts/verify-m5.sh` prints `classifier gave NVDA '…' vs AMD '…'; recall needs one sector`. Only this script needs the same sector for both companies. `make verify` and `make test-branch` store their note under every sector, so they never print this. In your own runs, the symptom is a missing `<references>` block.
 
 **Cause:** Recall finds only notes of the same sector. The Classifier is a very small model, and it gave the two companies different sectors.
 
-**Fix:** Run the script or the evaluation again. After `make verify`, repeat only the [chain](#failed-chain). You cannot set the sector by hand. [Lesson 5](/agno-playground/lessons/5-knowledge/#the-filter-decides-which-notes-count) explains the filter.
+**Fix:** Run the script or the evaluation again. You cannot set the sector by hand. [Lesson 5](/agno-playground/lessons/5-knowledge/#the-filter-decides-which-notes-count) explains the filter.
 
 ### `team run failed` or `scorecard writer failed`
 
@@ -246,7 +246,6 @@ The last line of `make verify` starts with `FAILED chain after`, so all the othe
 
 **Cause:** Read the `FAIL` lines of the part `chain`. These texts mean that the model decided otherwise. They are not a fault in the code:
 
-- `FAIL recall: the Classifier gave NVDA '…' and AMD '…'. Recall needs one sector`. This happened in 8 of our 13 live runs, so you may need more than one repeat.
 - `evaluation 1 has no market score, so there is no market note`, on several lines.
 - `the Leader did not ask the Market Analyst`, after `FAIL digest_in_trace` or `FAIL learning_in_trace`.
 

@@ -24,9 +24,8 @@ make ports    # port-forward to localhost; Ctrl-C stops
 
 ### When `make verify` says `FAILED chain`
 
-The model alone can cause this, with no fault in the code. In 8 of our 13 live runs, the Classifier gave NVDA and AMD different sectors. Look at the `FAIL` lines of the part `chain`. These texts come from the model:
+The model alone can cause this, with no fault in the code. Look at the `FAIL` lines of the part `chain`. These texts come from the model:
 
-- `Recall needs one sector`
 - `evaluation 1 has no market score`
 - `the Leader did not ask the Market Analyst`
 

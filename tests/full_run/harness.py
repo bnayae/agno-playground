@@ -15,6 +15,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from agno_demo.profile import SECTORS
+
 REPO = Path(__file__).parents[2]
 FAKES = Path(__file__).parent / "fakes"
 CLUSTER = "http://ollama:11434"
@@ -62,10 +64,15 @@ class FakeCluster:
         (self._bin / "python3").symlink_to(Path(sys.executable).resolve())
         for script in (REPO / "scripts").glob("*.sh"):
             (self.root / "scripts" / script.name).symlink_to(script)
+        # verify-chain.sh reads the sectors from the code of the app.
+        (self.root / "src").symlink_to(REPO / "src")
         self.write("log", "")
         self.write("refuse", "")
         self.write("sector1", "technology\n")
         self.write("sector2", "technology\n")
+        self.write("members", '["Market Analyst"]\n')
+        self.write("dimension", "market\n")
+        self.write("copies", f"{len(SECTORS)} right copies in {len(SECTORS)} rows\n")
 
     def fake_parts(self) -> None:
         """Puts stubs in the place of the parts of verify-all.sh."""

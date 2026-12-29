@@ -21,6 +21,19 @@ if grep -qF -f refuse <<<"$*"; then
   exit 1
 fi
 
+# grep -c, but 0 lines are an answer too, not an error.
+count() { grep -c "$@" || true; }
+# The notes in the <references> of evaluation 2, one on each line, without the word of the run.
+# Without the file `recalled`, recall works: only the copy for the sector of evaluation 2.
+recalled() {
+  if [[ -f recalled ]]; then grep . recalled || true; else echo "same-$(tr ' ' '-' <sector2)"; fi
+}
+# own_copy <query>: the copy that the query names. The dot ends its name.
+own_copy() {
+  local rest="${1#*-same-}"
+  echo "same-${rest%%.*}"
+}
+
 # The answers of Postgres. The order counts: the first pattern that fits wins.
 sql() {
   case "$1" in
@@ -29,6 +42,7 @@ sql() {
     "drop database if exists "*) echo "$1" >>log ;;
     "delete from public.feedback "*) echo "delete notes" >>log ;;
     "with moved as "*) echo 1 ;;
+    "update ai.feedback_notes "*" right copies in "*) cat copies ;;
     "select sector from public.evaluations where run_id = 'run-1'") cat sector1 ;;
     "select sector from public.evaluations where run_id = 'run-2'") cat sector2 ;;
     "select count(*) from public.evaluations where run_id = "*)
@@ -39,9 +53,12 @@ sql() {
     "select count(distinct s.name) from ai.agno_spans"*) echo 3 ;;
     "select count(distinct note) "*) echo "2 notes in 2 rows" ;;
     "select count(*) filter "*) echo "1 and 1" ;;
-    # The note of another sector, and the digest in the mode learning, are in no prompt.
-    "select count(*) from ai.agno_spans "*"-other%'"*) echo 0 ;;
+    # Recall: first the notes that are not for this sector, then the copy for this sector.
+    "select count(*) from ai.agno_spans "*"replace("*"<references>"*) recalled | count -vxF "$(own_copy "$1")" ;;
+    "select count(*) from ai.agno_spans "*"<references>"*) recalled | count -xF "$(own_copy "$1")" ;;
+    # The digest in the mode learning is in no prompt.
     "select count(*) from ai.agno_spans "*"Feedback Digest (market)%'"*) echo 0 ;;
+    "select count(*) from ai.agno_spans "*"'Market_Analyst.run'"*) count '"Market Analyst"' <members ;;
     "select count(*) from ai.agno_spans "*) echo 1 ;;
     "select substring("*) echo "Feedback Digest (market): avg 2.0" ;;
     "select 'found: '"*) echo "found: a note" ;;

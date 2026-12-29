@@ -28,9 +28,9 @@ case "$method $path" in
     run="run-$(grep -c '^evaluate ' log)"
     cat >"$file" <<JSON
 {"run_id": "$run", "status": "paused", "team_session_id": "session-$run",
- "members_called": ["Market Analyst"],
+ "members_called": $(cat members),
  "scorecard": {"verdict": "Neutral", "confidence": 0.5,
-               "dimensions": [{"dimension": "market", "score": 3}]}}
+               "dimensions": [{"dimension": "$(cat dimension)", "score": 3}]}}
 JSON
     ;;
   "POST /review/"*)

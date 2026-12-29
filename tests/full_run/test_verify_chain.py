@@ -15,14 +15,48 @@ def _scenario(mode: str, **files: str) -> Scenario:
     )
 
 
+MODES = ("cluster", "local")
+NEWS_ONLY = '["News Analyst"]'
+# Faults of recall. In each one, evaluation 2 is in the sector healthcare.
+BROKEN = {
+    "copy for another sector": {
+        "sector2": "healthcare",
+        "recalled": "same-healthcare\nsame-technology",
+    },
+    "moved note": {"sector2": "healthcare", "recalled": "same-healthcare\nother"},
+    "no copy": {"sector2": "healthcare", "recalled": ""},
+    "wrong number of copies": {
+        "sector2": "healthcare",
+        "copies": "11 right copies in 11 rows",
+    },
+    "unknown sector": {"sector2": "space travel"},
+}
+REASONS = {
+    "copy for another sector": "spans with a note that is not for this sector: '1'",
+    "moved note": "spans with a note that is not for this sector: '1'",
+    "no copy": "Analyst model calls with the copy for this sector: '0'",
+    "wrong number of copies": "'11 right copies in 11 rows' (expected 12 right copies in 12 rows)",
+    "unknown sector": "'space travel', which is not in SECTORS",
+}
+
 SCENARIOS = {
     "cluster": _scenario("cluster"),
     "cluster, put-back refused": _scenario("cluster", refuse='"FEEDBACK_MODE": "digest"'),
     "cluster, delete refused": _scenario("cluster", refuse="delete from public.feedback"),
     "cluster, two sectors": _scenario("cluster", sector2="healthcare"),
+    "cluster, no market score": _scenario("cluster", dimension="news"),
+    "cluster, no Market Analyst": _scenario("cluster", members=NEWS_ONLY),
     "local": _scenario("local"),
     "local, drop refused": _scenario("local", refuse="drop database"),
     "local, two sectors": _scenario("local", sector2="healthcare"),
+    "local, sector with a space": _scenario("local", sector2="real estate"),
+    "local, no market score": _scenario("local", dimension="news"),
+    "local, no Market Analyst": _scenario("local", members=NEWS_ONLY),
+    **{
+        f"{mode}, {name}": _scenario(mode, **files)
+        for mode in MODES
+        for name, files in BROKEN.items()
+    },
 }
 
 
@@ -79,16 +113,69 @@ def test_refused_drop_of_the_database_is_not_a_pass(runs: Runs) -> None:
     assert run.code == 1
 
 
-def test_choice_of_the_model_makes_a_local_run_incomplete(runs: Runs) -> None:
-    run = runs("local, two sectors")
-    assert run.last_line.startswith("INCOMPLETE, not run: recall, after "), run.output
+@pytest.mark.parametrize(
+    ("name", "sector"),
+    [
+        ("cluster, two sectors", "healthcare"),
+        ("local, two sectors", "healthcare"),
+        ("local, sector with a space", "real estate"),
+    ],
+)
+def test_recall_does_not_need_one_sector(runs: Runs, name: str, sector: str) -> None:
+    run = runs(name)
+    assert "PASS recall" in run.output, run.output
+    calls = f"sectors: NVDA 'technology', AMD '{sector}'. The note reached 1 Analyst model call(s)"
+    assert calls in run.output, run.output
+    assert run.last_line.startswith("PASSED after "), run.output
+    assert run.code == 0
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("fault", BROKEN)
+def test_fault_of_recall_fails_every_run(runs: Runs, mode: str, fault: str) -> None:
+    run = runs(f"{mode}, {fault}")
+    line = next((x for x in run.output.splitlines() if x.startswith("FAIL recall: ")), "")
+    assert REASONS[fault] in line, run.output
+    assert run.last_line.startswith("FAILED recall, after "), run.output
+    assert run.code == 1
+
+
+# The page reference/troubleshooting quotes these reasons.
+NO_SCORE = "evaluation 1 has no market score, so there is no market note"
+NOT_ASKED = "the Leader did not ask the Market Analyst"
+
+
+@pytest.mark.parametrize(
+    ("name", "checks", "reason"),
+    [
+        ("no market score", "feedback learning digest_in_trace recall", NO_SCORE),
+        ("no Market Analyst", "digest_in_trace", NOT_ASKED),
+    ],
+)
+def test_choice_of_the_model_makes_a_local_run_incomplete(
+    runs: Runs, name: str, checks: str, reason: str
+) -> None:
+    run = runs(f"local, {name}")
+    assert f"NOT RUN digest_in_trace: {reason}" in run.output, run.output
+    assert run.last_line.startswith(f"INCOMPLETE, not run: {checks}, after "), run.output
     assert run.code == 3
 
 
-def test_choice_of_the_model_fails_a_run_in_the_cluster(runs: Runs) -> None:
-    run = runs("cluster, two sectors")
-    # The page reference/troubleshooting quotes this text.
-    reason = "the Classifier gave NVDA 'technology' and AMD 'healthcare'. Recall needs one sector"
-    assert f"FAIL recall: {reason}" in run.output, run.output
-    assert run.last_line.startswith("FAILED recall, after "), run.output
+@pytest.mark.parametrize(
+    ("name", "checks", "reason"),
+    [
+        (
+            "no market score",
+            "feedback learning digest_in_trace recall learning_in_trace",
+            NO_SCORE,
+        ),
+        ("no Market Analyst", "digest_in_trace learning_in_trace", NOT_ASKED),
+    ],
+)
+def test_choice_of_the_model_fails_a_run_in_the_cluster(
+    runs: Runs, name: str, checks: str, reason: str
+) -> None:
+    run = runs(f"cluster, {name}")
+    assert f"FAIL digest_in_trace: {reason}" in run.output, run.output
+    assert run.last_line.startswith(f"FAILED {checks}, after "), run.output
     assert run.code == 1
