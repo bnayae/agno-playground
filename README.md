@@ -2,6 +2,8 @@
 
 A place to learn [Agno](https://docs.agno.com) by building one demo step by step: agents that evaluate a company from its stock ticker, on a local Kubernetes cluster, with full tracing.
 
+**Start here: [the learning site](https://bnayae.github.io/agno-playground/)**, with nine lessons and a short video for each one.
+
 Design: [docs/design.md](docs/design.md). Terms: [docs/GLOSSARY.md](docs/GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 
 ## Prerequisites
