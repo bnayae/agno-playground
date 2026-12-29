@@ -197,7 +197,7 @@ You can also see `Failed to connect`, or a page that does not load.
 
 ### `FAIL smoke: the run failed`
 
-**Cause:** The text after it is the start of the real error. `Server disconnected` can mean that Ollama was stopped, most often because the memory ran out. Another model does not help then.
+**Cause:** The text after it is the start of the real error. `Server disconnected` can mean that Ollama was stopped, for example because the memory ran out. Another model does not help then.
 
 **Fix:** First look at the memory: see [OOMKilled](#oomkilled). When the `ollama` pod is `Running` again, run `make smoke` again. For another error, read `make logs C=app`.
 

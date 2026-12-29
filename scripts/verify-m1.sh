@@ -136,7 +136,7 @@ sys.exit(0 if ok else 1)' <<<"$out" 2>/dev/null; then
     pass smoke
   else
     local hint="" error
-    # A run that failed is not an empty answer: most often Ollama was stopped, and another model
+    # A run that failed is not an empty answer. Ollama may have been stopped, and another model
     # does not help then.
     if error="$(python3 -c '
 import json, sys
