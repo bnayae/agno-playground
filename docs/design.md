@@ -129,8 +129,8 @@ Questions for the **Company Profile**: sector, stage (early / growth / mature), 
 ### Team
 
 `Team(mode=TeamMode.coordinate)` by default. Env `TEAM_MODE` switches to `broadcast` or `tasks` to compare the modes in traces.
-The **Leader** gets the **Company Profile** and each **Analyst**'s **Feedback Digest** in context. It picks which **Analysts** to call.
-This is the part that is not deterministic, on purpose ([ADR 0003](adr/0003-team-inside-workflow.md)).
+The **Leader** gets the **Company Profile** and each **Analyst**'s **Feedback Digest** in context. It is free to pick which **Analysts** to call.
+This is the part that is not deterministic, on purpose ([ADR 0003](adr/0003-team-inside-workflow.md)). In our `coordinate` runs for lesson 3, `qwen3:1.7b` did not really choose: it asked for all six, and the tool call limit cut the list after three.
 
 How M3 builds it (agno 3.3.4, `qwen3:1.7b` on CPU):
 

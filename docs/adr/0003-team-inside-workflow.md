@@ -20,3 +20,5 @@ Result (2026-12-21, M5, six Analysts, one `POST /evaluate/NVDA` per mode on CPU)
 - `coordinate` (3 Leader calls): 202 s. The Leader picked News, Market and Sentiment, the first three in its member list. So it does choose, but not yet by fit.
 - `broadcast` (1 call to all six): no reply within the 600 s client timeout. Six Analysts in a row on one CPU Ollama (`OLLAMA_NUM_PARALLEL=1`) are too slow.
 - `tasks` (`max_iterations=4`): 376 s, all six Analysts, a Scorecard with all six dimensions.
+
+Correction (2026-12-29): the sentence "So it does choose, but not yet by fit" above is wrong. In both later `coordinate` runs for lesson 3 (2026-12-24, `qwen3:1.7b`), the trace shows that the Leader asked for all six Analysts. The limit of three tool calls cut the list after the first three. So `members_called` shows who worked, not a choice of the Leader. The decision stays: the Leader is free to choose, but a small model does not do it well.

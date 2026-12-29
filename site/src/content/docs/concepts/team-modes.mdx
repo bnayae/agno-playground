@@ -34,7 +34,7 @@ These are single runs with `qwen3:1.7b` on CPU, from [ADR 0003](/agno-playground
 
 ## The trade-off
 
-- **`coordinate` is flexible, but the choice can be poor.** In our runs for lesson 3, the Leader asked for all six Analysts, and the limit cut the list after three. The result looks like a choice, but it is not one. ADR 0003 still says that the Leader does choose: it was written before we read these traces.
+- **`coordinate` is flexible, but the choice can be poor.** In our runs for lesson 3, the Leader asked for all six Analysts, and the limit cut the list after three. The result looks like a choice, but it is not one. ADR 0003 has a correction about this.
 - **`route` hands everything over.** The run ends with the reply of the member, so the leading model cannot check or improve it. Use it when one member can answer alone.
 - **`broadcast` leaves nobody out, and you pay for everybody.** With `run`, the members work one after the other. With `arun`, Agno starts them together, but they still share one model server.
 - **`tasks` can plan work in several parts.** It also asks the most of the model, which must use the right task ids and know when to stop.
