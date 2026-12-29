@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# The app, for the tests of the scripts: it answers the calls of verify-chain.sh.
+# The app, for the tests of the scripts: it answers the calls of verify-chain.sh, verify-m1.sh and
+# make evaluate. The file evaluate-reply holds another answer to an evaluation, evaluate-code its
+# HTTP status. evaluate-exit makes curl itself fail, and with evaluate-hangs there is no answer.
 set -uo pipefail
 
-file="" url="" method=GET
+file=/dev/stdout url="" method=GET format=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) file="$2" && shift 2 ;;
     -X) method="$2" && shift 2 ;;
-    -m | -w | --noproxy | --data-urlencode) shift 2 ;;
-    -sS) shift ;;
+    -w) format="$2" && shift 2 ;;
+    -m | -F | --noproxy | --data-urlencode) shift 2 ;;
+    -s | -sS) shift ;;
     *) url="$1" && shift ;;
   esac
 done
@@ -17,26 +20,35 @@ unexpected() {
   echo "curl $method $url" >>unexpected
   exit 97
 }
-[[ "$url" == http://127.0.0.1:* ]] || unexpected
+url="${url#http://}"
+[[ "$url" == 127.0.0.1:* || "$url" == localhost:27777/* ]] || unexpected
 
 code=200
-path="/${url#http://127.0.0.1:*/}"
+path="/${url#*/}"
 case "$method $path" in
-  "GET /health" | "GET /profile/NVDA" | "GET /review/"* | "POST /feedback/run-1") ;;
+  "GET /" | "GET /health" | "GET /profile/NVDA" | "GET /review/"* | "POST /feedback/run-1") ;;
   "POST /evaluate/"*)
     echo "evaluate ${path##*/}" >>log
     run="run-$(grep -c '^evaluate ' log)"
-    cat >"$file" <<JSON
+    if [[ -f evaluate-hangs ]]; then exec /bin/sleep 900; fi
+    if [[ -f evaluate-exit ]]; then
+      echo "curl: ($(cat evaluate-exit)) the text of curl" >&2
+      exit "$(cat evaluate-exit)"
+    fi
+    if [[ -f evaluate-code ]]; then code="$(cat evaluate-code)"; fi
+    if [[ -f evaluate-reply ]]; then cat evaluate-reply >"$file"; else cat >"$file" <<JSON
 {"run_id": "$run", "status": "paused", "team_session_id": "session-$run",
  "members_called": $(cat members),
  "scorecard": {"verdict": "Neutral", "confidence": 0.5,
                "dimensions": [{"dimension": "$(cat dimension)", "score": 3}]}}
 JSON
+    fi
     ;;
+  "GET /agents/market-analyst/runs") cat agent-reply >"$file" ;;
   "POST /review/"*)
     run="approved-${path##*/}"
     if [[ -f "$run" ]]; then code=409; else touch "$run"; fi
     ;;
   *) unexpected ;;
 esac
-printf '%s' "$code"
+[[ -z "$format" ]] || printf '%s' "$code"

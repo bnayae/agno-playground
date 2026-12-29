@@ -9,7 +9,7 @@ import os
 import signal
 import subprocess
 import sys
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -25,7 +25,8 @@ SMALL = "qwen3:0.6b"
 LARGE = "qwen3:1.7b"
 PARTS = ("m0", "m1", "m2", "chain", "m5", "m6", "m7")
 SETTINGS = ("SYSTEM2_MODEL", "FEEDBACK_MODE", "TEAM_MODE", "OLLAMA_HOST")
-LIMIT_S = 120
+# Only for a script that hangs. A machine with a load above 150 needs many minutes for a good run.
+LIMIT_S = 900
 
 
 type Settings = tuple[str, str, str, str]
@@ -39,6 +40,7 @@ class Scenario:
     found: Settings
     files: Mapping[str, str] = field(default_factory=dict[str, str])
     fake_parts: bool = False
+    variables: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 class FakeCluster:
@@ -64,10 +66,12 @@ class FakeCluster:
         (self._bin / "python3").symlink_to(Path(sys.executable).resolve())
         for script in (REPO / "scripts").glob("*.sh"):
             (self.root / "scripts" / script.name).symlink_to(script)
+        (self.root / "Makefile").symlink_to(REPO / "Makefile")
         # verify-chain.sh reads the sectors from the code of the app.
         (self.root / "src").symlink_to(REPO / "src")
         self.write("log", "")
         self.write("refuse", "")
+        self.write("memory", f"{16 * 1024**3}\n")
         self.write("sector1", "technology\n")
         self.write("sector2", "technology\n")
         self.write("members", '["Market Analyst"]\n')
@@ -105,8 +109,15 @@ class FakeCluster:
         """The parts that ran, each with its arguments, the model and the feedback mode."""
         return [line.removeprefix("part ") for line in self.log() if line.startswith("part ")]
 
-    def run(self, script: str, *arguments: str) -> tuple[int, str]:
-        """Returns the exit code and the output."""
+    def save_choice(self, text: str) -> None:
+        """What `make model-server` saves: where the models run."""
+        (self.root / "deploy").mkdir(exist_ok=True)
+        (self.root / "deploy" / ".model-server").write_text(text)
+
+    def start(
+        self, command: Sequence[str | Path], variables: Mapping[str, str] | None = None
+    ) -> subprocess.Popen[str]:
+        """Starts a program in the root folder, in a process group of its own."""
         # Nothing comes from the shell of the reader: no kube config, no saved choice, and no real
         # lock for live runs, which is in TMPDIR. On a Mac, bash is then /bin/bash 3.2.
         environment = {
@@ -116,9 +127,14 @@ class FakeCluster:
             "KUBECONFIG": str(self._tmp / "no-kube-config"),
             "DOCKER_HOST": f"unix://{self._tmp}/no-docker",
             "FAKE_STATE": str(self.state),
+            # On a very busy machine, a fake answer can take longer than the real limits.
+            "SQL_LIMIT_S": str(LIMIT_S),
+            "CLEANUP_LIMIT_S": str(LIMIT_S),
+            **(variables or {}),
         }
-        process = subprocess.Popen(
-            [self.root / "scripts" / script, *arguments],
+        return subprocess.Popen(
+            command,
+            cwd=self.root,
             env=environment,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -126,6 +142,12 @@ class FakeCluster:
             text=True,
             start_new_session=True,
         )
+
+    def execute(
+        self, *command: str | Path, variables: Mapping[str, str] | None = None
+    ) -> tuple[int, str]:
+        """Returns the exit code and the output of a program."""
+        process = self.start(command, variables)
         try:
             output, _ = process.communicate(timeout=LIMIT_S)
         except subprocess.TimeoutExpired:
@@ -136,11 +158,26 @@ class FakeCluster:
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
                 raise
-            raise AssertionError(f"{script} did not end in {LIMIT_S} s:\n{output}") from None
+            raise AssertionError(f"{command} did not end in {LIMIT_S} s:\n{output}") from None
         unexpected = self.state / "unexpected"
         assert not unexpected.exists(), f"{unexpected.read_text()}\n{output}"
-        assert not (self._tmp / "agno-demo-live.lock").exists(), "the lock is still there"
         return process.returncode, output
+
+    def run(
+        self, script: str, *arguments: str, variables: Mapping[str, str] | None = None
+    ) -> tuple[int, str]:
+        """Runs a script of `scripts/`."""
+        result = self.execute(self.root / "scripts" / script, *arguments, variables=variables)
+        assert not self.live_lock.exists(), "the lock is still there"
+        return result
+
+    def make(self, *arguments: str) -> tuple[int, str]:
+        """Runs the real make with the real Makefile. The one in `fakes/` is for the scripts."""
+        return self.execute("/usr/bin/make", *arguments)
+
+    @property
+    def live_lock(self) -> Path:
+        return self._tmp / "agno-demo-live.lock"
 
 
 @dataclass(frozen=True)
@@ -166,7 +203,7 @@ def _play(folder: Path, scenario: Scenario) -> Run:
     cluster.set(scenario.found)
     for name, text in scenario.files.items():
         cluster.write(name, text)
-    return Run(cluster, *cluster.run(*scenario.command))
+    return Run(cluster, *cluster.run(*scenario.command, variables=scenario.variables))
 
 
 @contextmanager

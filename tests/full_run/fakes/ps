@@ -1,0 +1,3 @@
+#!/bin/sh
+# The real ps. With the file lstart, every process exists and started at the time in that file.
+if [ -f "$FAKE_STATE/lstart" ]; then echo "S $(cat "$FAKE_STATE/lstart")"; else exec /bin/ps "$@"; fi

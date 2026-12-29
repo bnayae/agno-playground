@@ -95,9 +95,10 @@ if caught:
 sys.exit(code if code >= 0 else 128 - code)' "$@"
 }
 
-# The limits for one SQL call, in seconds. The cleanup has a short one of its own.
-SQL_LIMIT_S=30
-CLEANUP_LIMIT_S=15
+# The limits for one SQL call, in seconds. The cleanup has a short one of its own. Variables with
+# these names change them.
+SQL_LIMIT_S="${SQL_LIMIT_S:-30}"
+CLEANUP_LIMIT_S="${CLEANUP_LIMIT_S:-15}"
 
 # _psql <database> <sql> [<seconds>]
 _psql() {
@@ -175,6 +176,17 @@ stop_forwards() {
   TEST_FORWARDS=()
 }
 
+# stop_forwards for a process that did not start them: when their script died, another program can
+# have one of the process ids.
+stop_forwards_by_name() {
+  local pid
+  for pid in ${TEST_FORWARDS[@]+"${TEST_FORWARDS[@]}"}; do
+    if [[ "$(ps -ww -o command= -p "$pid" 2>/dev/null)" == *kubectl*" port-forward --address 127.0.0.1 "* ]]; then
+      kill "$pid" 2>/dev/null
+    fi
+  done
+}
+
 # Stops the port-forwards of this run and drops its database. Safe to call twice.
 # Returns 1 when the database is still there.
 cleanup_test_env() {
@@ -246,7 +258,7 @@ _live_lock="${_live_lock%/}/agno-demo-live.lock"
 # at a time look at the folder and change it. It ends with this python, also after kill -9.
 _change_live_lock() {
   python3 -c '
-import fcntl, os, shutil, signal, subprocess, sys
+import calendar, fcntl, os, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 signal.signal(signal.SIGINT, signal.SIG_IGN)  # never stop halfway
@@ -258,6 +270,14 @@ def started(pid):
     ps = ["ps", "-o", "stat=,lstart=", "-p", pid]
     state, _, start = subprocess.run(ps, env=env, capture_output=True, text=True).stdout.strip().partition(" ")
     return "" if state.startswith("Z") else " ".join(start.split())
+
+def same_time(one, other):
+    """On Linux, ps can show another second for the same process at each call."""
+    try:
+        times = [calendar.timegm(time.strptime(text, "%a %b %d %H:%M:%S %Y")) for text in (one, other)]
+    except ValueError:
+        return one == other
+    return abs(times[0] - times[1]) <= 2
 
 def read(name):
     try:
@@ -274,7 +294,8 @@ if action == "release":
 if lock.exists():
     pid = read("pid")
     now = started(pid) if pid.isdigit() else ""
-    if now and read("started") in ("", now):
+    saved = read("started")
+    if now and (not saved or same_time(saved, now)):
         print(pid)
         sys.exit()
     print(f"removed the lock of a run that is gone (pid {pid or chr(63)})", file=sys.stderr)

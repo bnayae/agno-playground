@@ -1,4 +1,5 @@
 #!/bin/sh
-# For check-docs.sh: an npm script with the output and the exit code of the files.
+# For the commands of the site: an npm script with the output and the exit code of the files.
+echo "npm $*" >>"$FAKE_STATE/log"
 cat "$FAKE_STATE/npm-output"
 exit "$(cat "$FAKE_STATE/npm-code")"

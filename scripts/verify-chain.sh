@@ -30,6 +30,8 @@ WARM_UP_S=180
 APP_START_S=180
 # A change of the feedback mode restarts the app.
 SWITCH_S=180
+# After a cut-off call, the cleanup looks this long for a note that is still on its way.
+LATE_NOTE_S="${LATE_NOTE_S:-20}"
 
 if [[ ! "$LIMIT" =~ ^[1-9][0-9]{0,5}$ ]]; then
   echo "FAILED setup: CHAIN_LIMIT_S must be a number of seconds, not '$LIMIT'" >&2
@@ -79,6 +81,8 @@ APP_AUTH=()
 OVER=""
 # Set while a note may still be on its way into the demo database.
 NOTE_OPEN=""
+# Set before the first note leaves. Without it, the cleanup has no notes to delete.
+NOTE_SENT=""
 # The feedback mode to put back. Set just before this run changes it.
 MODE_BEFORE=""
 # What the cleanup could not delete or put back.
@@ -167,9 +171,9 @@ left_behind() { LEFT+="${LEFT:+, }$1"; }
 # Returns 1 when notes can still be there.
 delete_own_notes() {
   local end=$SECONDS rc
-  [[ "$MODE" == cluster && "$DB" == agno ]] || return 0
+  [[ "$MODE" == cluster && "$DB" == agno && -n "$NOTE_SENT" ]] || return 0
   # After Ctrl-C the app can still be saving a note: look again for a while.
-  [[ -z "$NOTE_OPEN" ]] || end=$((SECONDS + 20))
+  [[ -z "$NOTE_OPEN" ]] || end=$((SECONDS + LATE_NOTE_S))
   while true; do
     _psql "$DB" "delete from public.feedback where note like '$WORD%';
       delete from ai.feedback_notes where content like '%$WORD%';
@@ -362,7 +366,7 @@ wait_for_app() {
 # evaluation would go on and slow down the next run. The database stays.
 watch_parent() {
   while kill -0 "$$" 2>/dev/null; do sleep 2; done
-  kill "${TEST_FORWARDS[@]}" 2>/dev/null
+  stop_forwards_by_name
   kill -KILL 0
 }
 
@@ -586,7 +590,7 @@ check_workflow() {
 
 # rate_market <run id> <note>: sets CODE.
 rate_market() {
-  NOTE_OPEN=1
+  NOTE_OPEN=1 NOTE_SENT=1
   if http 60 "$TMP/feedback" -X POST "$APP/feedback/$1" \
     --data-urlencode "rating_market=2" --data-urlencode "note_market=$2"; then
     NOTE_OPEN=""
@@ -651,7 +655,7 @@ check_digest_in_trace() {
 # copies would hide a filter that does not work. The row of the app becomes the copy for the sector
 # of evaluation 1, but only when the app gave it this sector. Fails recall when a copy is not right.
 store_copies() {
-  local expected="$SECTOR_COUNT right copies in $SECTOR_COUNT rows"
+  local expected="$SECTOR_COUNT right copies in $SECTOR_COUNT rows" copies
   # Postgres can still store the copies when the call was cut off.
   NOTE_OPEN=1
   # One call is one transaction.
@@ -677,7 +681,15 @@ store_copies() {
         group by sector) s"; then
     NOTE_OPEN=""
   fi
-  [[ "$OUT" == "$expected" ]] || failed recall "copies of the first note '$OUT' (expected $expected)"
+  [[ "$OUT" != "$expected" ]] || return 0
+  if [[ -n "$OVER" ]]; then
+    not_run recall "$STOP"
+    return
+  fi
+  # `fail`, not `failed`: the fault is known, also when the limit cuts off this last question.
+  copies="$OUT"
+  sql "select sector from public.evaluations where run_id = '$1'"
+  fail recall "copies of the first note '$copies' (expected $expected). Evaluation 1 has the sector '$OUT'"
 }
 
 # From m5: the note reaches an Analyst for another company, as the copy for the sector of that run.

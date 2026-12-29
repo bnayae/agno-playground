@@ -1,3 +1,8 @@
 #!/bin/sh
-# For preflight.sh: enough memory.
-echo 17179869184
+# For preflight.sh: the memory of Docker. With the file docker-off, the answer of a Docker that is off.
+if [ -f "$FAKE_STATE/docker-off" ]; then
+  echo 0
+  echo "failed to connect to the docker API" >&2
+  exit 1
+fi
+cat "$FAKE_STATE/memory"

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# For make ports: a port is in use when the file used-ports has it on a line.
+cd "$FAKE_STATE" || exit 1
+if [[ "$*" =~ ^-nP\ -iTCP:([0-9]+)\ -sTCP:LISTEN$ ]]; then
+  grep -qx "${BASH_REMATCH[1]}" used-ports 2>/dev/null
+  exit
+fi
+echo "lsof $*" >>unexpected
+exit 97

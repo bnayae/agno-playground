@@ -42,7 +42,11 @@ sql() {
     "drop database if exists "*) echo "$1" >>log ;;
     "delete from public.feedback "*) echo "delete notes" >>log ;;
     "with moved as "*) echo 1 ;;
-    "update ai.feedback_notes "*" right copies in "*) cat copies ;;
+    "update ai.feedback_notes "*" right copies in "*)
+      # As a call that the limit of the script cut off.
+      if [[ -f copies-cut ]]; then exit 124; fi
+      cat copies
+      ;;
     "select sector from public.evaluations where run_id = 'run-1'") cat sector1 ;;
     "select sector from public.evaluations where run_id = 'run-2'") cat sector2 ;;
     "select count(*) from public.evaluations where run_id = "*)
@@ -87,9 +91,17 @@ case "$*" in
   "get pods -l app=ollama "*) echo "ollama-1 0" ;;
   "exec deploy/app -- printenv SYSTEM2_MODEL FEEDBACK_MODE") cat pod/SYSTEM2_MODEL pod/FEEDBACK_MODE ;;
   "port-forward --address 127.0.0.1 svc/"*)
+    echo "$$" >>"forward-${4#svc/}"
     echo "Forwarding from 127.0.0.1"
-    exec /bin/sleep 60
+    # Another program with the process id of a port-forward.
+    if [[ -f "replaced-${4#svc/}" ]]; then exec /bin/sleep 900; fi
+    /bin/sleep 900 &
+    # shellcheck disable=SC2064 # the process id of now
+    trap "kill $!; exit 143" TERM
+    wait
     ;;
+  # The ones of the Makefile and of verify-m1.sh. Nothing needs them to stay.
+  "port-forward svc/"*) echo "forward ${2#svc/} $3" >>log ;;
   "exec deploy/postgres -- psql "*) sql "${*: -1}" ;;
   *) unexpected "$@" ;;
 esac
