@@ -55,7 +55,7 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 
 | Target | What it does |
 | --- | --- |
-| `make verify` | All M0-M8 checks in the cluster on qwen3:1.7b, with three shared live evaluations (about 15 min) |
+| `make verify` | All M0-M8 checks in the cluster on qwen3:1.7b, with three shared live evaluations (15 to 20 min) |
 | `make check` | Lint, type check and unit tests (no cluster needed) |
 | `make test-fast` | Fast tests of the code, the site and the whole app, with a fake model (needs Postgres in the cluster) |
 | `make test-branch` | Two live evaluations of the app in this folder, on qwen3:1.7b, with a new database (limit 15 min) |
