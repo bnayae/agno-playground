@@ -5,6 +5,25 @@
 set -uo pipefail
 cd "$FAKE_STATE" || exit 1
 case "$*" in
+  # The two calls of demo.sh. The ports stay open until the pages are open.
+  *" up")
+    echo "make up" >>log
+    if [[ -f up-fails ]]; then exit 2; fi
+    exit 0
+    ;;
+  *" ports APP_PORT="*)
+    if [[ -f ports-stay ]]; then
+      echo "ports $$" >ports-stay
+      exec /bin/sleep 900
+    fi
+    call="$*"
+    echo "make ports ${call#* ports }" >>log
+    for _ in $(seq 1 300); do
+      if [[ "$(grep -c '^open ' log)" == 2 ]]; then exit 0; fi
+      /bin/sleep 0.1
+    done
+    exit 1
+    ;;
   *" up MODEL_SERVER=cluster") server=cluster model=qwen3:0.6b address=http://ollama:11434 ;;
   *" up MODEL_SERVER=host") server=host model=qwen3:1.7b address=http://host.docker.internal:11434 ;;
   *)

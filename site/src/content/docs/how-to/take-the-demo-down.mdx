@@ -33,7 +33,7 @@ If you chose `host`, Ollama on your machine keeps running. Quit it yourself if y
 
 <Steps>
 
-1. Press Ctrl-C in the terminal where `make ports` runs.
+1. Press Ctrl-C in the terminal where `make ports` or `make demo` runs.
 
 2. Remove the running parts.
 
@@ -51,6 +51,8 @@ If you chose `host`, Ollama on your machine keeps running. Quit it yourself if y
 
 </Steps>
 
+To stop only the pods for a short time, press Ctrl-C there too, and then use `make demo-down` in place of `make down`. The Services stay, and `make demo` starts everything again.
+
 To go back, run `make up`. By default it also checks the models, so you need the network.
 
 `make up` applies the settings from the files again. A model, team mode or feedback mode that you changed with a command goes back to its default. For lessons 4 to 8, [switch to the larger model](/agno-playground/lessons/3-team/#switch-to-the-larger-model) again.
@@ -63,7 +65,7 @@ To go back, run `make up`. By default it also checks the models, so you need the
 
 <Steps>
 
-1. Press Ctrl-C in the terminal where `make ports` runs.
+1. Press Ctrl-C in the terminal where `make ports` or `make demo` runs.
 
 2. Start the command.
 

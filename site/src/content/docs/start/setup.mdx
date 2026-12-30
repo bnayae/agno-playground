@@ -90,6 +90,8 @@ Every `make` target that uses the cluster refuses any Kubernetes context except 
 
 </Steps>
 
+Next time, one command is enough: `make demo`. It starts Docker Desktop if it is off, runs `make up` and `make ports`, and opens the pages in your browser.
+
 If `make up` stops because a download took too long, run it again: this is safe. If it says that the job `ollama-pull` failed, run `make pull-models`. To follow the model download, run `make logs C=ollama-pull`. For other problems, see [Troubleshooting](/agno-playground/reference/troubleshooting/).
 
 ## Where to open each part

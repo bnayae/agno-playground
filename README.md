@@ -19,6 +19,12 @@ Every `make` target and every script in `scripts/` refuses any kube context exce
 ## Quickstart
 
 ```bash
+make demo     # all in one: start Docker Desktop, run make up and make ports, open the pages; Ctrl-C closes the ports
+```
+
+Or step by step:
+
+```bash
 make up       # build the app image; deploy Postgres, Ollama (+ models), Aspire, app; wait
 make verify   # run the M0 to M8 checks (15 to 20 min: real model runs). The last line says PASSED or FAILED, see below
 make ports    # port-forward to localhost; Ctrl-C stops
@@ -120,6 +126,8 @@ Inside the cluster: `http://ollama:11434`, `postgres:5432`, OTLP gRPC `aspire-da
 
 | Target                             | What it does                                                                                      |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `make demo`                        | Start Docker Desktop if it is off, `make up`, `make ports`, open the pages. Ctrl-C closes ports.  |
+| `make demo-down`                   | Stop the pods. **Keeps** models and database data. `make demo` starts them again.                 |
 | `make up`                          | Deploy everything and wait. Safe to run again.                                                    |
 | `make verify`                      | All M0–M8 checks in the cluster on `qwen3:1.7b`, with three live evaluations. 15 to 20 min.       |
 | `make app`                         | Build and push the app image, restart the app.                                                    |
@@ -171,4 +179,4 @@ In our test this model passed `make smoke`, but it did not lead the team: in two
 ## Commands
 
 Take down the demo when not in use
-`kubectl --context docker-desktop -n agno-demo scale deploy --all --replicas=0`
+`make demo-down`

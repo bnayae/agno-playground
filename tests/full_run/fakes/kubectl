@@ -13,6 +13,13 @@ unexpected() {
 }
 
 if [[ "$*" == "config get-contexts docker-desktop" ]]; then exit 0; fi
+# For demo.sh. The file kubernetes-off holds the number of calls without an answer.
+if [[ "$*" == "--context docker-desktop get --raw /readyz "* ]]; then
+  left="$(cat kubernetes-off 2>/dev/null || echo 0)"
+  ((left > 0)) || exit 0
+  echo $((left - 1)) >kubernetes-off
+  exit 1
+fi
 [[ "$1 $2 $3 $4" == "--context docker-desktop -n agno-demo" ]] || unexpected "$@"
 shift 4
 if grep -qF -f refuse <<<"$*"; then
@@ -102,6 +109,7 @@ case "$*" in
     ;;
   # The ones of the Makefile and of verify-m1.sh. Nothing needs them to stay.
   "port-forward svc/"*) echo "forward ${2#svc/} $3" >>log ;;
+  "scale deploy --all --replicas=0") echo "scale 0" >>log ;;
   "exec deploy/postgres -- psql "*) sql "${*: -1}" ;;
   *) unexpected "$@" ;;
 esac

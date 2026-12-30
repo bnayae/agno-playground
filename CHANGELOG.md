@@ -1,5 +1,11 @@
 # Changelog
 
+## One command for the whole demo (2026-12-30)
+
+- New `make demo`. It starts Docker Desktop when Docker is off, waits for Kubernetes, runs `make up` and `make ports`, and opens the Aspire dashboard and `os.agno.com` in the browser. Ctrl-C closes the ports, and the pods stay. Like `make up`, it sets the model, `FEEDBACK_MODE` and `TEAM_MODE` back to the values in `deploy/`.
+- `make demo` uses another port for Aspire, Postgres or Ollama when the normal one is taken, and says which one.
+- New `make demo-down`. It scales all deployments to 0. The models and the data stay.
+
 ## Small faults of the make targets and the scripts (2026-12-29)
 
 - Breaking: `make evaluate` now ends with an error when no run waits for review, for example after an error of the app or a timeout. It prints `No result to review` in place of `Not saved yet: make review ...`. Before, it always ended with exit code 0. A caller that evaluates in a loop must expect this.

@@ -1,5 +1,22 @@
 #!/bin/sh
 # For preflight.sh: the memory of Docker. With the file docker-off, the answer of a Docker that is off.
+# For demo.sh: `docker desktop start` turns it on, but not with the file docker-broken.
+# With docker-hangs, the start succeeds and Docker stays off.
+if [ "$1 $2" = "desktop start" ]; then
+  echo "docker desktop start" >>"$FAKE_STATE/log"
+  if [ -f "$FAKE_STATE/docker-broken" ]; then exit 1; fi
+  # The ports of the containers that start with Docker.
+  if [ -f "$FAKE_STATE/ports-of-docker" ]; then cp "$FAKE_STATE/ports-of-docker" "$FAKE_STATE/used-ports"; fi
+  if [ ! -f "$FAKE_STATE/docker-hangs" ]; then rm -f "$FAKE_STATE/docker-off"; fi
+  exit 0
+fi
+# The file docker-slow has one line for each call without an answer after the start.
+if [ ! -f "$FAKE_STATE/docker-off" ] && [ -s "$FAKE_STATE/docker-slow" ]; then
+  sed -i.old 1d "$FAKE_STATE/docker-slow"
+  exit 1
+fi
+# With docker-blocks, there is no answer at all.
+if [ -f "$FAKE_STATE/docker-blocks" ]; then exec /bin/sleep 900; fi
 if [ -f "$FAKE_STATE/docker-off" ]; then
   echo 0
   echo "failed to connect to the docker API" >&2

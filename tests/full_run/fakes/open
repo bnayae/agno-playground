@@ -1,0 +1,3 @@
+#!/bin/sh
+# The browser, for make demo.
+echo "open $*" >>"$FAKE_STATE/log"

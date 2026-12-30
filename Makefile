@@ -10,7 +10,7 @@ KUBECTL = kubectl --context $(KUBE_CONTEXT) -n $(NS)
 export KUBE_CONTEXT NS
 
 .DEFAULT_GOAL := help
-.PHONY: help preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode model-server test-fast test-branch docs docs-dev docs-check docs-videos video-takes videos videos-check videos-test
+.PHONY: help demo demo-down preflight verify up pull-models down nuke ports logs status image-check check app image smoke profile evaluate feedback review auth-on auth-off evals feedback-mode model-server test-fast test-branch docs docs-dev docs-check docs-videos video-takes videos videos-check videos-test
 
 image-check: preflight ## Find out how local images reach the kind node
 	@scripts/image-check.sh
@@ -121,6 +121,17 @@ model-server: preflight ## Where the models run: make model-server M=cluster|hos
 .PHONY: check-choice
 check-choice: # refuses a wrong choice before a target does any work
 	@scripts/model-server.sh show >/dev/null
+
+# The script calls make itself. Without export, it would not see the ports.
+demo: export APP_PORT := $(APP_PORT)
+demo: export ASPIRE_UI_PORT := $(ASPIRE_UI_PORT)
+demo: export PG_PORT := $(PG_PORT)
+demo: export OLLAMA_LOCAL_PORT := $(OLLAMA_LOCAL_PORT)
+demo: ## Start the whole demo: Docker Desktop, make up, make ports, the pages (Ctrl-C closes the ports)
+	@scripts/demo.sh
+
+demo-down: preflight ## Stop the pods of the demo; models and data survive (make demo starts them again)
+	$(KUBECTL) scale deploy --all --replicas=0
 
 up: check-choice image ## Build the app image, deploy everything, wait until ready
 	@server=$$(scripts/model-server.sh show) || exit 1; \

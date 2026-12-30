@@ -13,6 +13,8 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 
 | Target | What it does |
 | --- | --- |
+| `make demo` | Start the whole demo: Docker Desktop, make up, make ports, the pages (Ctrl-C closes the ports) |
+| `make demo-down` | Stop the pods of the demo; models and data survive (make demo starts them again) |
 | `make up` | Build the app image, deploy everything, wait until ready |
 | `make app` | Build, push, and restart the app on the new image |
 | `make image` | Build the app image and push it to the local registry |
@@ -25,6 +27,8 @@ Every target that uses the cluster first checks the Kubernetes context and the n
 | `make nuke` | Delete the namespace and ALL data (asks first) |
 
 - A PVC (persistent volume claim) is disk space that stays when a pod goes away.
+- `make demo` starts Docker Desktop when Docker is off, and waits for Kubernetes. Then it runs `make up` and `make ports`, and opens the Aspire dashboard and `os.agno.com` in your browser. When the port of Aspire, Postgres or Ollama is taken, it uses 18898, 5433 or 11435 and says so. When port 7777 is taken, it stops: another `make ports` can be running. Kubernetes must already be turned on in Docker Desktop.
+- `make demo-down` stops the pods of all deployments and keeps the Services. A model download that still runs goes on. Press Ctrl-C in the terminal of `make demo` first. `make down` also removes the Services and the jobs. Both keep the models and your data.
 - `make up` is safe to run again. It also sets the app's settings, such as the feedback mode, back to the values in `deploy/base/app.yaml`. With `host`, two values come from `deploy/host/kustomization.yaml`: the address of Ollama and the model of the agents. It does not turn auth off: use `make auth-off` for that.
 - `make model-server M=host` uses Ollama on your own machine in place of the Ollama pod. It runs `make up`, and later runs of `make up` keep the choice. The default is `cluster`. To use another choice for one command, set the variable: `MODEL_SERVER=cluster make up`. We tested `host` only on a Mac with an M1 Pro. [Set up your machine](/agno-playground/start/setup/#choose-where-the-models-run) helps you choose.
 - With `host`, `make pull-models` downloads into Ollama on your machine and asks first, and `make ports` does not open port 11434.
